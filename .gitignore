@@ -6,6 +6,10 @@ __pycache__/
 runs/
 data/
 checkpoints/
+build/
+install/
+log/
+.pytest_cache/
 .env
 .env.*
 !.env.example

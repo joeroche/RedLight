@@ -1,0 +1,78 @@
+{
+  "repository": "https://github.com/ChineseChen123/igvc-rl",
+  "branch": "feat/lidar-point-cloud",
+  "commit": "0ee0c35e6b14e3087043ec1e490a22f27ebe596c",
+  "files": [
+    {
+      "upstream_path": "src/igvc_rl/perception/cpp/obstacle_detection.cpp",
+      "imported_path": "upstream/src/igvc_rl/perception/cpp/obstacle_detection.cpp",
+      "sha256": "a8d36ecf532bfba9dfe4f7f814e021eb79569546236cdaa3d4523d0044ef0762"
+    },
+    {
+      "upstream_path": "src/igvc_rl/perception/cpp/include/igvc_rl/obstacle_detection.hpp",
+      "imported_path": "upstream/src/igvc_rl/perception/cpp/include/igvc_rl/obstacle_detection.hpp",
+      "sha256": "a9dac944eff955076815a43809b7005659d43cf2069de4b3d124b720e1d41a0a"
+    },
+    {
+      "upstream_path": "src/igvc_rl/perception/cpp/test/obstacle_core_probe.cpp",
+      "imported_path": "upstream/src/igvc_rl/perception/cpp/test/obstacle_core_probe.cpp",
+      "sha256": "20983d039b7f139771958fb59167fbe1293b8ca4f311994013202f3b98d2dff5"
+    },
+    {
+      "upstream_path": "src/igvc_rl/ros/cpp/obstacle_detector_node.cpp",
+      "imported_path": "upstream/src/igvc_rl/ros/cpp/obstacle_detector_node.cpp",
+      "sha256": "3dde24db52ef6d632af4e1ba54626429f8f3f464ecb9c8e068bf5207a8651288"
+    },
+    {
+      "upstream_path": "src/igvc_rl/ros/verify_lidar.py",
+      "imported_path": "upstream/src/igvc_rl/ros/verify_lidar.py",
+      "sha256": "86ab7feca1c56dd686f2e44bf077b9fb5a7bd960021739a1eeffbc2151b17453"
+    },
+    {
+      "upstream_path": "sim/gazebo/igvc_blender_course/config/obstacle_detector.yaml",
+      "imported_path": "upstream/sim/gazebo/igvc_blender_course/config/obstacle_detector.yaml",
+      "sha256": "56081e9a60980a690288d8a7b7eb7b8981c8cdea80e2db414641f85fc6ccc926"
+    },
+    {
+      "upstream_path": "sim/gazebo/igvc_blender_course/config/lidar.rviz",
+      "imported_path": "upstream/sim/gazebo/igvc_blender_course/config/lidar.rviz",
+      "sha256": "b1076ae88a165cad886cdb9f1d24838e4a63c75d6f40dbe4fc1c1fc085c818bd"
+    },
+    {
+      "upstream_path": "robot/description/igvc_robot.sdf",
+      "imported_path": "upstream/robot/description/igvc_robot.sdf",
+      "sha256": "d7f32569165d8570487ef8832ec61ada8144e701e289b088ab890befa96cbd14"
+    },
+    {
+      "upstream_path": "robot/description/igvc_robot.urdf.xacro",
+      "imported_path": "upstream/robot/description/igvc_robot.urdf.xacro",
+      "sha256": "290d5d47839a7193d1fd05eef12346596e23e66bcccff744c97be3dd61cb6157"
+    },
+    {
+      "upstream_path": "tests/__init__.py",
+      "imported_path": "upstream/tests/__init__.py",
+      "sha256": "0a6e5dd615a8ab1da5ba8be8f54fc7893fc41c5fc352a44a6e992f11f2a1b8f9"
+    },
+    {
+      "upstream_path": "tests/support/__init__.py",
+      "imported_path": "upstream/tests/support/__init__.py",
+      "sha256": "e8154b708e49105601f62fabe2f2220b92ae661eb6baa28d66d04f7f9eb2605d"
+    },
+    {
+      "upstream_path": "tests/support/obstacle_reference.py",
+      "imported_path": "upstream/tests/support/obstacle_reference.py",
+      "sha256": "699756d381fadce1ae427ab65ae19a6ecc008f002e05125cbfb8777496aa0e70"
+    },
+    {
+      "upstream_path": "tests/perception/test_cpp_obstacles.py",
+      "imported_path": "upstream/tests/perception/test_cpp_obstacles.py",
+      "sha256": "5e4883e8de84ac24b5a2ad009f31531b10e0d8f8988ede73728407047c0292d3"
+    },
+    {
+      "upstream_path": "tests/perception/test_obstacles.py",
+      "imported_path": "upstream/tests/perception/test_obstacles.py",
+      "sha256": "8588e83e3ac6499cf2e0e71e04324379d077bb73150fa91042d75ad459f109b6"
+    }
+  ],
+  "policy": "Listed upstream files are byte-identical imports. Local integration wrappers are separate. No Git history or uncommitted work was imported."
+}

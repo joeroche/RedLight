@@ -15,10 +15,11 @@ The goal is a **neural world model**, not another controller that learns basic s
 7. [MLAI presentation and demo](docs/DEMO.md): what to show and how to explain the results.
 8. [Current state](docs/STATUS.md): what exists now, what has not been built, and open decisions.
 9. [Design decisions](docs/DECISIONS.md) and [references](docs/REFERENCES.md).
+10. [LiDAR / DBSCAN integration](docs/LIDAR_INTEGRATION.md): imported source, build options, and the missing tracking-to-model interface.
 
 ## Relationship to IGVC
 
-This is an independent sister project to the IGVC navigation work. It does not import IGVC source, change the team checkout, launch a robot, or depend on a live ROS system. The initial experiments use a simplified crosswalk so the prediction question can be isolated. Integration with IGVC is a later decision after evidence exists.
+This is an independent sister project to the IGVC navigation work. It includes a focused, attributed [LiDAR/DBSCAN component import](integrations/igvc_lidar/README.md) from ChineseChen123's point-cloud branch. It does not change the IGVC checkout, import its navigation/training stack, or launch a robot. The neural prediction scaffold remains independent of ROS; the optional detector integration has its own ROS2 build. The initial prediction experiments use a simplified crosswalk so the research question can be isolated.
 
 ## Small executable starting point
 

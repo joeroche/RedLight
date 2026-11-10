@@ -1,0 +1,17 @@
+obstacle_detector:
+  ros__parameters:
+    input_topic: /lidar/points
+    target_frame: base_link
+    # Distances are 3D Euclidean distances from the base_link origin.
+    max_distance_m: 8.0
+    # Suppress close returns from the robot itself. Set 0.0 to disable.
+    min_distance_m: 0.6
+    # ROS/Gazebo is Z-up, Y-left. Use y only for data in a Y-up target frame.
+    height_axis: z
+    # Ground is z=-0.30 in base_link; retain points >=10 cm above flat ground.
+    min_height_m: -0.20
+    dbscan_eps_m: 0.35
+    dbscan_min_samples: 5
+    # Process the newest scan only; do not build a backlog on the onboard CPU.
+    max_processing_hz: 5.0
+    stale_timeout_sec: 1.5
