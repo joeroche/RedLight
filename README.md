@@ -6,6 +6,8 @@ The goal is a **neural world model**, not another controller that learns basic s
 
 ## Read the project outline
 
+For code entry points, tests, build files, and documentation, see the [repository index](docs/REPOSITORY_INDEX.md).
+
 1. [Project brief](docs/PROJECT_BRIEF.md): question, scope, hypotheses, and what success means.
 2. [System architecture](docs/ARCHITECTURE.md): observations, memory, neural predictions, candidate actions, and the role of MPPI.
 3. [Pedestrian scenarios](docs/SCENARIOS.md): crossing, hesitation, occlusion, groups, and interactions.
