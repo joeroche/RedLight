@@ -11,15 +11,17 @@
 
 The starter generator includes simplified, noisy motion cues correlated with these behaviors. Those cues are deliberate synthetic assumptions, not established evidence about real people. Behavior names are audit labels, not model features.
 
-## Subsequent scenarios
+The separate [Gazebo pedestrian starter](PEDESTRIAN_SIMULATION.md) now has development/demo configurations for opposing and crossing pedestrian goals, plus a stationary arrived pedestrian. Cylinders react deterministically to nearby motion and supported scene obstacles. Crosswalk and room scenes share the same C++ controller. These goal-directed simulator controllers are separate from the Python synthetic-track generator and are not connected to neural training or perception.
+
+## Subsequent scenarios and extensions
 
 - Sudden entry: vary visible preparation and time-to-entry independently. Include entries with no observable warning.
 - Occlusion: a parked vehicle hides a pedestrian. Evaluate visibility-aware uncertainty before emergence and prediction after emergence. Never feed the hidden person's exact position to an allegedly sensor-limited model.
 - Retreat: step out, stop, then return to the curb.
 - Groups: followers enter with varied delays; split groups rather than assuming all people follow the first.
-- Robot interaction: the pedestrian may yield, proceed, or hesitate in response to observable robot motion. Script variation alone is not proof of realistic human behavior.
+- Robot interaction: the simulator now supports deterministic local avoidance of a configured robot using current pose/velocity. Explicit yielding/hesitation models, limited visibility, and realistic response validation remain future work.
 - Distracted crossing: the pedestrian does not respond to approaching motion. Avoid assuming eye contact or intent is directly measurable.
-- Multiple simultaneous pedestrians: conflicting directions and track association errors.
+- Multiple simultaneous pedestrians: deterministic conflicting-goal encounters now run in Gazebo. Group semantics and track-association errors remain future extensions.
 
 ## Variation axes
 

@@ -60,6 +60,20 @@ The detector publishes filtered clouds, clusters, markers, and status. It does n
 
 Upstream attribution and license status are preserved in the [integration README](../integrations/igvc_lidar/README.md#attribution-and-redistribution) and manifest.
 
+## Gazebo pedestrian environment
+
+The [simulation guide](PEDESTRIAN_SIMULATION.md) has complete build/run commands and modeling limits. This environment does not yet contain a robot/planner or connect to the predictor.
+
+| Path | Responsibility |
+| --- | --- |
+| [simulation/CMakeLists.txt](../simulation/CMakeLists.txt) | C++17/yaml-cpp build, optional Gazebo Harmonic plugin, and CTest targets. |
+| [simulation/scenes/](../simulation/scenes/) | Crosswalk and room SDF geometry with YAML pedestrian starts/goals, motion settings, optional robot reference, bounds, and duration. |
+| [behavior.hpp](../simulation/include/mlai_sim/behavior.hpp) and [behavior.cpp](../simulation/src/behavior.cpp) | Deterministic goal-directed crowd motion, predictive avoidance, and simultaneous updates. |
+| [scenario.hpp](../simulation/include/mlai_sim/scenario.hpp) and [scenario.cpp](../simulation/src/scenario.cpp) | Strict configuration schema and footprint-bound validation. |
+| [pedestrian_system.cpp](../simulation/src/pedestrian_system.cpp) | World plugin, cylinder spawning, simulation-time movement/reset, and privileged ground-truth poses. |
+| [behavior_test.cpp](../simulation/tests/behavior_test.cpp) | Arrival, pedestrian/obstacle avoidance, robot velocity response, replay/order invariance, and schema checks. |
+| [gazebo_test.cpp](../simulation/tests/gazebo_test.cpp) | Headless applied motion, separation, reset/replay, scene-obstacle and moving-robot fixtures, and duration checks. |
+
 ## Documentation by task
 
 | Document | Read it for |
@@ -71,6 +85,7 @@ Upstream attribution and license status are preserved in the [integration README
 | [DATA_AND_TRAINING.md](DATA_AND_TRAINING.md) | Input/target semantics, provenance, training stages, and experiment budgets. |
 | [EVALUATION.md](EVALUATION.md) | Fair baselines, prediction metrics, oracle reporting, and proposed closed-loop evaluation. |
 | [LIDAR_INTEGRATION.md](LIDAR_INTEGRATION.md) | Current detector boundary and proposed tracking/planning interfaces. |
+| [PEDESTRIAN_SIMULATION.md](PEDESTRIAN_SIMULATION.md) | Gazebo scene/config layout, C++ pedestrian library/plugin, modeling limits, verification, and build/run commands. |
 | [ROADMAP.md](ROADMAP.md) | Implementation stages and evidence gates. |
 | [DEMO.md](DEMO.md) | Proposed presentation, visualization, demo controls, and claim boundaries. |
 | [DECISIONS.md](DECISIONS.md) | Design rationale and independent-project boundaries. |

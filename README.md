@@ -18,6 +18,7 @@ For code entry points, tests, build files, and documentation, see the [repositor
 8. [Current state](docs/STATUS.md): what exists now, what has not been built, and open decisions.
 9. [Design decisions](docs/DECISIONS.md) and [references](docs/REFERENCES.md).
 10. [LiDAR / DBSCAN integration](docs/LIDAR_INTEGRATION.md): imported source, build options, and the missing tracking-to-model interface.
+11. [Gazebo pedestrian simulation](docs/PEDESTRIAN_SIMULATION.md): SDF/YAML crosswalk and room scenes, the C++ behavior library/plugin, cylinder motion, build/run commands, and limitations.
 
 ## Relationship to IGVC
 
@@ -39,3 +40,7 @@ crosswalk evaluate --checkpoint runs/experiment-01/best.pt --output runs/evaluat
 Training defaults to 20 epochs over 4,000 synthetic examples on CPU. Output directories must be new to preserve prior evidence. Running these commands is an experiment, not proof that the model outperforms the baseline. No substantial training job is included in the initial repository setup.
 
 Generated data, checkpoints, and run outputs stay outside Git. No license is selected yet; references are citations, not permission to copy third-party code or figures.
+
+## Gazebo pedestrian scenes
+
+[simulation/](simulation/) contains a separate C++17/yaml-cpp behavior library and Gazebo Harmonic world plugin. Crosswalk and closed-room SDF scenes use the same controller with YAML pedestrian starts and goals. Cylinders react deterministically to other pedestrians, supported static scene obstacles, and an optional existing robot model. Robot control, full navigation evaluation, and neural integration remain future work. See the [build and run instructions](docs/PEDESTRIAN_SIMULATION.md).

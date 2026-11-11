@@ -1,0 +1,22 @@
+# Development/demo episode; goal-directed deterministic reactions.
+schema_version: 2
+frame: world
+duration_s: 30
+bounds: [-5.8, 5.8, -3.8, 3.8]
+motion:
+  horizon_s: 2
+  acceleration_mps2: 2
+  clearance_m: 0.15
+pedestrians:
+  - id: pedestrian_west
+    start: [-4, 0]
+    goal: [4, 0]
+  - id: pedestrian_east
+    start: [4, 0]
+    goal: [-4, 0]
+  - id: pedestrian_north
+    start: [0, 3]
+    goal: [0, -3]
+  - id: pedestrian_still
+    start: [3, 2]
+    goal: [3, 2]

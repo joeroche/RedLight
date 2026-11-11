@@ -18,6 +18,8 @@ flowchart LR
 
 This is the target architecture. The initial code implements only a small neural predictor of pedestrian trajectories from observed position histories. It does not yet implement the latent belief, robot-action conditioning, scene geometry input, planning loop, or learned multi-agent responses.
 
+A separate [Gazebo pedestrian environment](PEDESTRIAN_SIMULATION.md) supplies SDF scenes and YAML-goal-driven reactive cylinder motion through a reusable C++ behavior library and world plugin. Its state is privileged simulator ground truth; it does not feed the predictor or implement the target planning loop yet.
+
 ## Observation contract
 
 At decision time, the model may receive:

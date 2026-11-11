@@ -16,6 +16,8 @@ Next evidence: verified pipeline, multiple training seeds, independent evaluatio
 
 Implement robot dynamics, road/crosswalk geometry, pedestrian motion, collision checks, visibility, and a planner baseline. Initially make the available observations explicit rather than implying that perception already exists.
 
+Current progress: [Gazebo pedestrian infrastructure](PEDESTRIAN_SIMULATION.md) supplies crosswalk/room SDF geometry, YAML starts/goals and deterministic reactive pedestrian motion, a reusable C++ behavior library, and a world plugin moving cylinder pedestrians. Static-obstacle and agent avoidance are implemented as local heuristics with swept-step guards. Robot dynamics/control, full collision scoring, visibility, and matched planning remain unimplemented. This stage is not complete.
+
 Exit evidence: ordinary navigation cases work; emergency stopping and stale observations have defined behavior; the baseline's limits and costs are documented. Compare constant-velocity and neural forecasts through the same planner.
 
 ## 3. Interaction and partial observability
