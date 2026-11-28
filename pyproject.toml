@@ -22,6 +22,7 @@ rl = [
 
 [project.scripts]
 streetcraft-render = "streetcraft.video:main"
+streetcraft-train = "streetcraft.train_ppo:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

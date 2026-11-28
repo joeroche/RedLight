@@ -306,12 +306,23 @@ def _street_markings_xml(road: RoadSpec) -> str:
                 'contype="0" conaffinity="0" rgba="0.92 0.93 0.95 1"/>'
             )
 
-    for x_tick in list(range(-24, 20, 7)) + list(range(54, 118, 7)):
+    for x_tick in list(range(-32, 20, 7)) + [51.5, 60.2, 81.2, 89.8, 98.5, 107.0, 115.0]:
         for y_tick, y_dir in ((-4.80, -1.0), (4.80, 1.0)):
             parts.append(
                 f'<geom type="box" pos="{x_tick:.2f} {y_tick + y_dir * 0.6:.2f} 0.003" size="0.05 0.60 0.003" '
                 'contype="0" conaffinity="0" rgba="0.70 0.72 0.75 1"/>'
             )
+
+    # Downstream open parallel-parking bay brackets (~7.94 m curb bay between parked cars).
+    for bay_edge_x in (road.parking_bay_x_start, road.parking_bay_x_end):
+        parts.append(
+            f'<geom type="box" pos="{bay_edge_x:.2f} -4.80 0.004" size="0.06 1.20 0.004" '
+            'contype="0" conaffinity="0" rgba="0.22 0.86 0.76 1"/>'
+        )
+    parts.append(
+        f'<geom type="box" pos="{road.parking_bay_x:.2f} -3.62 0.005" size="{0.5 * (road.parking_bay_x_end - road.parking_bay_x_start):.2f} 0.07 0.004" '
+        'contype="0" conaffinity="0" rgba="0.22 0.86 0.76 1"/>'
+    )
 
     parts.append(
         f'<geom type="box" pos="{road.stop_bar_x:.2f} -1.80 0.005" size="0.22 1.72 0.005" '
@@ -504,8 +515,8 @@ def _all_parked_cars_xml(road: RoadSpec) -> str:
         "0.40 0.44 0.48 1",
     ]
     parts: list[str] = []
-    right_spots = [-21.0, -13.0, -4.5, 4.0, 12.5, 56.5, 65.0, 74.5, 83.5, 93.0]
-    left_spots = [-22.5, -14.0, -5.0, 3.5, 11.5, 57.0, 66.0, 75.5, 85.0, 94.0]
+    right_spots = [-29.0, -21.0, -13.0, -4.5, 4.0, 12.5, 56.0, 64.5, 76.8, 85.5, 94.0]
+    left_spots = [-30.0, -22.5, -14.0, -5.0, 3.5, 11.5, 57.0, 66.0, 75.5, 85.0, 94.0]
     idx = 0
     for rx in right_spots:
         parts.append(_parked_car_xml(f"parked_r_{idx}", rx, road.right_park_y, 0.0, colors[idx % len(colors)]))
