@@ -11,3 +11,4 @@ dist/
 MUJOCO_LOG.TXT
 .viz/
 /AGENTS.md
+.vscode/
