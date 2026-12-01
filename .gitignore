@@ -10,3 +10,4 @@ dist/
 .DS_Store
 MUJOCO_LOG.TXT
 .viz/
+.vscode/
