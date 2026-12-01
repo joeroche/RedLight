@@ -297,7 +297,7 @@ def train(args):
             gamma=0.995,policy_kwargs=dict(net_arch=[256,256]),device=args.device,seed=args.seed,verbose=0)  # HARD LIMIT: approved smoke architecture and discount.
         if args.algo=='sac':
             model=TimedSAC(**common,buffer_size=args.buffer_size,learning_starts=args.learning_starts,
-                train_freq=1,gradient_steps=args.gradient_steps,ent_coef='auto')  # ASSUMPTION: two updates per vector step amortize gradients across workers; record the actual transition ratio.
+                train_freq=8,gradient_steps=args.gradient_steps,ent_coef='auto')  # ASSUMPTION: one Mac environment collects eight steps per two gradients, preserving the 2/8 update ratio.
         else:
             model=PPO(**common)
         remaining=args.timesteps
