@@ -140,67 +140,82 @@ def _wheel_xml(car_name: str, idx: int, wx: float, wy: float, steerable: bool) -
     """
 
 
-def _cyclist_xml(cfg: ScenarioConfig) -> tuple[str, str]:
+def _cyclist_xml(
+    name: str,
+    x: float,
+    y: float,
+    jersey_rgba: str,
+    frame_rgba: str,
+    with_z_slide: bool = False,
+) -> tuple[str, str]:
     """Return (body_xml, actuator_xml) for a moving cyclist with pedaling animation."""
-    conaff = BIT_EGO | BIT_TRAFFIC | BIT_STATIC
+    conaff = BIT_EGO | BIT_TRAFFIC
+    z_joint = f'<joint name="{name}_z" type="slide" axis="0 0 1" damping="20"/>' if with_z_slide else ""
+    z_act = f'<position name="{name}_z_act" joint="{name}_z" kp="20000" kv="800"/>' if with_z_slide else ""
     body = f"""
-    <body name="cyclist" pos="{cfg.cyclist_x:.3f} {cfg.cyclist_y:.3f} 0.0">
-      <joint name="cyclist_x" type="slide" axis="1 0 0" damping="15"/>
-      <joint name="cyclist_y" type="slide" axis="0 1 0" damping="15"/>
-      <joint name="cyclist_yaw" type="hinge" axis="0 0 1" damping="10"/>
+    <body name="{name}" pos="{x:.3f} {y:.3f} 0.0" gravcomp="1">
+      <joint name="{name}_x" type="slide" axis="1 0 0" damping="15"/>
+      <joint name="{name}_y" type="slide" axis="0 1 0" damping="15"/>
+      {z_joint}
+      <joint name="{name}_yaw" type="hinge" axis="0 0 1" damping="10"/>
       <inertial pos="0 0 0.85" mass="82" diaginertia="18 20 10"/>
-      <geom name="cyclist_hull" type="box" pos="0 0 0.78" size="0.90 0.34 0.62"
+      <geom name="{name}_hull" type="box" pos="0 0 0.78" size="0.90 0.34 0.62"
             contype="{BIT_CYCLIST}" conaffinity="{conaff}"
             rgba="0 0 0 0"/>
       <geom type="capsule" fromto="-0.56 0 0.35 0.0 0 0.35" size="0.025" contype="0" conaffinity="0" rgba="0.18 0.20 0.24 1"/>
-      <geom type="capsule" fromto="0.0 0 0.35 0.44 0 0.76" size="0.028" contype="0" conaffinity="0" rgba="0.16 0.68 0.84 1"/>
-      <geom type="capsule" fromto="-0.14 0 0.76 0.44 0 0.76" size="0.026" contype="0" conaffinity="0" rgba="0.16 0.68 0.84 1"/>
-      <geom type="capsule" fromto="0.0 0 0.35 -0.16 0 0.84" size="0.026" contype="0" conaffinity="0" rgba="0.16 0.68 0.84 1"/>
+      <geom type="capsule" fromto="0.0 0 0.35 0.44 0 0.76" size="0.028" contype="0" conaffinity="0" rgba="{frame_rgba}"/>
+      <geom type="capsule" fromto="-0.14 0 0.76 0.44 0 0.76" size="0.026" contype="0" conaffinity="0" rgba="{frame_rgba}"/>
+      <geom type="capsule" fromto="0.0 0 0.35 -0.16 0 0.84" size="0.026" contype="0" conaffinity="0" rgba="{frame_rgba}"/>
       <geom type="capsule" fromto="0.44 0 0.84 0.56 0 0.35" size="0.024" contype="0" conaffinity="0" rgba="0.18 0.20 0.24 1"/>
       <geom type="capsule" fromto="0.42 -0.25 0.87 0.42 0.25 0.87" size="0.02" contype="0" conaffinity="0" rgba="0.15 0.15 0.16 1"/>
       <geom type="box" pos="-0.17 0 0.88" size="0.12 0.07 0.03" contype="0" conaffinity="0" rgba="0.12 0.12 0.13 1"/>
-      <body pos="0.56 0 0.34">
-        <joint name="cyclist_wf" axis="0 1 0"/>
+      <body pos="0.56 0 0.34" gravcomp="1">
+        <inertial pos="0 0 0" mass="1.0" diaginertia="0.06 0.06 0.06"/>
+        <joint name="{name}_wf" axis="0 1 0"/>
         <geom type="cylinder" size="0.34 0.03" quat="0.70710678 0.70710678 0 0"
               contype="0" conaffinity="0" rgba="0.10 0.10 0.11 1"/>
         <geom type="cylinder" size="0.28 0.032" quat="0.70710678 0.70710678 0 0"
               contype="0" conaffinity="0" rgba="0.76 0.78 0.80 1"/>
       </body>
-      <body pos="-0.56 0 0.34">
-        <joint name="cyclist_wr" axis="0 1 0"/>
+      <body pos="-0.56 0 0.34" gravcomp="1">
+        <inertial pos="0 0 0" mass="1.0" diaginertia="0.06 0.06 0.06"/>
+        <joint name="{name}_wr" axis="0 1 0"/>
         <geom type="cylinder" size="0.34 0.03" quat="0.70710678 0.70710678 0 0"
               contype="0" conaffinity="0" rgba="0.10 0.10 0.11 1"/>
         <geom type="cylinder" size="0.28 0.032" quat="0.70710678 0.70710678 0 0"
               contype="0" conaffinity="0" rgba="0.76 0.78 0.80 1"/>
       </body>
       <geom type="capsule" fromto="-0.14 0 0.92 0.14 0 1.38" size="0.16"
-            contype="0" conaffinity="0" rgba="0.80 0.95 0.12 1"/>
+            contype="0" conaffinity="0" rgba="{jersey_rgba}"/>
       <geom type="sphere" pos="0.20 0 1.56" size="0.13"
             contype="0" conaffinity="0" rgba="0.96 0.96 0.98 1"/>
       <geom type="capsule" fromto="0.10 0.17 1.33 0.42 0.23 0.89" size="0.045"
-            contype="0" conaffinity="0" rgba="0.80 0.95 0.12 1"/>
+            contype="0" conaffinity="0" rgba="{jersey_rgba}"/>
       <geom type="capsule" fromto="0.10 -0.17 1.33 0.42 -0.23 0.89" size="0.045"
-            contype="0" conaffinity="0" rgba="0.80 0.95 0.12 1"/>
-      <body pos="-0.10 0.11 0.88">
-        <joint name="cyclist_leg_l" axis="0 1 0" range="-0.9 0.9"/>
+            contype="0" conaffinity="0" rgba="{jersey_rgba}"/>
+      <body pos="-0.10 0.11 0.88" gravcomp="1">
+        <inertial pos="0 0 -0.23" mass="2.0" diaginertia="0.05 0.05 0.02"/>
+        <joint name="{name}_leg_l" axis="0 1 0" range="-0.9 0.9"/>
         <geom type="capsule" fromto="0 0 0 0.12 0 -0.46" size="0.065"
               contype="0" conaffinity="0" rgba="0.16 0.18 0.24 1"/>
       </body>
-      <body pos="-0.10 -0.11 0.88">
-        <joint name="cyclist_leg_r" axis="0 1 0" range="-0.9 0.9"/>
+      <body pos="-0.10 -0.11 0.88" gravcomp="1">
+        <inertial pos="0 0 -0.23" mass="2.0" diaginertia="0.05 0.05 0.02"/>
+        <joint name="{name}_leg_r" axis="0 1 0" range="-0.9 0.9"/>
         <geom type="capsule" fromto="0 0 0 0.12 0 -0.46" size="0.065"
               contype="0" conaffinity="0" rgba="0.16 0.18 0.24 1"/>
       </body>
     </body>
     """
-    actuators = """
-    <velocity name="cyclist_vx" joint="cyclist_x" kv="900" ctrlrange="-10 10"/>
-    <velocity name="cyclist_vy" joint="cyclist_y" kv="900" ctrlrange="-6 6"/>
-    <position name="cyclist_yaw_act" joint="cyclist_yaw" kp="400" kv="40"/>
-    <velocity name="cyclist_wf_v" joint="cyclist_wf" kv="20"/>
-    <velocity name="cyclist_wr_v" joint="cyclist_wr" kv="20"/>
-    <position name="cyclist_leg_l_act" joint="cyclist_leg_l" kp="80" kv="8"/>
-    <position name="cyclist_leg_r_act" joint="cyclist_leg_r" kp="80" kv="8"/>
+    actuators = f"""
+    <velocity name="{name}_vx" joint="{name}_x" kv="1200" ctrlrange="-10 10"/>
+    <velocity name="{name}_vy" joint="{name}_y" kv="1200" ctrlrange="-8 8"/>
+    {z_act}
+    <position name="{name}_yaw_act" joint="{name}_yaw" kp="500" kv="95"/>
+    <velocity name="{name}_wf_v" joint="{name}_wf" kv="20"/>
+    <velocity name="{name}_wr_v" joint="{name}_wr" kv="20"/>
+    <position name="{name}_leg_l_act" joint="{name}_leg_l" kp="80" kv="8"/>
+    <position name="{name}_leg_r_act" joint="{name}_leg_r" kp="80" kv="8"/>
     """
     return body, actuators
 
@@ -218,6 +233,8 @@ def _pedestrian_xml(
     <body name="{name}" pos="{x:.3f} {y:.3f} 0.0">
       <joint name="{name}_x" type="slide" axis="1 0 0" damping="12"/>
       <joint name="{name}_y" type="slide" axis="0 1 0" damping="12"/>
+      <!-- ASSUMPTION: vertical position servo permits visible whole-body escape hops without teleporting the hull. -->
+      <joint name="{name}_z" type="slide" axis="0 0 1" damping="30"/>
       <joint name="{name}_yaw" type="hinge" axis="0 0 1" damping="6"/>
       <inertial pos="0 0 0.85" mass="72" diaginertia="10 10 4"/>
       <geom name="{name}_hull" type="cylinder" pos="0 0 0.85" size="0.25 0.72"
@@ -243,8 +260,10 @@ def _pedestrian_xml(
     </body>
     """
     actuators = f"""
-    <velocity name="{name}_vx" joint="{name}_x" kv="600" ctrlrange="-4 4"/>
-    <velocity name="{name}_vy" joint="{name}_y" kv="600" ctrlrange="-4 4"/>
+    <velocity name="{name}_vx" joint="{name}_x" kv="600" ctrlrange="-5 5"/>
+    <velocity name="{name}_vy" joint="{name}_y" kv="600" ctrlrange="-5 5"/>
+    <!-- ASSUMPTION: 18 kN/m servo lifts a 72 kg pedestrian by up to 0.65 m; inspect physical clearance. -->
+    <position name="{name}_z_act" joint="{name}_z" kp="18000" kv="900" ctrlrange="0 0.65"/>
     <position name="{name}_yaw_act" joint="{name}_yaw" kp="200" kv="20"/>
     <position name="{name}_leg_l_act" joint="{name}_leg_l" kp="60" kv="6"/>
     <position name="{name}_leg_r_act" joint="{name}_leg_r" kp="60" kv="6"/>
@@ -258,7 +277,7 @@ def _parked_car_xml(name: str, x: float, y: float, yaw_deg: float, rgba: str) ->
     return f"""
     <body name="{name}" pos="{x:.2f} {y:.2f} 0.0" euler="0 0 {euler_z:.5f}">
       <geom name="{name}_hull" type="box" pos="0 0 0.45" size="2.18 0.90 0.28"
-            contype="{BIT_STATIC}" conaffinity="{BIT_EGO | BIT_TRAFFIC}"
+            contype="{BIT_STATIC}" conaffinity="{BIT_EGO | BIT_TRAFFIC | BIT_CYCLIST}"
             rgba="{rgba}"/>
       <geom type="box" pos="2.14 0 0.36" size="0.08 0.86 0.13"
             contype="0" conaffinity="0" rgba="0.12 0.13 0.15 1"/>
@@ -306,14 +325,14 @@ def _street_markings_xml(road: RoadSpec) -> str:
                 'contype="0" conaffinity="0" rgba="0.92 0.93 0.95 1"/>'
             )
 
-    for x_tick in list(range(-32, 20, 7)) + [51.5, 60.2, 81.2, 89.8, 98.5, 107.0, 115.0]:
+    for x_tick in list(range(-32, 20, 7)) + [53.5, 81.2, 89.8, 98.5, 107.0, 115.0]:
         for y_tick, y_dir in ((-4.80, -1.0), (4.80, 1.0)):
             parts.append(
                 f'<geom type="box" pos="{x_tick:.2f} {y_tick + y_dir * 0.6:.2f} 0.003" size="0.05 0.60 0.003" '
                 'contype="0" conaffinity="0" rgba="0.70 0.72 0.75 1"/>'
             )
 
-    # Downstream open parallel-parking bay brackets (~7.94 m curb bay between parked cars).
+    # Downstream ~14.1 m open curb zone brackets between parked cars for sidewalk-biker dart & curb margin.
     for bay_edge_x in (road.parking_bay_x_start, road.parking_bay_x_end):
         parts.append(
             f'<geom type="box" pos="{bay_edge_x:.2f} -4.80 0.004" size="0.06 1.20 0.004" '
@@ -381,7 +400,7 @@ def _street_markings_xml(road: RoadSpec) -> str:
 def _curbs_and_sidewalks_xml(road: RoadSpec) -> str:
     """Create consistent curbs, sidewalks, buildings, trees, and traffic lights."""
     parts: list[str] = []
-    x_up_end = road.cross_street_x_start - 0.5
+    x_up_end = road.cross_street_x_start - 1.5  # ASSUMPTION: intersection corner setback clears runner hull during cyclist dodge.
     x_up_c = 0.5 * (road.x_min + x_up_end)
     x_up_h = 0.5 * (x_up_end - road.x_min)
 
@@ -515,7 +534,9 @@ def _all_parked_cars_xml(road: RoadSpec) -> str:
         "0.40 0.44 0.48 1",
     ]
     parts: list[str] = []
-    right_spots = [-29.0, -21.0, -13.0, -4.5, 4.0, 12.5, 56.0, 64.5, 76.8, 85.5, 94.0]
+    right_spots = [-29.0, -21.0, -13.0, -4.5, 4.0, 12.5]  # ASSUMPTION: upstream parking preserves intersection visibility.
+    right_spots.extend([road.parking_bay_x_start - 7.48, road.parking_bay_x_start - 2.18])  # ASSUMPTION: seal downstream shoulder to entry; hull half-length 2.18 m.
+    right_spots = [x for x in right_spots if x + 2.18 <= road.parking_bay_x_start]  # HARD LIMIT: no parked hull intrudes into shared opening.
     left_spots = [-30.0, -22.5, -14.0, -5.0, 3.5, 11.5, 57.0, 66.0, 75.5, 85.0, 94.0]
     idx = 0
     for rx in right_spots:
@@ -566,10 +587,42 @@ def build_street_xml(road: RoadSpec, cfg: ScenarioConfig) -> str:
         BIT_EGO | BIT_TRAFFIC | BIT_CYCLIST | BIT_PEDESTRIAN | BIT_STATIC,
         is_suv=True,
     )
-    cyc_body, cyc_act = _cyclist_xml(cfg)
-    ped0_body, ped0_act = _pedestrian_xml("ped_0", cfg.ped0_x, cfg.ped0_y, -1.5708, "0.92 0.34 0.22 1")
-    ped1_body, ped1_act = _pedestrian_xml("ped_1", cfg.ped1_x, cfg.ped1_y, -1.5708, "0.18 0.56 0.76 1")
-    ped2_body, ped2_act = _pedestrian_xml("ped_2", cfg.ped2_x, cfg.ped2_y, 1.5708, "0.86 0.68 0.16 1")
+    blocker_body, blocker_act = _car_xml(
+        "blocker", road.goal_x + 6.0, road.left_lane_y, "0 0 0 1", ONCOMING_STYLE,  # ASSUMPTION: slow oncoming queue remains near finale.
+        BIT_TRAFFIC, BIT_EGO | BIT_TRAFFIC | BIT_CYCLIST | BIT_PEDESTRIAN | BIT_STATIC,
+    )
+    sidewalk_body, sidewalk_act = _pedestrian_xml(
+        "sidewalk_ped", 65.0, -8.0, 1.5708, "0.95 0.55 0.15 1",  # ASSUMPTION: pedestrian starts on sidewalk facing biker path.
+    )
+    cc_body, cc_act = _cyclist_xml(
+        "cyc_cross",
+        cfg.cross_cyc_x,
+        cfg.cross_cyc_y,
+        jersey_rgba="0.96 0.88 0.14 1",
+        frame_rgba="0.18 0.72 0.88 1",
+        with_z_slide=False,
+    )
+    sc_body, sc_act = _cyclist_xml(
+        "cyc_sidewalk",
+        cfg.sidewalk_cyc_x,
+        cfg.sidewalk_cyc_y,
+        jersey_rgba="0.88 0.24 0.68 1",
+        frame_rgba="0.22 0.82 0.56 1",
+        with_z_slide=True,
+    )
+
+    ped_specs = (
+        ("ped_0", cfg.ped0_x, cfg.ped0_y, -1.5708, "0.92 0.34 0.22 1"),
+        ("ped_1", cfg.ped1_x, cfg.ped1_y, -1.5708, "0.18 0.56 0.76 1"),
+        ("ped_2", cfg.ped2_x, cfg.ped2_y, 1.5708, "0.86 0.68 0.16 1"),
+        ("ped_3", cfg.ped3_x, cfg.ped3_y, 1.5708, "0.62 0.34 0.82 1"),
+        ("ped_4", cfg.ped4_x, cfg.ped4_y, 1.5708, "0.24 0.74 0.58 1"),
+    )
+    ped_bodies, ped_acts = [], []
+    for pname, px, py, pyaw, pcol in ped_specs:
+        pb, pa = _pedestrian_xml(pname, px, py, pyaw, pcol)
+        ped_bodies.append(pb)
+        ped_acts.append(pa)
 
     return f"""<mujoco model="streetcraft">
   <compiler angle="radian"/>
@@ -599,20 +652,22 @@ def build_street_xml(road: RoadSpec, cfg: ScenarioConfig) -> str:
     {tail_body}
     {oncoming_body}
     {runner_body}
-    {cyc_body}
-    {ped0_body}
-    {ped1_body}
-    {ped2_body}
+    {blocker_body}
+    {sidewalk_body}
+    {cc_body}
+    {sc_body}
+    {"".join(ped_bodies)}
   </worldbody>
   <actuator>
     {ego_act}
     {tail_act}
     {oncoming_act}
     {runner_act}
-    {cyc_act}
-    {ped0_act}
-    {ped1_act}
-    {ped2_act}
+    {blocker_act}
+    {sidewalk_act}
+    {cc_act}
+    {sc_act}
+    {"".join(ped_acts)}
   </actuator>
 </mujoco>
 """

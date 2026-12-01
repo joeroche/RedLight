@@ -1,565 +1,388 @@
-"""SB3 PPO & SAC training, 40-seed quadrant eval, OOD stress, open-loop replay, and MP4 proofs."""
-
+"""Stationary SB3 training, fixed-case evaluation and atomic resumable checkpoints."""
 from __future__ import annotations
 
 import os
-
 os.environ.setdefault("OMP_NUM_THREADS", "1")
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 os.environ.setdefault("MKL_NUM_THREADS", "1")
-
 import argparse
+import hashlib
 import json
 from pathlib import Path
+import pickle
+import random
 import time
-from typing import Any
 
 import numpy as np
+import torch
 from stable_baselines3 import PPO, SAC
 from stable_baselines3.common.callbacks import BaseCallback
-from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecMonitor, VecNormalize
-import torch
-
+from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
 from streetcraft.config import ScenarioConfig
 from streetcraft.env import UrbanStreetEnv
-from streetcraft.video import policy_brake_in_lane, record_scenario
+from streetcraft.video import record_scenario
 
-QUADRANTS: tuple[tuple[str, str], ...] = (
-    ("early", "ns"),
-    ("early", "sn"),
-    ("late", "ns"),
-    ("late", "sn"),
-)
+CASES = tuple((p, c, d, b) for p in ("ns", "sn") for c, d in ((True, 1), (True, -1), (False, 0)) for b in ((False, True) if p == "sn" else (False,)))  # HARD LIMIT: explicit mode matrix, no obsolete runner labels.
+REWARD_VERSION = "interval-v8-crash8-timeout8-clear20-progress0.1-lane-distance-speed"
 
 
-def make_env_fn(
-    seed: int,
-    randomize: bool = True,
-    terminate_on_collision: bool = True,
-    steer_delta_coef: float = 0.08,
-):
-    """Build a worker-safe environment thunk with single-thread BLAS pinned."""
+class TimedSAC(SAC):
+    """Measure gradient work and checkpoint only complete SAC updates."""
+    def _excluded_save_params(self):
+        return super()._excluded_save_params() + ["runtime_callback"]
 
-    def _init():
-        os.environ["OMP_NUM_THREADS"] = "1"
-        os.environ["OPENBLAS_NUM_THREADS"] = "1"
-        os.environ["MKL_NUM_THREADS"] = "1"
-        torch.set_num_threads(1)
-        env = UrbanStreetEnv(
-            config=ScenarioConfig(randomize=randomize, steer_delta_coef=steer_delta_coef),
-            terminate_on_collision=terminate_on_collision,
-        )
+    def train(self, gradient_steps, batch_size):
+        started = time.perf_counter()
+        super().train(gradient_steps, batch_size)
+        self.gradient_seconds = getattr(self, "gradient_seconds", 0.0) + time.perf_counter() - started
+        if hasattr(self, "runtime_callback"):
+            self.runtime_callback.maybe_evaluate()
+
+
+def case_options(index):
+    p, c, d, b = CASES[index % len(CASES)]
+    return dict(ped_mode=p, cross_cyc_active=c, runner_swerve_dir=d, sn_pinch_bay=b)
+
+
+def make_env_fn(seed=0, randomize=True):
+    def build():
+        env = UrbanStreetEnv(config=ScenarioConfig(randomize=randomize))
         env.reset(seed=seed)
         return env
-
-    return _init
-
-
-def _bucket_reason(reason: str) -> str:
-    if reason.startswith("ped_"):
-        return "ped"
-    if reason in ("tailgater", "cyclist", "runner", "oncoming", "oob", "clear"):
-        return reason
-    return "other"
+    return build
 
 
-def load_frozen_policy(ckpt_dir: Path, algo: str = "ppo") -> tuple[Any, VecNormalize]:
-    """Load saved PPO/SAC model and frozen VecNormalize observation statistics."""
-    dummy = DummyVecEnv([make_env_fn(seed=0, randomize=False)])
-    vec_norm = VecNormalize.load(str(ckpt_dir / "vecnormalize.pkl"), dummy)
-    vec_norm.training = False
-    vec_norm.norm_reward = False
-    cls = SAC if algo == "sac" else PPO
-    model = cls.load(str(ckpt_dir / "model.zip"), device="cpu")
-    return model, vec_norm
+def make_vec_env(n_envs=1, seed=0):
+    factories = [make_env_fn(seed + index) for index in range(n_envs)]
+    return DummyVecEnv(factories) if n_envs == 1 else SubprocVecEnv(factories, start_method="spawn")
 
 
-def make_rl_policy_fn(model: Any, vec_norm: VecNormalize):
-    """Return a closed-loop policy(obs, info) callable compatible with record_scenario."""
-
-    def _policy(obs: np.ndarray, info: dict) -> np.ndarray:
-        del info
-        norm_obs = vec_norm.normalize_obs(obs[None, :])
-        action, _ = model.predict(norm_obs, deterministic=True)
+def make_rl_policy_fn(model, vec_norm):
+    def policy(obs, info):
+        action, _ = model.predict(vec_norm.normalize_obs(obs[None]), deterministic=True)
         return np.asarray(action[0], dtype=np.float32)
+    return policy
 
-    return _policy
 
-
-def evaluate_policy(
-    model: Any,
-    vec_norm: VecNormalize,
-    seeds: list[int],
-    randomize: bool = True,
-    stratified: bool = True,
-    ood_stress: bool = False,
-) -> dict[str, Any]:
-    """Run deterministic evaluation over seeds (stratified across 4 quadrants when enabled)."""
-    env = UrbanStreetEnv(config=ScenarioConfig(randomize=randomize), terminate_on_collision=True)
-    buckets = {"tailgater": 0, "cyclist": 0, "runner": 0, "oncoming": 0, "ped": 0, "oob": 0, "other": 0}
-    quad_stats: dict[str, dict[str, Any]] = {f"{r}_{p}": {"total": 0, "clear": 0} for r, p in QUADRANTS}
-    clears = 0
-    handoff_ready = 0
-    rewards: list[float] = []
-    final_ys_all: list[float] = []
-    final_ys_clear: list[float] = []
-    clear_times: list[float] = []
-    abs_dsteers: list[float] = []
-    steer_jerks: list[float] = []
-    per_seed: list[dict[str, Any]] = []
-
+def evaluate_policy(model, vec_norm, seeds, randomize=True, stratified=True, ood_stress=False):
+    env = UrbanStreetEnv(randomize=randomize)
+    policy = make_rl_policy_fn(model, vec_norm)
+    rows = []
     try:
-        for idx, seed in enumerate(seeds):
-            opts: dict[str, Any] = {}
-            if randomize and stratified:
-                r_mode, p_mode = QUADRANTS[idx % len(QUADRANTS)]
-                opts["runner_mode"] = r_mode
-                opts["ped_mode"] = p_mode
+        for index, seed in enumerate(seeds):
+            options = case_options(index) if stratified and randomize else {}
             if ood_stress:
-                opts["ood_stress"] = True
-            obs, info = env.reset(seed=seed, options=opts or None)
-            q_key = f"{info['runner_mode']}_{info['ped_mode']}"
-            quad_stats[q_key]["total"] += 1
-
-            ep_reward = 0.0
-            steer_cmds: list[float] = []
+                options["ood_stress"] = True
+            obs, info = env.reset(seed=seed, options=options)
+            total = 0.0
+            commands, steering = [], []
+            max_x = info["ego_x"]
+            stalled_steps = 0
+            stall_run = max_stall_run = 0
+            max_phase = info["phase"]
+            reverse_m = 0.0
+            prev_x = info["ego_x"]
             while True:
-                norm_obs = vec_norm.normalize_obs(obs[None, :])
-                action, _ = model.predict(norm_obs, deterministic=True)
-                act = np.asarray(action[0], dtype=np.float64)
-                steer_cmds.append(float(np.clip(act[1], -1.0, 1.0)))
-                obs, rew, terminated, truncated, info = env.step(action[0])
-                ep_reward += float(rew)
-                if terminated or truncated:
+                action = policy(obs, info)
+                commands.append(float(action[1]))
+                obs, reward, term, trunc, info = env.step(action)
+                steering.append(info["steer_angle"])
+                total += reward
+                max_x = max(max_x, info["ego_x"])
+                low_speed = info["ego_speed"] < 1.0  # ASSUMPTION: sub-walking speed is a stall candidate; report duration, do not hide it.
+                stalled_steps += int(low_speed)
+                stall_run = stall_run + 1 if low_speed else 0
+                max_stall_run = max(max_stall_run, stall_run)
+                max_phase = max(max_phase, info["phase"])
+                reverse_m += max(0.0, prev_x-info["ego_x"])  # HARD LIMIT: accumulate actual reverse motion for reward-hack audit.
+                prev_x = info["ego_x"]
+                if term or trunc:
                     break
-
-            if len(steer_cmds) >= 2:
-                d1 = np.abs(np.diff(steer_cmds))
-                abs_dsteers.append(float(np.mean(d1)))
-            if len(steer_cmds) >= 3:
-                d2 = np.abs(np.diff(steer_cmds, n=2)) / (0.02**2)
-                steer_jerks.append(float(np.mean(d2)))
-
-            reason = str(info["terminal_reason"])
-            rewards.append(ep_reward)
-            final_ys_all.append(float(info["ego_y"]))
-            cleared = bool(info["goal_reached"] and not info["ego_collision"] and not info["oob"])
-            ready = bool(
-                cleared
-                and abs(float(info["ego_y"]) + 1.8) < 0.35
-                and abs(float(info["ego_yaw"])) < 0.10
-                and abs(float(info["ego_wz"])) < 0.20
-            )
-            if cleared:
-                clears += 1
-                quad_stats[q_key]["clear"] += 1
-                final_ys_clear.append(float(info["ego_y"]))
-                clear_times.append(float(info["time_s"]))
-            else:
-                buckets[_bucket_reason(reason)] += 1
-            if ready:
-                handoff_ready += 1
-
-            per_seed.append(
-                {
-                    "seed": seed,
-                    "quadrant": q_key,
-                    "reason": reason,
-                    "handoff_ready": ready,
-                    "reward": round(ep_reward, 2),
-                    "time_s": round(float(info["time_s"]), 2),
-                    "ego_x": round(float(info["ego_x"]), 2),
-                    "ego_y": round(float(info["ego_y"]), 3),
-                    "ego_yaw": round(float(info["ego_yaw"]), 4),
-                    "ego_wz": round(float(info["ego_wz"]), 4),
-                }
-            )
+            second_diff = np.diff(steering, n=2) / env.dt**2  # HARD LIMIT: measured steering angular acceleration in rad/s², not chassis jerk.
+            third_diff = np.diff(steering, n=3) / env.dt**3  # HARD LIMIT: physical steering angular jerk in rad/s^3 from actual joint angles.
+            rows.append(dict(seed=seed, options=options, reason=info["terminal_reason"],
+                clear=info["goal_reached"], npc_crash=info["any_npc_crash"],
+                npc_crash_pairs=info["npc_crash_pairs"], collision_time_s=info["collision_time_s"],
+                return_=total, max_x=max_x, final_x=info["ego_x"], phase=max_phase, time_s=info["time_s"],
+                reverse_m=reverse_m, max_stalled_s=max_stall_run*env.dt, biker_pass_margin=info["biker_pass_margin"],
+                steer_jerk_rms=float(np.sqrt(np.mean(third_diff**2))) if len(third_diff) else 0.0,
+                steer_accel_rms=float(np.sqrt(np.mean(second_diff**2))) if len(second_diff) else 0.0,
+                action_delta=float(np.mean(np.abs(np.diff(commands)))) if len(commands)>1 else 0.0,  # HARD LIMIT: difference requires two commands.
+                stalled_s=stalled_steps*env.dt))
     finally:
         env.close()
-
-    n = len(seeds)
-    quad_rates = {
-        k: {
-            "clear_count": v["clear"],
-            "total": v["total"],
-            "clear_rate": round(v["clear"] / max(1, v["total"]), 4),
-        }
-        for k, v in quad_stats.items()
-    }
-    return {
-        "n_episodes": n,
-        "clear_count": clears,
-        "clear_rate": round(clears / max(1, n), 4),
-        "handoff_ready_count": handoff_ready,
-        "handoff_ready_rate": round(handoff_ready / max(1, n), 4),
-        "quadrant_rates": quad_rates,
-        "crash_breakdown": buckets,
-        "mean_reward": round(float(np.mean(rewards)), 2),
-        "mean_final_ego_y_all": round(float(np.mean(final_ys_all)), 4),
-        "mean_final_ego_y_clear": round(float(np.mean(final_ys_clear)), 4) if final_ys_clear else None,
-        "mean_completion_time_s": round(float(np.mean(clear_times)), 3) if clear_times else None,
-        "mean_abs_dsteer": round(float(np.mean(abs_dsteers)), 5) if abs_dsteers else None,
-        "mean_steer_jerk": round(float(np.mean(steer_jerks)), 2) if steer_jerks else None,
-        "per_seed": per_seed,
-    }
+    breakdown = {}
+    for row in rows:
+        breakdown[row['reason']] = breakdown.get(row['reason'], 0) + 1
+    return dict(n_episodes=len(rows), clear_count=sum(r['clear'] for r in rows),
+        clear_rate=float(np.mean([r['clear'] for r in rows])),
+        mean_reward=float(np.mean([r['return_'] for r in rows])),
+        mean_x=float(np.mean([r['max_x'] for r in rows])),
+        mean_phase=float(np.mean([r['phase'] for r in rows])),
+        mean_steer_accel=float(np.mean([r['steer_accel_rms'] for r in rows])),
+        mean_action_delta=float(np.mean([r['action_delta'] for r in rows])),
+        mean_steer_jerk=float(np.mean([r['steer_jerk_rms'] for r in rows])),
+        max_stalled_s=max(r['max_stalled_s'] for r in rows),
+        reverse_m=sum(r['reverse_m'] for r in rows),
+        npc_crashes=sum(r['npc_crash'] for r in rows), crash_breakdown=breakdown, per_seed=rows)
 
 
-def open_loop_vs_closed_loop(
-    model: Any,
-    vec_norm: VecNormalize,
-    source_seed: int,
-    source_options: dict[str, Any] | None,
-    test_seeds: list[int],
-) -> dict[str, Any]:
-    """Compare closed-loop RL vs open-loop replay of one seed's actions across 20 stratified seeds."""
-    env = UrbanStreetEnv(config=ScenarioConfig(randomize=True), terminate_on_collision=True)
-    recorded_actions: list[np.ndarray] = []
+def source_digest():
+    digest = hashlib.sha256()
+    for path in sorted(Path(__file__).parent.glob('*.py')):
+        digest.update(path.name.encode())
+        digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+def atomic_checkpoint(model, norm, root, config):
+    """Publish complete checkpoints, then retire replay buffers from older snapshots."""
+    root = Path(root)
+    name = f'step_{model.num_timesteps}'
+    root.mkdir(parents=True, exist_ok=True)
+    target = root / name
+    if target.exists():
+        raise FileExistsError(target)
+    pending = root / (name + '.pending')
+    pending.mkdir()
+    model.save(pending/'model.zip')
+    norm.save(pending/'vecnormalize.pkl')
+    if isinstance(model, SAC):
+        model.save_replay_buffer(pending/'replay.pkl')
+    rng = dict(python=random.getstate(), numpy=np.random.get_state(), torch=torch.get_rng_state())
+    if torch.cuda.is_available():
+        rng['cuda'] = torch.cuda.get_rng_state_all()
+    with (pending/'continuation.pkl').open('wb') as stream:
+        pickle.dump(dict(rng=rng, environment_states=norm.venv.env_method("__getstate__"), last_obs=model._last_obs,
+            last_original_obs=getattr(model, '_last_original_obs', None),
+            returns=norm.returns, action_rng=model.action_space.np_random.bit_generator.state,
+            episode_starts=model._last_episode_starts), stream)
+    meta = dict(config=config, reward_version=REWARD_VERSION, source_digest=source_digest(),
+        timesteps=model.num_timesteps, updates=model._n_updates, n_envs=norm.num_envs)
+    (pending/'metadata.json').write_text(json.dumps(meta, indent=2))
+    manifest = {}
+    for file in pending.iterdir():
+        manifest[file.name] = hashlib.sha256(file.read_bytes()).hexdigest()
+        with file.open('rb') as stream:
+            os.fsync(stream.fileno())
+    (pending/'manifest.json').write_text(json.dumps(manifest, indent=2))
+    with (pending/'manifest.json').open('rb') as stream:
+        os.fsync(stream.fileno())
+    os.rename(pending, target)
+    pointer = root/'latest.pending'
+    pointer.write_text(name)
+    with pointer.open('rb') as stream:
+        os.fsync(stream.fileno())
+    os.replace(pointer, root/'latest')
+    descriptor = os.open(root, os.O_RDONLY)
     try:
-        obs, _ = env.reset(seed=source_seed, options=source_options)
-        while True:
-            norm_obs = vec_norm.normalize_obs(obs[None, :])
-            action, _ = model.predict(norm_obs, deterministic=True)
-            act = np.asarray(action[0], dtype=np.float32)
-            recorded_actions.append(act.copy())
-            obs, _, terminated, truncated, info = env.step(act)
-            if terminated or truncated:
-                break
-        if not info["goal_reached"]:
-            raise RuntimeError(f"Source seed {source_seed} did not clear: {info}")
-
-        ol_clears = 0
-        ol_buckets = {"tailgater": 0, "cyclist": 0, "runner": 0, "oncoming": 0, "ped": 0, "oob": 0, "other": 0}
-        for idx, seed in enumerate(test_seeds):
-            r_mode, p_mode = QUADRANTS[idx % len(QUADRANTS)]
-            env.reset(seed=seed, options={"runner_mode": r_mode, "ped_mode": p_mode})
-            for step_idx in range(env.cfg.max_episode_steps):
-                act = recorded_actions[min(step_idx, len(recorded_actions) - 1)]
-                _, _, terminated, truncated, info = env.step(act)
-                if terminated or truncated:
-                    break
-            if info["goal_reached"] and not info["ego_collision"] and not info["oob"]:
-                ol_clears += 1
-            else:
-                ol_buckets[_bucket_reason(str(info["terminal_reason"]))] += 1
+        os.fsync(descriptor)
     finally:
-        env.close()
+        os.close(descriptor)
+    for older in root.glob("step_*"):
+        if older == target or not (older / "manifest.json").exists():
+            continue
+        old_manifest = json.loads((older / "manifest.json").read_text())
+        if "replay.pkl" in old_manifest:
+            del old_manifest["replay.pkl"]
+            manifest_pending = older / "manifest.pending"
+            manifest_pending.write_text(json.dumps(old_manifest, indent=2))
+            os.replace(manifest_pending, older / "manifest.json")
+            (older / "replay.pkl").unlink(missing_ok=True)
+    return target
 
-    closed_eval = evaluate_policy(model, vec_norm, test_seeds, randomize=True, stratified=True)
-    return {
-        "source_seed": source_seed,
-        "source_options": source_options,
-        "source_action_steps": len(recorded_actions),
-        "n_test_seeds": len(test_seeds),
-        "open_loop_clear_count": ol_clears,
-        "open_loop_clear_rate": round(ol_clears / max(1, len(test_seeds)), 4),
-        "open_loop_breakdown": ol_buckets,
-        "closed_loop_clear_count": closed_eval["clear_count"],
-        "closed_loop_clear_rate": closed_eval["clear_rate"],
-        "closed_loop_breakdown": closed_eval["crash_breakdown"],
-    }
+
+def load_checkpoint(path, device='cpu', resume=False):
+    path = Path(path)
+    manifest = json.loads((path/'manifest.json').read_text())
+    for name, checksum in manifest.items():
+        if hashlib.sha256((path/name).read_bytes()).hexdigest() != checksum:
+            raise ValueError(f'Checkpoint checksum mismatch: {name}')
+    meta = json.loads((path/'metadata.json').read_text())
+    if meta['reward_version'] != REWARD_VERSION or meta['source_digest'] != source_digest():
+        raise ValueError('Checkpoint source/reward version mismatch; use a fresh run')
+    if resume and not (path / "replay.pkl").exists() and meta["config"]["algo"] == "sac":
+        raise ValueError("Replay retired; resume from the latest checkpoint")
+    dummy = make_vec_env(meta.get("n_envs", 1) if resume else 1)
+    norm = VecNormalize.load(path/'vecnormalize.pkl', dummy)
+    cls = TimedSAC if meta['config']['algo'] == 'sac' else PPO
+    model = cls.load(path/'model.zip', env=norm, device=device, force_reset=not resume)
+    norm.training = resume
+    norm.norm_reward = False
+    if resume:
+        if isinstance(model, SAC):
+            model.load_replay_buffer(path/'replay.pkl')
+        with (path/'continuation.pkl').open('rb') as stream:
+            state = pickle.load(stream)
+        for index, env_state in enumerate(state['environment_states']):
+            dummy.env_method("__setstate__", env_state, indices=index)
+        norm.returns = state['returns']
+        model._last_obs = state['last_obs']
+        model._last_original_obs = state['last_original_obs']
+        model._last_episode_starts = state['episode_starts']
+        model.action_space.np_random.bit_generator.state = state['action_rng']
+        rng = state['rng']
+        random.setstate(rng['python'])
+        np.random.set_state(rng['numpy'])
+        torch.set_rng_state(rng['torch'])
+        if 'cuda' in rng and torch.cuda.is_available():
+            torch.cuda.set_rng_state_all(rng['cuda'])
+    return model, norm
 
 
 class GauntletEvalCallback(BaseCallback):
-    """Save model + VecNormalize checkpoints and run 40-seed stratified eval periodically."""
+    def __init__(self, norm, out, config):
+        super().__init__()
+        self.norm, self.out, self.config = norm, out, config
+        self.history = json.loads((out/'eval_history.json').read_text()) if (out/'eval_history.json').exists() else []
+        self.last = self.history[-1]['timesteps'] if self.history else 0
+        self.started = time.perf_counter()
 
-    def __init__(
-        self,
-        train_vec_norm: VecNormalize,
-        out_dir: Path,
-        eval_freq: int,
-        eval_seeds: list[int],
-    ) -> None:
-        super().__init__(verbose=1)
-        self.train_vec_norm = train_vec_norm
-        self.out_dir = out_dir
-        self.eval_freq = eval_freq
-        self.eval_seeds = eval_seeds
-        self._last_eval_step = 0
-        self._best_score = (-1.0, -1e9)
-        self.history: list[dict[str, Any]] = []
+    def evaluate(self):
+        checkpoint = atomic_checkpoint(self.model, self.norm, self.out, self.config)
+        summary = evaluate_policy(self.model, self.norm, list(range(1000,1040)))  # ASSUMPTION: forty fixed validation seeds; final holdout is separate.
+        summary.update(timesteps=self.num_timesteps, updates=self.model._n_updates,
+            elapsed_s=time.perf_counter()-self.started, checkpoint=str(checkpoint))
+        self.history.append(summary)
+        pending = self.out/'eval_history.pending'
+        pending.write_text(json.dumps(self.history, indent=2))
+        os.replace(pending, self.out/'eval_history.json')
+        print(json.dumps({k:v for k,v in summary.items() if k!='per_seed'}), flush=True)
+        self.last = self.num_timesteps
 
-    def _save_snapshot(self, subdir: Path) -> None:
-        subdir.mkdir(parents=True, exist_ok=True)
-        self.model.save(str(subdir / "model.zip"))
-        self.train_vec_norm.save(str(subdir / "vecnormalize.pkl"))
-
-    def _run_eval(self) -> None:
-        step_dir = self.out_dir / f"step_{self.num_timesteps}"
-        self._save_snapshot(step_dir)
-
-        eval_dummy = DummyVecEnv([make_env_fn(seed=0, randomize=False)])
-        eval_vn = VecNormalize.load(str(step_dir / "vecnormalize.pkl"), eval_dummy)
-        eval_vn.training = False
-        eval_vn.norm_reward = False
-
-        summary = evaluate_policy(self.model, eval_vn, self.eval_seeds, randomize=True, stratified=True)
-        eval_vn.close()
-
-        record = {
-            "timesteps": int(self.num_timesteps),
-            "clear_rate": summary["clear_rate"],
-            "clear_count": summary["clear_count"],
-            "handoff_ready_rate": summary["handoff_ready_rate"],
-            "quadrant_rates": summary["quadrant_rates"],
-            "mean_reward": summary["mean_reward"],
-            "mean_final_ego_y_clear": summary["mean_final_ego_y_clear"],
-            "mean_completion_time_s": summary["mean_completion_time_s"],
-            "mean_abs_dsteer": summary["mean_abs_dsteer"],
-            "mean_steer_jerk": summary["mean_steer_jerk"],
-            "crash_breakdown": summary["crash_breakdown"],
-        }
-        self.history.append(record)
-        (self.out_dir / "eval_history.json").write_text(json.dumps(self.history, indent=2))
-
-        score = (summary["clear_rate"], summary["mean_reward"])
-        if score > self._best_score:
-            self._best_score = score
-            self._save_snapshot(self.out_dir / "best")
-
-        q_str = " ".join(
-            f"{k}:{v['clear_count']}/{v['total']}" for k, v in summary["quadrant_rates"].items()
-        )
-        print(
-            f"[eval @ {self.num_timesteps:,}] clear={summary['clear_count']}/{summary['n_episodes']} "
-            f"({summary['clear_rate']*100:.1f}%) [{q_str}] | ready={summary['handoff_ready_rate']*100:.1f}% | "
-            f"rew={summary['mean_reward']:.1f} | y_clear={summary['mean_final_ego_y_clear']} | "
-            f"jerk={summary['mean_steer_jerk']} | fails={summary['crash_breakdown']}",
-            flush=True,
-        )
-
-    def _on_step(self) -> bool:
-        if self.num_timesteps - self._last_eval_step >= self.eval_freq:
-            self._last_eval_step = self.num_timesteps
-            self._run_eval()
+    def _on_step(self):
+        if self.num_timesteps % 1000 == 0:  # ASSUMPTION: heartbeat every thousand transitions keeps unattended progress inspectable.
+            live = dict(timesteps=self.num_timesteps, updates=self.model._n_updates, elapsed_s=time.perf_counter()-self.started)
+            pending = self.out/'live.pending'
+            pending.write_text(json.dumps(live))
+            os.replace(pending, self.out/'live.json')
         return True
 
-    def _on_training_end(self) -> None:
-        if self.num_timesteps > self._last_eval_step:
-            self._last_eval_step = self.num_timesteps
-            self._run_eval()
+    def maybe_evaluate(self):
+        if self.num_timesteps-self.last >= self.config['eval_freq']:
+            self.evaluate()
+
+    def _on_rollout_end(self):
+        if not isinstance(self.model, SAC):
+            self.maybe_evaluate()
+
+    def _on_training_end(self):
+        if self.num_timesteps != self.last:
+            self.evaluate()
 
 
-def linear_schedule(initial_value: float, final_value: float = 5e-5):
-    def _sched(progress_remaining: float) -> float:
-        return final_value + (initial_value - final_value) * progress_remaining
-
-    return _sched
-
-
-def train(args: argparse.Namespace) -> Path:
-    out_dir = args.out_dir.resolve()
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    n_envs = args.n_envs
-    vec_env = SubprocVecEnv(
-        [
-            make_env_fn(
-                seed=args.seed + i,
-                randomize=True,
-                steer_delta_coef=args.steer_delta_coef,
-            )
-            for i in range(n_envs)
-        ],
-        start_method="spawn",
-    )
-    vec_env = VecMonitor(vec_env)
-    vec_norm = VecNormalize(vec_env, norm_obs=True, norm_reward=True, clip_obs=10.0, gamma=0.995)
-
-    if args.algo == "sac":
-        model: Any = SAC(
-            policy="MlpPolicy",
-            env=vec_norm,
-            learning_rate=args.lr,
-            buffer_size=300_000,
-            learning_starts=10_000,
-            batch_size=args.batch_size,
-            tau=0.005,
-            gamma=0.995,
-            train_freq=1,
-            gradient_steps=2,
-            ent_coef="auto",
-            policy_kwargs={"net_arch": [256, 256]},
-            seed=args.seed,
-            device="cpu",
-            verbose=0,
-        )
+def train(args):
+    torch.set_num_threads(args.threads)
+    out = args.out_dir.resolve()
+    if not args.resume and out.exists() and any(out.iterdir()):
+        raise ValueError(f"Fresh runs require an empty output directory: {out}")
+    out.mkdir(parents=True, exist_ok=True)
+    config = vars(args).copy()
+    config = {k:str(v) if isinstance(v,Path) else v for k,v in config.items()}
+    (out/'config.json').write_text(json.dumps(config, indent=2))
+    if args.resume:
+        model, norm = load_checkpoint(args.resume, args.device, resume=True)
+        saved = json.loads((args.resume/'metadata.json').read_text())['config']
+        for key in ('algo', 'n_envs', 'gradient_steps', 'batch_size', 'buffer_size', 'learning_starts', 'lr', 'seed'):
+            if key in saved and config[key] != saved[key]:
+                norm.close()
+                raise ValueError(f"Resume setting differs from checkpoint: {key}")
+        remaining = args.timesteps-model.num_timesteps
+        if remaining < 0 or remaining % norm.num_envs:
+            norm.close()
+            raise ValueError("Target must be at or above the checkpoint and divisible by the worker count")
     else:
-        policy_kwargs: dict[str, Any] = {
-            "net_arch": {"pi": [256, 256], "vf": [256, 256]},
-            "log_std_init": -0.2,
-        }
-        model = PPO(
-            policy="MlpPolicy",
-            env=vec_norm,
-            learning_rate=linear_schedule(args.lr, 5e-5),
-            n_steps=args.n_steps,
-            batch_size=args.batch_size,
-            n_epochs=args.n_epochs,
-            gamma=0.995,
-            gae_lambda=0.95,
-            clip_range=0.2,
-            ent_coef=args.ent_coef,
-            vf_coef=0.5,
-            max_grad_norm=0.5,
-            use_sde=args.use_sde,
-            sde_sample_freq=args.sde_sample_freq if args.use_sde else -1,
-            policy_kwargs=policy_kwargs,
-            seed=args.seed,
-            device="cpu",
-            verbose=0,
-        )
-
-    eval_seeds = list(range(1000, 1040))
-    callback = GauntletEvalCallback(
-        train_vec_norm=vec_norm,
-        out_dir=out_dir,
-        eval_freq=args.eval_freq,
-        eval_seeds=eval_seeds,
-    )
-
-    t0 = time.perf_counter()
+        norm = VecNormalize(make_vec_env(args.n_envs, args.seed), norm_obs=True, norm_reward=False, gamma=0.995)  # HARD LIMIT: approved stationary SAC observation normalization, no reward normalization.
+        common = dict(policy='MlpPolicy',env=norm,learning_rate=args.lr,batch_size=args.batch_size,
+            gamma=0.995,policy_kwargs=dict(net_arch=[256,256]),device=args.device,seed=args.seed,verbose=0)  # HARD LIMIT: approved smoke architecture and discount.
+        if args.algo=='sac':
+            model=TimedSAC(**common,buffer_size=args.buffer_size,learning_starts=args.learning_starts,
+                train_freq=1,gradient_steps=args.gradient_steps,ent_coef='auto')  # ASSUMPTION: two updates per vector step amortize gradients across workers; record the actual transition ratio.
+        else:
+            model=PPO(**common)
+        remaining=args.timesteps
+    callback=GauntletEvalCallback(norm,out,config)
+    if not callback.history:
+        baseline=evaluate_policy(model,norm,list(range(1000,1040)))  # ASSUMPTION: same validation seeds as training checkpoints.
+        baseline.update(timesteps=model.num_timesteps,updates=model._n_updates,elapsed_s=0.0)
+        model.save(out/'untrained_model.zip')
+        norm.save(out/'untrained_vecnormalize.pkl')
+        holdout = evaluate_policy(model,norm,list(range(4000,4040)))  # ASSUMPTION: identical untouched holdout seeds and modes for the trained/control comparison.
+        (out/'untrained_holdout.json').write_text(json.dumps(holdout,indent=2))
+        callback.history.append(baseline)
+        (out/'eval_history.json').write_text(json.dumps(callback.history,indent=2))
+    start=time.perf_counter()
+    updates_before=model._n_updates
+    gradient_before=getattr(model, 'gradient_seconds', 0.0)
+    model.runtime_callback=callback
+    steps_before=model.num_timesteps
     try:
-        model.learn(total_timesteps=args.timesteps, callback=callback)
+        model.learn(total_timesteps=remaining,callback=callback,reset_num_timesteps=False)
+        elapsed=time.perf_counter()-start
+        receipt=dict(status='complete',timesteps=model.num_timesteps,updates=model._n_updates,
+            elapsed_s=elapsed,transition_sps=(model.num_timesteps-steps_before)/elapsed,
+            gradient_updates_per_s=(model._n_updates-updates_before)/elapsed,
+            gradient_seconds=getattr(model, 'gradient_seconds', 0.0)-gradient_before,
+            pure_gradient_updates_per_s=(model._n_updates-updates_before)/max(1e-9,getattr(model, 'gradient_seconds', 0.0)-gradient_before),  # HARD LIMIT: nonzero denominator for timing receipt.
+            actual_device=str(model.device), updates_per_transition=(model._n_updates-updates_before)/max(1, model.num_timesteps-steps_before),  # HARD LIMIT: aggregate worker transitions define the update ratio.
+            replay_initial_size=0 if not args.resume else None,
+            config=config,source_digest=source_digest(),reward_version=REWARD_VERSION)
+        (out/'status.json').write_text(json.dumps(receipt,indent=2))
+    except BaseException as error:
+        (out/'status.json').write_text(json.dumps(dict(status='failed',error=repr(error),timesteps=model.num_timesteps),indent=2))
+        raise
     finally:
-        elapsed = time.perf_counter() - t0
-        vec_norm.close()
-
-    train_meta = {
-        "algo": args.algo,
-        "timesteps": args.timesteps,
-        "elapsed_s": round(elapsed, 2),
-        "effective_sps": round(args.timesteps / max(1e-6, elapsed), 1),
-        "n_envs": n_envs,
-        "n_steps": args.n_steps if args.algo == "ppo" else None,
-        "batch_size": args.batch_size,
-        "n_epochs": args.n_epochs if args.algo == "ppo" else None,
-        "lr": args.lr,
-        "ent_coef": "auto" if args.algo == "sac" else args.ent_coef,
-        "gamma": 0.995,
-        "gae_lambda": 0.95 if args.algo == "ppo" else None,
-        "clip_range": 0.2 if args.algo == "ppo" else None,
-        "use_sde": args.use_sde if args.algo == "ppo" else False,
-        "sde_sample_freq": args.sde_sample_freq if (args.algo == "ppo" and args.use_sde) else None,
-        "steer_delta_coef": args.steer_delta_coef,
-        "net_arch": [256, 256],
-        "seed": args.seed,
-    }
-    (out_dir / "train_meta.json").write_text(json.dumps(train_meta, indent=2))
-    print(f"[{args.algo.upper()}] Training complete in {elapsed:.1f}s ({train_meta['effective_sps']} effective SPS)", flush=True)
-    return out_dir / "best"
+        norm.close()
+    return out
 
 
-def full_checkpoint_audit(ckpt_dir: Path, algo: str) -> dict[str, Any]:
-    """Run 40-seed eval, 20-seed OOD stress eval, and 20-seed open-loop vs closed-loop audit."""
-    model, vec_norm = load_frozen_policy(ckpt_dir, algo=algo)
-    eval_40 = evaluate_policy(model, vec_norm, list(range(1000, 1040)), randomize=True, stratified=True)
-    ood_20 = evaluate_policy(
-        model, vec_norm, list(range(3000, 3020)), randomize=True, stratified=True, ood_stress=True
-    )
-
-    cleared_items = [item for item in eval_40["per_seed"] if item["reason"] == "clear"]
-    if cleared_items:
-        src = cleared_items[0]
-        r_m, p_m = src["quadrant"].split("_")
-        replay = open_loop_vs_closed_loop(
-            model,
-            vec_norm,
-            source_seed=src["seed"],
-            source_options={"runner_mode": r_m, "ped_mode": p_m},
-            test_seeds=list(range(2000, 2020)),
-        )
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--algo',choices=('sac','ppo'),default='sac')
+    parser.add_argument('--timesteps',type=int,default=300_000)  # HARD LIMIT: user requests a fresh 300k smoke; longer runs use CLI override.
+    parser.add_argument('--seed',type=int,default=0)  # ASSUMPTION: reproducible first smoke seed.
+    parser.add_argument('--device',choices=('auto','cpu','cuda'),default='cpu')
+    parser.add_argument('--n-envs',type=int,default=8)  # ASSUMPTION: eight workers amortize SAC updates on the eight-core local host; tune on iLab.
+    parser.add_argument('--gradient-steps',type=int,default=2)  # ASSUMPTION: two gradients per parallel collection step keep the smoke fast.
+    parser.add_argument('--threads',type=int,default=1)  # ASSUMPTION: small MLP avoids BLAS thread overhead; benchmark before changing.
+    parser.add_argument('--batch-size',type=int,default=256)  # ASSUMPTION: conventional SAC batch for this small observation.
+    parser.add_argument('--buffer-size',type=int,default=300_000)  # ASSUMPTION: bounded RAM replay; configurable for long runs.
+    parser.add_argument('--learning-starts',type=int,default=10_000)  # ASSUMPTION: random transitions before gradient updates.
+    parser.add_argument('--lr',type=float,default=3e-4)  # ASSUMPTION: initial SAC learning rate.
+    parser.add_argument('--eval-freq',type=int,default=25_000)  # HARD LIMIT: approved evaluation cadence.
+    parser.add_argument('--out-dir',type=Path,default=Path('checkpoints/sac_stationary'))
+    parser.add_argument('--resume',type=Path)
+    parser.add_argument('--eval-checkpoint',type=Path)
+    parser.add_argument('--render-mp4s',action='store_true')
+    parser.add_argument('--video-dir',type=Path,default=Path('runs/sac_stationary'))
+    args=parser.parse_args()
+    if args.n_envs < 1 or args.gradient_steps < 1:
+        parser.error('n-envs and gradient-steps must be positive')
+    if args.timesteps % args.n_envs:
+        parser.error("timesteps must be divisible by n-envs for an exact aggregate transition count")
+    if args.device=='cuda' and not torch.cuda.is_available():
+        parser.error('CUDA requested but unavailable')
+    if args.eval_checkpoint:
+        model,norm=load_checkpoint(args.eval_checkpoint,args.device)
+        try:
+            report=evaluate_policy(model,norm,list(range(4000,4040)))  # ASSUMPTION: untouched final holdout seeds.
+            args.video_dir.mkdir(parents=True,exist_ok=True)
+            (args.video_dir/'holdout.json').write_text(json.dumps(report,indent=2))
+            if args.render_mp4s:
+                policy=make_rl_policy_fn(model,norm)
+                selected=report['per_seed'][:3]  # ASSUMPTION: fixed examples expose failures without cherry-picking.
+                clears=[r for r in report['per_seed'] if r['clear']]
+                if clears:
+                    selected.append(clears[0])
+                for row in selected:
+                    name=f"sac_seed_{row['seed']}_{row['reason']}.mp4"
+                    record_scenario(policy,args.video_dir/name,seed=row['seed'],options=row['options'])
+            print(json.dumps(report,indent=2))
+        finally:
+            norm.close()
     else:
-        replay = {"error": "No cleared seed in 1000..1039 for open-loop replay."}
-
-    vec_norm.close()
-    audit = {
-        "checkpoint": str(ckpt_dir),
-        "algo": algo,
-        "eval_40": eval_40,
-        "ood_20": ood_20,
-        "open_vs_closed_20": replay,
-    }
-    (ckpt_dir.parent / "audit_report.json").write_text(json.dumps(audit, indent=2))
-    return audit
+        train(args)
 
 
-def render_winner_mp4s(ckpt_dir: Path, algo: str, video_dir: Path, eval_40: dict[str, Any]) -> dict[str, Any]:
-    """Render canonical RL vs naive brake crash and 4 unseen quadrant MP4 proofs."""
-    model, vec_norm = load_frozen_policy(ckpt_dir, algo=algo)
-    rl_policy = make_rl_policy_fn(model, vec_norm)
-    cleared_items = [item for item in eval_40["per_seed"] if item["reason"] == "clear"]
-
-    video_dir.mkdir(parents=True, exist_ok=True)
-    mp4s = {
-        "canonical_brake_crash": record_scenario(
-            policy_brake_in_lane,
-            video_dir / "canonical_brake_crash.mp4",
-            duration_s=4.8,
-            seed=0,
-            randomize=False,
-        ),
-        "canonical_rl_clear": record_scenario(
-            rl_policy,
-            video_dir / "canonical_rl_clear.mp4",
-            duration_s=9.2,
-            seed=0,
-            randomize=False,
-        ),
-    }
-    for q_idx, (r_mode, p_mode) in enumerate(QUADRANTS):
-        q_key = f"{r_mode}_{p_mode}"
-        q_cleared = [it["seed"] for it in cleared_items if it["quadrant"] == q_key]
-        chosen_seed = q_cleared[0] if q_cleared else (1000 + q_idx)
-        mp4s[f"rl_{q_key}"] = record_scenario(
-            rl_policy,
-            video_dir / f"rl_{q_key}_seed_{chosen_seed}.mp4",
-            duration_s=9.2,
-            seed=chosen_seed,
-            randomize=True,
-            options={"runner_mode": r_mode, "ped_mode": p_mode},
-        )
-
-    vec_norm.close()
-    return mp4s
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Train and audit SB3 PPO / SAC on streetcraft.")
-    parser.add_argument("--algo", choices=("ppo", "sac"), default="ppo")
-    parser.add_argument("--timesteps", type=int, default=3_000_000)
-    parser.add_argument("--n-envs", type=int, default=8)
-    parser.add_argument("--n-steps", type=int, default=1024)
-    parser.add_argument("--batch-size", type=int, default=256)
-    parser.add_argument("--n-epochs", type=int, default=10)
-    parser.add_argument("--lr", type=float, default=3e-4)
-    parser.add_argument("--ent-coef", type=float, default=0.01)
-    parser.add_argument("--use-sde", action="store_true")
-    parser.add_argument("--sde-sample-freq", type=int, default=4)
-    parser.add_argument("--steer-delta-coef", type=float, default=0.08)
-    parser.add_argument("--eval-freq", type=int, default=250_000)
-    parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--out-dir", type=Path, default=Path("checkpoints/ppo_base"))
-    parser.add_argument("--video-dir", type=Path, default=Path("runs/milestone3"))
-    parser.add_argument("--eval-checkpoint", type=Path, default=None)
-    parser.add_argument("--render-mp4s", action="store_true")
-    args = parser.parse_args()
-
-    ckpt_dir = args.eval_checkpoint.resolve() if args.eval_checkpoint else train(args)
-    audit = full_checkpoint_audit(ckpt_dir, algo=args.algo)
-    if args.render_mp4s:
-        mp4s = render_winner_mp4s(ckpt_dir, args.algo, args.video_dir.resolve(), audit["eval_40"])
-        audit["mp4s"] = mp4s
-        (ckpt_dir.parent / "audit_report.json").write_text(json.dumps(audit, indent=2))
-
-    summary = {
-        "algo": args.algo,
-        "checkpoint": str(ckpt_dir),
-        "eval_40": {k: v for k, v in audit["eval_40"].items() if k != "per_seed"},
-        "ood_20": {k: v for k, v in audit["ood_20"].items() if k != "per_seed"},
-        "open_vs_closed_20": audit["open_vs_closed_20"],
-    }
-    print(json.dumps(summary, indent=2))
-
-
-if __name__ == "__main__":
+if __name__=='__main__':
     main()

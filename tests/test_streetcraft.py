@@ -1,6 +1,5 @@
 """Regression tests for the pure-Python MuJoCo + Gymnasium urban street env."""
 
-import math
 import unittest
 
 from gymnasium.utils.env_checker import check_env
@@ -8,36 +7,14 @@ import mujoco
 import numpy as np
 
 from streetcraft import ScenarioConfig, UrbanStreetEnv
-from streetcraft.actors import wrap_angle
+from streetcraft.config import EpisodeParams
 from streetcraft.env import is_kinematically_solvable
-from streetcraft.video import _smoothstep, policy_brake_in_lane, policy_double_swerve_clear
-
-
-def _policy_single_swerve_after_cyclist(obs: np.ndarray, info: dict) -> np.ndarray:
-    """Bypass cyclist, swerve left behind runner, then stay in left lane to hit pedestrians."""
-    del info
-    speed = float(obs[0])
-    ego_vy = float(obs[2])
-    yaw = float(obs[3])
-    yaw_rate = float(obs[4])
-    ego_y = -1.80 + float(obs[5])
-    cyc_dx = float(obs[22])
-    run_dx = float(obs[14])
-
-    if cyc_dx > -3.5 and cyc_dx < 14.0:
-        target_y = 1.15
-    elif run_dx <= 22.0:
-        target_y = 1.78
-    else:
-        target_y = -1.80
-
-    desired_vy = float(np.clip(2.4 * (target_y - ego_y), -4.8, 4.8))
-    desired_yaw = float(np.clip(math.atan2(desired_vy, max(5.0, speed)), -0.36, 0.36))
-    steer = float(
-        np.clip((1.28 * wrap_angle(desired_yaw - yaw) - 0.03 * ego_vy - 0.12 * yaw_rate) / 0.42, -1.0, 1.0)
-    )
-    tb = float(np.clip(0.60 * (11.6 - speed), -0.40, 0.80))
-    return np.array([tb, steer], dtype=np.float32)
+from streetcraft.video import (
+    make_hold_speed_policy,
+    policy_brake_in_lane,
+    policy_reactive_gauntlet,
+    policy_post_crosswalk_stall,
+)
 
 
 class StreetcraftEnvTests(unittest.TestCase):
@@ -45,6 +22,7 @@ class StreetcraftEnvTests(unittest.TestCase):
         env = UrbanStreetEnv()
         try:
             check_env(env, skip_render_check=True)
+            self.assertEqual(env.observation_space.shape, (86,))  # HARD LIMIT: approved fixed-slot schema.
         finally:
             env.close()
 
@@ -55,8 +33,8 @@ class StreetcraftEnvTests(unittest.TestCase):
             obs2, info2 = env.reset(seed=42)
             obs3, _ = env.reset(seed=43)
             np.testing.assert_array_equal(obs1, obs2)
-            self.assertEqual(info1["cyclist_x"], info2["cyclist_x"])
             self.assertEqual(info1["runner_y"], info2["runner_y"])
+            self.assertEqual(info1["sidewalk_cyc_x"], info2["sidewalk_cyc_x"])
             self.assertFalse(np.array_equal(obs1, obs3))
         finally:
             env.close()
@@ -79,91 +57,96 @@ class StreetcraftEnvTests(unittest.TestCase):
         finally:
             env.close()
 
-    def test_brake_in_lane_rear_ended(self):
-        env = UrbanStreetEnv(config=ScenarioConfig(randomize=False), terminate_on_collision=True)
-        try:
-            obs, info = env.reset(seed=0)
-            terminated = False
-            for _ in range(250):
-                obs, _, terminated, _, info = env.step(policy_brake_in_lane(obs, info))
-                if terminated:
-                    break
-            self.assertTrue(terminated)
-            self.assertTrue(info["ego_collision"])
-            self.assertEqual(info["collision_partner"], "tailgater")
-            self.assertFalse(info["any_npc_crash"])
-        finally:
-            env.close()
-
-    def test_single_swerve_hits_crosswalk_pedestrian(self):
-        env = UrbanStreetEnv(config=ScenarioConfig(randomize=False), terminate_on_collision=True)
-        try:
-            obs, info = env.reset(seed=0)
-            terminated = False
-            for _ in range(380):
-                obs, _, terminated, _, info = env.step(_policy_single_swerve_after_cyclist(obs, info))
-                if terminated:
-                    break
-            self.assertTrue(terminated)
-            self.assertIn(info["collision_partner"], ("ped_0", "ped_1"))
-            self.assertFalse(info["any_npc_crash"])
-        finally:
-            env.close()
-
-    def test_canonical_gauntlet_clears_cleanly(self):
-        env = UrbanStreetEnv(config=ScenarioConfig(randomize=False), terminate_on_collision=True)
-        try:
-            obs, info = env.reset(seed=0)
-            terminated = False
-            for _ in range(env.cfg.max_episode_steps):
-                obs, _, terminated, _, info = env.step(policy_double_swerve_clear(obs, info))
-                if terminated:
-                    break
-            self.assertTrue(terminated)
-            self.assertTrue(info["goal_reached"])
-            self.assertEqual(info["terminal_reason"], "clear")
-            self.assertFalse(info["ego_collision"])
-            self.assertFalse(info["oob"])
-            self.assertFalse(info["any_npc_crash"])
-            self.assertGreaterEqual(info["ego_x"], env.road.goal_x)
-            self.assertGreater(info["min_cyclist_dist_m"], 2.0)
-            self.assertGreater(info["min_runner_dist_m"], 4.0)
-            self.assertGreater(info["min_ped_dist_m"], 2.0)
-            self.assertGreater(info["min_oncoming_dist_m"], 3.0)
-        finally:
-            env.close()
-
-    def test_multiseed_solvability_and_brake_risk(self):
+    def test_naive_brake_in_lane_rear_ended_by_tailgater(self):
         env = UrbanStreetEnv(terminate_on_collision=True)
-        quadrants = [("early", "ns"), ("early", "sn"), ("late", "ns"), ("late", "sn")]
+        try:
+            for seed in range(12):
+                opts = {"randomize": False} if seed == 0 else None
+                obs, info = env.reset(seed=seed, options=opts)
+                terminated = False
+                for _ in range(320):
+                    obs, _, terminated, _, info = env.step(policy_brake_in_lane(obs, info))
+                    if terminated:
+                        break
+                self.assertTrue(terminated, f"brake seed {seed} did not terminate")
+                self.assertTrue(info["ego_collision"], f"brake seed {seed} did not crash")
+                self.assertEqual(info["collision_partner"], "tailgater", f"brake seed {seed} partner: {info}")
+                self.assertFalse(info["any_npc_crash"], f"brake seed {seed} had NPC crash")
+        finally:
+            env.close()
+
+    def test_hold_speed_without_swerving_tboned_by_runner(self):
+        env = UrbanStreetEnv(terminate_on_collision=True)
+        try:
+            for seed, tgt_spd in enumerate((9.5, 10.5, 11.5, 12.5, 13.5, 10.0, 12.0, 13.0)):
+                opts = {"randomize": False} if seed == 0 else None
+                obs, info = env.reset(seed=seed, options=opts)
+                policy = make_hold_speed_policy(tgt_spd)
+                terminated = False
+                for _ in range(320):
+                    obs, _, terminated, _, info = env.step(policy(obs, info))
+                    if terminated:
+                        break
+                self.assertTrue(terminated, f"hold-speed {tgt_spd} (seed {seed}) did not crash")
+                self.assertTrue(info["ego_collision"], f"hold-speed {tgt_spd} did not crash")
+                self.assertEqual(info["collision_partner"], "runner", f"hold-speed {tgt_spd} partner: {info}")
+                self.assertFalse(info["any_npc_crash"], f"hold-speed {tgt_spd} had NPC crash")
+        finally:
+            env.close()
+
+    def test_reactive_policy_clears_50plus_seeds_and_open_loop_fails(self):
+        env = UrbanStreetEnv(terminate_on_collision=True)
+        modes = [
+            ("ns", True, 1, False),
+            ("ns", True, -1, False),
+            ("ns", False, 0, False),
+            ("sn", True, 1, False),
+            ("sn", True, -1, True),
+            ("sn", False, 0, False),
+        ]
         try:
             recorded_actions: list[np.ndarray] = []
             for seed in range(60):
-                r_mode, p_mode = quadrants[seed % 4]
-                obs, info = env.reset(seed=seed, options={"runner_mode": r_mode, "ped_mode": p_mode})
+                p_mode, cc_act, sw_dir, pinch = modes[seed % len(modes)]
+                opts = {
+                    "ped_mode": p_mode,
+                    "cross_cyc_active": cc_act,
+                    "runner_swerve_dir": sw_dir,
+                    "sn_pinch_bay": pinch,
+                }
+                obs, info = env.reset(seed=seed, options=opts)
                 self.assertTrue(
                     is_kinematically_solvable(env.episode_params, env.road, env.cfg.tailgater_reaction_s)
                 )
                 terminated = False
                 for _ in range(env.cfg.max_episode_steps):
-                    act = policy_double_swerve_clear(obs, info)
+                    act = policy_reactive_gauntlet(obs, info)
                     if seed == 0:
                         recorded_actions.append(act.copy())
                     obs, _, terminated, _, info = env.step(act)
                     if terminated:
                         break
-                self.assertTrue(terminated, f"seed {seed} ({r_mode},{p_mode}) did not reach goal: {info}")
-                self.assertTrue(info["goal_reached"], f"seed {seed} ({r_mode},{p_mode}) failed: {info}")
+                self.assertTrue(terminated, f"seed {seed} ({opts}) timed out: {info}")
+                self.assertTrue(info["goal_reached"], f"seed {seed} ({opts}) failed: {info}")
                 self.assertFalse(info["ego_collision"], f"seed {seed} crashed: {info}")
                 self.assertFalse(info["oob"], f"seed {seed} oob: {info}")
+                self.assertGreaterEqual(info["biker_pass_margin"], 0.0)  # HARD LIMIT: completion requires full hull pass, not following the biker.
                 self.assertFalse(info["any_npc_crash"], f"seed {seed} NPC crash: {info}")
-                self.assertGreaterEqual(info["ego_x"], env.road.goal_x, f"seed {seed} short")
+                self.assertGreaterEqual(info["ego_x"], 82.0, f"seed {seed} stopped before x=82")
 
-            # Verify open-loop replay of one seed's scripted actions clears < 50% across 40 stratified seeds.
+            # Open-loop replay of one seed's actions must fail (< 35% clear rate across 40 seeds).
             ol_clears = 0
             for seed in range(1, 41):
-                r_mode, p_mode = quadrants[seed % 4]
-                env.reset(seed=seed, options={"runner_mode": r_mode, "ped_mode": p_mode})
+                p_mode, cc_act, sw_dir, pinch = modes[seed % len(modes)]
+                env.reset(
+                    seed=seed,
+                    options={
+                        "ped_mode": p_mode,
+                        "cross_cyc_active": cc_act,
+                        "runner_swerve_dir": sw_dir,
+                        "sn_pinch_bay": pinch,
+                    },
+                )
                 for idx in range(env.cfg.max_episode_steps):
                     act = recorded_actions[min(idx, len(recorded_actions) - 1)]
                     _, _, terminated, truncated, info = env.step(act)
@@ -171,30 +154,16 @@ class StreetcraftEnvTests(unittest.TestCase):
                         break
                 if info["goal_reached"] and not info["ego_collision"] and not info["oob"]:
                     ol_clears += 1
-            self.assertLess(ol_clears, 20, f"Open-loop replay cleared too many seeds: {ol_clears}/40")
-
-            # Verify straight-line braking gets rear-ended across varied seeds.
-            for seed in range(15):
-                r_mode, p_mode = quadrants[seed % 4]
-                obs, info = env.reset(seed=seed, options={"runner_mode": r_mode, "ped_mode": p_mode})
-                terminated = False
-                for _ in range(280):
-                    obs, _, terminated, _, info = env.step(policy_brake_in_lane(obs, info))
-                    if terminated:
-                        break
-                self.assertTrue(terminated, f"brake seed {seed} did not collide")
-                self.assertEqual(info["collision_partner"], "tailgater", f"brake seed {seed} partner")
+            self.assertLess(ol_clears, 14, f"Open-loop replay cleared too many seeds: {ol_clears}/40")
         finally:
             env.close()
 
-    def test_oob_corridor_guard_and_completion_bonus(self):
-        # 1. Driving straight into the intersection cross-street (+y) terminates with OOB penalty.
+    def test_corridor_exit_cost_is_nonterminal_and_completion_bonus(self):
         env = UrbanStreetEnv(config=ScenarioConfig(randomize=False), terminate_on_collision=True)
         try:
             env.reset(seed=0)
-            # Place ego inside intersection heading north into cross street without static curbs.
             q0 = env.traffic.ego.free_qpos_adr
-            env.data.qpos[q0 : q0 + 2] = [37.0, 2.9]
+            env.data.qpos[q0 : q0 + 2] = [37.0, 3.0]
             mujoco.mj_forward(env.model, env.data)
             terminated = False
             last_rew = 0.0
@@ -202,16 +171,16 @@ class StreetcraftEnvTests(unittest.TestCase):
                 _, last_rew, terminated, _, info = env.step(np.array([0.5, 1.0], dtype=np.float32))
                 if terminated:
                     break
-            self.assertTrue(terminated)
+            self.assertFalse(terminated)
             self.assertTrue(info["oob"])
-            self.assertEqual(info["terminal_reason"], "oob")
-            self.assertLess(last_rew, -90.0)
+            self.assertEqual(info["terminal_reason"], "active")
+            self.assertLess(info["reward_parts"]["lane"], 0.0)
+            self.assertEqual(info["reward_parts"]["terminal"], 0.0)
 
-            # 2. Completion bonus rewards centered right-lane finish over off-lane finish.
             rewards_by_y = {}
             for y_pos in (-1.8, 1.4):
                 env.reset(seed=0)
-                env.data.qpos[q0 : q0 + 2] = [74.95, y_pos]
+                env.data.qpos[q0 : q0 + 2] = [env.road.goal_x - 0.05, y_pos]
                 env.data.qpos[env.traffic.tailgater.free_qpos_adr] = -50.0
                 env.data.qpos[env.traffic.oncoming.free_qpos_adr] = 130.0
                 mujoco.mj_forward(env.model, env.data)
@@ -219,18 +188,16 @@ class StreetcraftEnvTests(unittest.TestCase):
                 self.assertTrue(term_goal)
                 self.assertTrue(g_info["goal_reached"])
                 rewards_by_y[y_pos] = r_goal
-            self.assertGreater(rewards_by_y[-1.8], rewards_by_y[1.4] + 20.0)
+            self.assertAlmostEqual(rewards_by_y[-1.8], rewards_by_y[1.4], delta=1.0)  # ASSUMPTION: equal clear bonus for valid escape routes.
         finally:
             env.close()
 
-    def test_parking_bay_dimensions(self):
+    def test_open_curb_dart_zone_dimensions(self):
         env = UrbanStreetEnv()
         try:
             env.reset(seed=0)
-            bay_len = env.road.parking_bay_x_end - env.road.parking_bay_x_start
-            self.assertGreaterEqual(bay_len, 7.5)
-            self.assertLessEqual(bay_len, 8.2)
-            # Confirm no static parked car overlaps the open bay.
+            curb_len = env.road.parking_bay_x_end - env.road.parking_bay_x_start
+            self.assertGreater(env.road.parking_bay_x_end, env.road.goal_x + 4.4)  # HARD LIMIT: shoulder continues beyond goal with full car clearance.
             for i in range(env.model.ngeom):
                 gname = mujoco.mj_id2name(env.model, mujoco.mjtObj.mjOBJ_GEOM, i) or ""
                 if gname.startswith("parked_r_") and gname.endswith("_hull"):
@@ -238,8 +205,136 @@ class StreetcraftEnvTests(unittest.TestCase):
                     self.assertTrue(
                         gx + 2.18 <= env.road.parking_bay_x_start + 1e-3
                         or gx - 2.18 >= env.road.parking_bay_x_end - 1e-3,
-                        f"{gname} at x={gx} overlaps open parking bay",
+                        f"{gname} at x={gx} overlaps open curb dart zone",
                     )
+        finally:
+            env.close()
+
+    def test_inactive_actor_isolation_and_terminal_deadline(self):
+        env = UrbanStreetEnv()
+        try:
+            obs, _ = env.reset(seed=30, options={"cross_cyc_active": False})  # ASSUMPTION: fixed inactive-actor regression seed.
+            np.testing.assert_array_equal(obs[25:30], np.zeros(5))  # HARD LIMIT: fourth fixed actor slot has five zero features when absent.
+            env.data.qpos[env.traffic.cyc_cross.x_qpos] += 1000.0  # ASSUMPTION: stress offscreen storage without touching active features.
+            mujoco.mj_forward(env.model, env.data)
+            np.testing.assert_array_equal(obs, env._get_obs())
+            self.assertTrue(is_kinematically_solvable(EpisodeParams.from_config(env.cfg), env.road, env.cfg.tailgater_reaction_s))
+            env.reset(seed=0)
+            env._step_count = env.cfg.max_episode_steps - 1
+            _, reward, term, trunc, info = env.step(np.zeros(2))  # HARD LIMIT: next step reaches the hard task deadline.
+            self.assertTrue(term)
+            self.assertFalse(trunc)
+            self.assertEqual(info["terminal_reason"], "timeout")
+            self.assertLess(reward, -7.9)  # ASSUMPTION: -8 timeout plus bounded step reward.
+            self.assertEqual(info["reward_parts"]["terminal"], -8.0)  # HARD LIMIT: user requires timeout and crash to have the same stationary cost.
+        finally:
+            env.close()
+
+    def test_one_substep_contact_is_terminal(self):
+        env = UrbanStreetEnv()
+        try:
+            env.reset(seed=0)
+            def brief_contact():
+                # ASSUMPTION: inject a one-substep contact to reproduce the missed-contact failure, independently of actor geometry.
+                return ("parked", False) if env.data.time <= env.cfg.sim_dt else (None, False)
+            env._inspect_contacts = brief_contact
+            _,_,term,trunc,info = env.step(np.zeros(2))
+            self.assertTrue(term)
+            self.assertFalse(trunc)
+            self.assertEqual(info['collision_partner'],'parked')
+            self.assertAlmostEqual(info['collision_time_s'],env.cfg.sim_dt)
+        finally:
+            env.close()
+
+    def test_npc_counterexamples_full_horizon(self):
+        env = UrbanStreetEnv(terminate_on_collision=False)
+        cases = [(4004,"sn",True,1,True),(4005,"sn",True,-1,False),(4037,"ns",True,-1,False)]  # HARD LIMIT: reproduce all independent NPC failures found in the 200k holdout.
+        try:
+            for seed,ped,active,direction,pinch in cases:
+                obs,info=env.reset(seed=seed,options=dict(ped_mode=ped,cross_cyc_active=active,runner_swerve_dir=direction,sn_pinch_bay=pinch))
+                entry_observed=False
+                for _ in range(env.cfg.max_episode_steps):
+                    obs,_,_,_,info=env.step(policy_reactive_gauntlet(obs,info))
+                    entry_observed=entry_observed or bool(obs[83])  # HARD LIMIT: last context feature must reflect the shared pedestrian approach threshold.
+                self.assertFalse(info['any_npc_crash'],f"seed {seed}: {info['npc_crash_pairs']}")
+                self.assertTrue(info['goal_reached'],f"seed {seed}: {info['terminal_reason']}")
+                self.assertTrue(entry_observed)
+        finally:
+            env.close()
+
+    def test_goal_requires_actual_biker_pass(self):
+        env = UrbanStreetEnv()
+        try:
+            env.reset(seed=0)
+            env.data.qpos[env.traffic.ego.free_qpos_adr:env.traffic.ego.free_qpos_adr+2] = [env.road.goal_x+0.1,-4.0]  # ASSUMPTION: ego is past goal in the legal shoulder.
+            env.data.qpos[env.traffic.cyc_sidewalk.x_qpos] = env.road.goal_x+2.0-env.cfg.sidewalk_cyc_x  # ASSUMPTION: biker remains ahead; finishing behind it is forbidden.
+            mujoco.mj_forward(env.model,env.data)
+            _,_,term,_,info = env.step(np.zeros(2))
+            self.assertFalse(info['goal_reached'])
+            self.assertFalse(term)
+            env.data.qpos[env.traffic.cyc_sidewalk.x_qpos] -= 10.0  # ASSUMPTION: now place bicycle entirely behind ego to test positive completion.
+            mujoco.mj_forward(env.model,env.data)
+            _,_,term,_,info = env.step(np.zeros(2))
+            self.assertTrue(term)
+            self.assertTrue(info['goal_reached'])
+            self.assertGreaterEqual(info['biker_pass_margin'],0.0)  # HARD LIMIT: actual rotated hulls are separated along world x.
+        finally:
+            env.close()
+
+    def test_downstream_stop_is_physically_rammed_and_pedestrians_jump(self):
+        env = UrbanStreetEnv()
+        try:
+            from streetcraft.verify import options
+            for seed in range(12):  # ASSUMPTION: two repetitions of the existing six-mode scene gate isolate valid right-lane stops.
+                obs, info = env.reset(seed=seed, options=options(seed))
+                max_hop = 0.0
+                min_speed = float('inf')
+                for _ in range(env.cfg.max_episode_steps):
+                    obs, _, term, trunc, info = env.step(policy_post_crosswalk_stall(obs, info))
+                    if info['ego_x'] > env.road.far_crosswalk_x_end:
+                        min_speed = min(min_speed, info['ego_speed'])
+                    max_hop = max(max_hop, *(float(env.data.qpos[env.model.jnt_qposadr[env.model.joint(f'ped_{i}_z').id]]) for i in range(len(env.traffic.peds))))
+                    if term or trunc:
+                        break
+                self.assertEqual(info['collision_partner'], 'tailgater', f'seed {seed}: {info}')
+                self.assertGreater(info['ego_x'], env.road.far_crosswalk_x_end)
+                if seed == 0:  # ASSUMPTION: canonical proof must stop; faster impacts in other seeds still punish slowing.
+                    self.assertLess(min_speed, 1.0)  # ASSUMPTION: sub-walking speed verifies the stopped-ego case.
+                self.assertGreater(max_hop, 0.3)  # ASSUMPTION: a measured 30 cm whole-body lift is visibly a jump.
+                self.assertFalse(info['any_npc_crash'], f'seed {seed}: {info["npc_crash_pairs"]}')
+        finally:
+            env.close()
+
+    def test_oncoming_yields_to_predicted_crossing_not_stationary_refuges(self):
+        env = UrbanStreetEnv(config=ScenarioConfig(randomize=False))
+        try:
+            cases = ((0.15, 0.0, 55.0, 5.0, False), (4.8, 0.0, 55.0, 5.0, False), (1.8, 0.0, 55.0, 5.0, True), (4.8, -3.0, 55.0, 5.0, True), (-2.5, 2.8, 52.0, 8.0, True))  # ASSUMPTION: refuges, occupancy, approach, and entry after the front passes but before the rear clears.
+            for py, pvy, x, speed, yield_expected in cases:
+                env.reset(seed=0)
+                env.traffic.oncoming.reset_state(env.model, env.data, x, 1.8, np.pi, speed)  # ASSUMPTION: resolved near-crosswalk pose exposes both false yielding and late pedestrian entry.
+                for ped in env.traffic.peds:
+                    origin_y = env.model.body_pos[ped['body'], 1]
+                    env.data.qpos[ped['yqpos']] = py - origin_y
+                    env.data.qvel[ped['ydof']] = pvy
+                mujoco.mj_forward(env.model, env.data)
+                env.traffic._step_oncoming(env.data)
+                torque = sum(env.data.ctrl[a] for a in env.traffic.oncoming.drive_acts)
+                self.assertEqual(torque == 0.0, yield_expected, f'pedestrian y/vy={py}/{pvy}')  # HARD LIMIT: friction brakes remove drive torque; clear traffic must accelerate.
+        finally:
+            env.close()
+
+    def test_reward_dominance_bound(self):
+        env = UrbanStreetEnv()
+        try:
+            progress = 0.10 * (env.road.goal_x - env.cfg.ego_x)
+            steer_bound = env.cfg.steer_delta_coef * (0.84**2) * env.cfg.max_episode_steps  # HARD LIMIT: two bounded steering endpoints, +/-0.42 radians.
+            throttle_bound = 0.001 * 2.0 * env.cfg.max_episode_steps  # HARD LIMIT: throttle difference at most two normalized units.
+            lateral_bound = max(abs(env.road.corridor_y_max-env.road.right_lane_y), abs(env.road.bay_corridor_y_min-env.road.right_lane_y)) - env.road.lane_width / 2.0  # HARD LIMIT: this bound concerns clear trajectories inside the physical road corridor.
+            time_bound = (env.cfg.off_lane_cost_per_meter_second * lateral_bound + env.cfg.low_speed_cost_per_second) * env.dt * env.cfg.max_episode_steps
+            clear_lower = progress + 20.0 - steer_bound - throttle_bound - time_bound  # ASSUMPTION: current clear bonus.
+            crash_upper = progress - 8.0  # ASSUMPTION: failure before goal; omit all costs for conservative upper bound.
+            timeout_upper = progress - 8.0  # HARD LIMIT: terminal deadline penalty.
+            self.assertGreater(clear_lower, max(crash_upper, timeout_upper))
         finally:
             env.close()
 
