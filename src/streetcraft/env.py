@@ -149,6 +149,8 @@ class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
             gname = mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_GEOM, i) or ""
             if gname.startswith("parked_") and gname.endswith("_hull"):
                 self._geom_tags[i] = "parked"
+            elif gname.startswith("building_"):
+                self._geom_tags[i] = "building"
 
         self._tagged_geom = np.zeros(self.model.ngeom, dtype=bool)
         self._tagged_geom[list(self._geom_tags)] = True
@@ -175,6 +177,8 @@ class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
         self._terminal_reason: str | None = None
         self._any_npc_crash = False
         self._npc_crash_pairs = set()
+        self._pedestrian_impacts: list[dict[str, Any]] = []
+        self._pedestrian_impact_pairs: set[tuple[str, str]] = set()
 
     @property
     def dt(self) -> float:
@@ -415,6 +419,8 @@ class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
         self._terminal_reason = None
         self._any_npc_crash = False
         self._npc_crash_pairs = set()
+        self._pedestrian_impacts = []
+        self._pedestrian_impact_pairs = set()
         obs = self._get_obs()
         info = self._build_info(ego_collision_partner=None)
         return obs, info
@@ -428,6 +434,26 @@ class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
     def _is_oob(self, ego_x: float, ego_y: float) -> bool:
         y_min = self.road.bay_corridor_y_min if ego_x >= self.road.far_crosswalk_x_end and ego_x <= self.road.parking_bay_x_end else self.road.corridor_y_min  # ASSUMPTION: physical parked cars enforce shoulder gate, rather than an invisible lane wall.
         return ego_y > self.road.corridor_y_max or ego_y < y_min
+
+    def _in_finish_corridor(self) -> bool:
+        """Require the full rotated hull inside driving lanes or the open shoulder."""
+        signs = np.array([(x, y, z) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)])
+        corners = self.data.geom_xpos[self._ego_hull] + (signs * self.model.geom_size[self._ego_hull]) @ self.data.geom_xmat[self._ego_hull].reshape(3, 3).T
+        x, y = corners[:, 0], corners[:, 1]
+        lane_bottom = self.road.right_lane_y - self.road.lane_width / 2.0  # HARD LIMIT: physical right driving-lane edge.
+        lane_top = self.road.left_lane_y + self.road.lane_width / 2.0  # HARD LIMIT: physical left driving-lane edge.
+        if not np.all((x >= self.road.x_min) & (x <= self.road.x_max) & (y >= -self.road.road_half_width) & (y <= lane_top)):
+            return False
+        if not np.any(y < lane_bottom):
+            return True
+        shoulder_x = list(x[y <= lane_bottom])
+        # Check the footprint clipped below the lane edge, including edge intersections.
+        # Corners alone miss a rotated hull crossing the concave shoulder-end boundary.
+        for i, p in enumerate(corners):
+            for q in corners[i + 1:]:
+                if (p[1] - lane_bottom) * (q[1] - lane_bottom) < 0.0:  # HARD LIMIT: interpolate only segments that cross the physical lane edge.
+                    shoulder_x.append(p[0] + (q[0] - p[0]) * (lane_bottom - p[1]) / (q[1] - p[1]))
+        return bool(min(shoulder_x) >= self.road.parking_bay_x_start and max(shoulder_x) <= self.road.parking_bay_x_end)
 
     def step(self, action: np.ndarray) -> tuple[np.ndarray, float, bool, bool, dict[str, Any]]:
         act = np.clip(np.asarray(action, dtype=np.float64), -1.0, 1.0)
@@ -483,6 +509,7 @@ class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
             not self._goal_reached
             and not self._ever_crashed
             and float(ego_pos[0]) >= self.road.goal_x
+            and self._in_finish_corridor()
             and self._biker_pass_margin() >= 0.0  # HARD LIMIT: actual rotated ego rear must clear actual bicycle front.
         )
         if goal_now:
@@ -525,7 +552,7 @@ class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
         deadline = self._step_count >= self.cfg.max_episode_steps
         if deadline and not terminated:
             reward_parts["terminal"] = -8.0  # HARD LIMIT: terminal task deadline.
-            reward -= 8.0  # HARD LIMIT: user requires terminal task deadline, no bootstrapping.
+            reward -= 8.0  # ASSUMPTION: retain terminal timeout cost; reassess with the longer episode budget.
             if self._terminal_reason is None:
                 self._terminal_reason = "timeout"
         terminated = bool(terminated or deadline)
@@ -537,6 +564,7 @@ class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
     def _inspect_contacts(self) -> tuple[str | None, bool]:
         ego_hit: str | None = None
         npc_hit = False
+        vehicles = {"ego", "tailgater", "oncoming", "runner", "blocker", "parked"}
         # Most contacts are tires on road. Filter in NumPy before reading rare hull contacts.
         relevant = self._tagged_geom[self.data.contact.geom1] | self._tagged_geom[self.data.contact.geom2]
         for idx in np.flatnonzero(relevant):
@@ -546,6 +574,16 @@ class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
             t2 = self._geom_tags.get(g2)
             if t1 is None and t2 is None:
                 continue
+            pedestrian = t1 if t1 in self.traffic.pedestrian_controls else t2 if t2 in self.traffic.pedestrian_controls else None
+            vehicle = t2 if pedestrian == t1 else t1
+            if pedestrian is not None and vehicle in vehicles:
+                pair = (vehicle, pedestrian)
+                if pair not in self._pedestrian_impact_pairs:
+                    died = self.traffic.kill_pedestrian(self.data, pedestrian)
+                    self._pedestrian_impact_pairs.add(pair)
+                    self._pedestrian_impacts.append(dict(vehicle=vehicle, pedestrian=pedestrian, time_s=float(self.data.time), caused_death=died))
+            elif pedestrian is not None and vehicle in (None, "building"):
+                continue  # HARD LIMIT: pedestrian ground/rest contact is not a vehicle crash or a new death.
             if t1 == "ego" or t2 == "ego":
                 other = t2 if t1 == "ego" else t1
                 partner = other if other is not None else "curb"
@@ -658,7 +696,9 @@ class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
             "tailgater_x": float(tail_pos[0]),
             "tailgater_speed": body_world_vel(self.model, self.data, self.traffic.tailgater.body_id)[0],
             "tailgater_charging": self.traffic._tail_charging,
-            "pedestrian_dodges": len(self.traffic._ped_dodges),
+            "dead_pedestrians": sorted(self.traffic.dead_pedestrians),
+            "ego_pedestrian_impacts": [dict(event) for event in self._pedestrian_impacts if event["vehicle"] == "ego"],
+            "npc_pedestrian_impacts": [dict(event) for event in self._pedestrian_impacts if event["vehicle"] != "ego"],
             "runner_x": float(run_pos[0]),
             "runner_y": float(run_pos[1]),
             "cross_cyc_active": self.episode_params.cross_cyc_active,

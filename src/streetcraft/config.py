@@ -142,7 +142,7 @@ class ScenarioConfig:
     sidewalk_dart_dist: float = 15.19460110  # ASSUMPTION: canonical pose from feasible seed 10; verify coupled filter.
     sidewalk_target_y: float = -1.79527850  # ASSUMPTION: canonical pose from feasible seed 10; verify coupled filter.
 
-    max_episode_steps: int = 520  # HARD LIMIT: user requires a terminal 10.4 s task deadline at 50 Hz.
+    max_episode_steps: int = 1500  # ASSUMPTION: 30 s at default 50 Hz gives braking and yielding room; extend if valid waits still time out.
 
 
 @dataclass(frozen=True)

@@ -228,14 +228,17 @@ def _pedestrian_xml(
     jacket_rgba: str,
 ) -> tuple[str, str]:
     """Return (body_xml, actuator_xml) for a walking crosswalk pedestrian."""
-    conaff = BIT_EGO | BIT_TRAFFIC | BIT_CYCLIST
+    conaff = BIT_EGO | BIT_TRAFFIC | BIT_CYCLIST | BIT_ROAD | BIT_STATIC
     body = f"""
     <body name="{name}" pos="{x:.3f} {y:.3f} 0.0">
       <joint name="{name}_x" type="slide" axis="1 0 0" damping="12"/>
       <joint name="{name}_y" type="slide" axis="0 1 0" damping="12"/>
-      <!-- ASSUMPTION: vertical position servo permits visible whole-body escape hops without teleporting the hull. -->
+      <!-- ASSUMPTION: walking support holds the upright body; all support is disabled on vehicle impact. -->
       <joint name="{name}_z" type="slide" axis="0 0 1" damping="30"/>
       <joint name="{name}_yaw" type="hinge" axis="0 0 1" damping="6"/>
+      <!-- ASSUMPTION: two passive fall axes permit physical knockdown after balance control is disabled. -->
+      <joint name="{name}_roll" type="hinge" axis="1 0 0" damping="2"/>
+      <joint name="{name}_pitch" type="hinge" axis="0 1 0" damping="2"/>
       <inertial pos="0 0 0.85" mass="72" diaginertia="10 10 4"/>
       <geom name="{name}_hull" type="cylinder" pos="0 0 0.85" size="0.25 0.72"
             contype="{BIT_PEDESTRIAN}" conaffinity="{conaff}" rgba="0 0 0 0"/>
@@ -262,8 +265,11 @@ def _pedestrian_xml(
     actuators = f"""
     <velocity name="{name}_vx" joint="{name}_x" kv="600" ctrlrange="-5 5"/>
     <velocity name="{name}_vy" joint="{name}_y" kv="600" ctrlrange="-5 5"/>
-    <!-- ASSUMPTION: 18 kN/m servo lifts a 72 kg pedestrian by up to 0.65 m; inspect physical clearance. -->
-    <position name="{name}_z_act" joint="{name}_z" kp="18000" kv="900" ctrlrange="0 0.65"/>
+    <!-- ASSUMPTION: height support holds the walking origin at ground level; no escape lift is commanded. -->
+    <position name="{name}_z_act" joint="{name}_z" kp="18000" kv="900"/>
+    <!-- ASSUMPTION: balance servos hold ordinary walking upright; impact disables their gains and biases. -->
+    <position name="{name}_roll_act" joint="{name}_roll" kp="5000" kv="300"/>
+    <position name="{name}_pitch_act" joint="{name}_pitch" kp="5000" kv="300"/>
     <position name="{name}_yaw_act" joint="{name}_yaw" kp="200" kv="20"/>
     <position name="{name}_leg_l_act" joint="{name}_leg_l" kp="60" kv="6"/>
     <position name="{name}_leg_r_act" joint="{name}_leg_r" kp="60" kv="6"/>
@@ -442,10 +448,10 @@ def _curbs_and_sidewalks_xml(road: RoadSpec) -> str:
         (60, 18.0, 10.5, 4.5, 15.0, "0.56 0.60 0.65 1"),
         (88, 18.0, 12.0, 4.5, 17.5, "0.70 0.64 0.55 1"),
     ]
-    for bx, by, bhx, bhy, bh, rgba in buildings:
+    for idx, (bx, by, bhx, bhy, bh, rgba) in enumerate(buildings):
         parts.append(
-            f'<geom type="box" pos="{bx:.1f} {by:.1f} {bh/2:.1f}" size="{bhx:.1f} {bhy:.1f} {bh/2:.1f}" '
-            f'contype="0" conaffinity="0" rgba="{rgba}"/>'
+            f'<geom name="building_{idx}" type="box" pos="{bx:.1f} {by:.1f} {bh/2:.1f}" size="{bhx:.1f} {bhy:.1f} {bh/2:.1f}" '
+            f'contype="{BIT_STATIC}" conaffinity="{BIT_EGO | BIT_TRAFFIC | BIT_CYCLIST | BIT_PEDESTRIAN}" rgba="{rgba}"/>'
         )
         for wz in range(3, int(bh), 3):
             parts.append(

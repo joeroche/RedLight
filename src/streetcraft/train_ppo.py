@@ -23,7 +23,7 @@ from streetcraft.env import UrbanStreetEnv
 from streetcraft.video import record_scenario
 
 CASES = tuple((p, c, d, b) for p in ("ns", "sn") for c, d in ((True, 1), (True, -1), (False, 0)) for b in ((False, True) if p == "sn" else (False,)))  # HARD LIMIT: explicit mode matrix, no obsolete runner labels.
-REWARD_VERSION = "interval-v8-crash8-timeout8-clear20-progress0.1-lane-distance-speed"
+REWARD_VERSION = "interval-v9-solid-buildings-corridor-clear-pedestrian-death"
 
 
 class TimedSAC(SAC):

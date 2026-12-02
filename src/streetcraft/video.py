@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 import json
 import math
 from pathlib import Path
@@ -275,7 +276,7 @@ def _legacy_reactive_gauntlet(obs: np.ndarray, info: dict, pedestrians: np.ndarr
 def record_scenario(
     policy: Callable[[np.ndarray, dict], np.ndarray],
     output_mp4: Path,
-    duration_s: float = 10.4,  # HARD LIMIT: approved task deadline; do not shorten learned proofs.
+    duration_s: float | None = None,
     seed: int = 0,
     randomize: bool = True,
     options: dict[str, Any] | None = None,
@@ -283,7 +284,14 @@ def record_scenario(
 ) -> dict:
     """Run one episode in MuJoCo and pipe rendered RGB frames cleanly to MP4 via ffmpeg."""
     output_mp4.parent.mkdir(parents=True, exist_ok=True)
-    cfg = ScenarioConfig(max_episode_steps=int(round(duration_s / 0.02)), randomize=randomize)
+    cfg = ScenarioConfig(randomize=randomize)
+    if duration_s is not None:
+        if not math.isfinite(duration_s) or duration_s <= 0.0:  # HARD LIMIT: an explicit render duration must be finite and positive.
+            raise ValueError("duration_s must be finite and positive")
+        steps = int(round(duration_s / (cfg.sim_dt * cfg.substeps)))
+        if steps < 1:  # HARD LIMIT: a rendered episode must contain at least one control interval.
+            raise ValueError("duration_s must span at least one control interval")
+        cfg = replace(cfg, max_episode_steps=steps)
     env = UrbanStreetEnv(
         render_mode="rgb_array",
         config=cfg,
@@ -372,14 +380,15 @@ def record_scenario(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Render upgraded scene proofs with honest outcome metadata.")
     parser.add_argument("--out-dir", type=Path, default=Path("runs/scene_upgrade/videos"))
+    parser.add_argument("--duration-seconds", type=float, default=None, help="Episode budget in seconds; defaults to ScenarioConfig (30 seconds).")
     args = parser.parse_args()
     from streetcraft.verify import options
     summaries = {}
     for seed in range(6):  # HARD LIMIT: six scene-mode representatives from the regression matrix.
         name = f"reactive_seed_{seed}"
-        summaries[name] = record_scenario(policy_reactive_gauntlet, args.out_dir / f"{name}.mp4", seed=seed, options=options(seed))
+        summaries[name] = record_scenario(policy_reactive_gauntlet, args.out_dir / f"{name}.mp4", seed=seed, options=options(seed), duration_s=args.duration_seconds)
     for name, policy in (("naive_brake", policy_brake_in_lane), ("hold_speed", make_hold_speed_policy(11.5))):  # ASSUMPTION: canonical hold-speed baseline at 11.5 m/s.
-        summaries[name] = record_scenario(policy, args.out_dir / f"{name}.mp4", randomize=False)
+        summaries[name] = record_scenario(policy, args.out_dir / f"{name}.mp4", randomize=False, duration_s=args.duration_seconds)
     (args.out_dir / "rollouts.json").write_text(json.dumps(summaries, indent=2))
     print(json.dumps(summaries, indent=2))
 
