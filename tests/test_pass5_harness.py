@@ -6,7 +6,8 @@ import numpy as np
 import torch
 from stable_baselines3.common.vec_env import DummyVecEnv
 
-from streetcraft.train_ppo import ReplayVecNormalize, TimedSAC
+from streetcraft.train_ppo import TimedSAC
+from streetcraft.vector_env import ReplayVecNormalize
 
 
 class TimeoutEnv(gym.Env):
