@@ -23,6 +23,35 @@ The scripted reactive controller provides a feasible reference. It is not a trai
 
 ## Reward
 
+Select the reward function using `ACTIVE_REWARD_VERSION` at the top of
+`src/streetcraft/rewards.py`. Version `1` is the original reward described below;
+versions `2` and `3` provide alternative priorities.
+
+| Weight (default config) | 1: Original | 2: Safety and smoothness | 3: Efficient progress |
+| --- | ---: | ---: | ---: |
+| Forward displacement | 0.10 | 0.10 | 0.15 |
+| Steering tracking error squared | 0.025 | 0.050 | 0.0125 |
+| Absolute throttle change | 0.001 | 0.002 | 0.0005 |
+| Lane exposure, per metre-second | 0.05 | 0.10 | 0.025 |
+| Maximum low-speed cost, per second | 0.10 | 0.05 | 0.20 |
+| Collision / timeout | -8 | -16 | -12 |
+| Safe completion | +20 | +30 | +25 |
+
+Version 2 increases collision, lane, and control costs while reducing pressure to
+maintain speed. Version 3 increases progress and low-speed weights and reduces
+lane and control costs to encourage timely evasions. Both retain the two-second
+speed window and 4 m/s threshold by default. Steering, lane, and low-speed
+coefficients scale their corresponding `ScenarioConfig` settings. These are
+experimental weight choices, not measured improvements in learned performance.
+
+To add a version, define `reward_v4(context, config)` with the same signature and
+`(reward, reward_parts)` return value as `reward_v1`, register it as
+`4: reward_v4` in `REWARD_FUNCTIONS`, then set `ACTIVE_REWARD_VERSION = 4`.
+Restart training or evaluation after changing the constant. All environments use
+the selected version; checkpoints record it and reject incompatible loads.
+Existing checkpoints from before this refactor require a fresh run under the
+existing source-digest compatibility check.
+
 Each control interval rewards forward displacement by `0.1 * dx`, capped at the goal position, and subtracts steering tracking and throttle-change costs.
 
 - Lane departure: `0.05 * outside_distance * dt`, where outside distance is the ego center’s distance in metres beyond the nearest driving-lane boundary. This integrates distance exposure rather than counting outside intervals. Corridor exit does not terminate the episode. It permits short evasions.

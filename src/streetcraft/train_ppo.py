@@ -18,12 +18,12 @@ import torch
 from stable_baselines3 import PPO, SAC
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
+from streetcraft import rewards
 from streetcraft.config import ScenarioConfig
 from streetcraft.env import UrbanStreetEnv
 from streetcraft.video import record_scenario
 
 CASES = tuple((p, c, d, b) for p in ("ns", "sn") for c, d in ((True, 1), (True, -1), (False, 0)) for b in ((False, True) if p == "sn" else (False,)))  # HARD LIMIT: explicit mode matrix, no obsolete runner labels.
-REWARD_VERSION = "interval-v8-crash8-timeout8-clear20-progress0.1-lane-distance-speed"
 
 
 class TimedSAC(SAC):
@@ -157,7 +157,7 @@ def atomic_checkpoint(model, norm, root, config):
             last_original_obs=getattr(model, '_last_original_obs', None),
             returns=norm.returns, action_rng=model.action_space.np_random.bit_generator.state,
             episode_starts=model._last_episode_starts), stream)
-    meta = dict(config=config, reward_version=REWARD_VERSION, source_digest=source_digest(),
+    meta = dict(config=config, reward_version=rewards.ACTIVE_REWARD_VERSION, source_digest=source_digest(),
         timesteps=model.num_timesteps, updates=model._n_updates, n_envs=norm.num_envs)
     (pending/'metadata.json').write_text(json.dumps(meta, indent=2))
     manifest = {}
@@ -199,7 +199,7 @@ def load_checkpoint(path, device='cpu', resume=False):
         if hashlib.sha256((path/name).read_bytes()).hexdigest() != checksum:
             raise ValueError(f'Checkpoint checksum mismatch: {name}')
     meta = json.loads((path/'metadata.json').read_text())
-    if meta['reward_version'] != REWARD_VERSION or meta['source_digest'] != source_digest():
+    if meta['reward_version'] != rewards.ACTIVE_REWARD_VERSION or meta['source_digest'] != source_digest():
         raise ValueError('Checkpoint source/reward version mismatch; use a fresh run')
     if resume and not (path / "replay.pkl").exists() and meta["config"]["algo"] == "sac":
         raise ValueError("Replay retired; resume from the latest checkpoint")
@@ -326,7 +326,7 @@ def train(args):
             pure_gradient_updates_per_s=(model._n_updates-updates_before)/max(1e-9,getattr(model, 'gradient_seconds', 0.0)-gradient_before),  # HARD LIMIT: nonzero denominator for timing receipt.
             actual_device=str(model.device), updates_per_transition=(model._n_updates-updates_before)/max(1, model.num_timesteps-steps_before),  # HARD LIMIT: aggregate worker transitions define the update ratio.
             replay_initial_size=0 if not args.resume else None,
-            config=config,source_digest=source_digest(),reward_version=REWARD_VERSION)
+            config=config,source_digest=source_digest(),reward_version=rewards.ACTIVE_REWARD_VERSION)
         (out/'status.json').write_text(json.dumps(receipt,indent=2))
     except BaseException as error:
         (out/'status.json').write_text(json.dumps(dict(status='failed',error=repr(error),timesteps=model.num_timesteps),indent=2))

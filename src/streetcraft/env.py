@@ -12,6 +12,7 @@ from gymnasium import spaces
 import mujoco
 import numpy as np
 
+from streetcraft import rewards
 from streetcraft.actors import TrafficCoordinator, body_world_vel, body_yaw
 from streetcraft.config import EpisodeParams, RoadSpec, ScenarioConfig
 from streetcraft.scene_builder import build_street_xml
@@ -114,6 +115,8 @@ class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
         self.render_mode = render_mode
         self.road = road or RoadSpec()
         self.cfg = config or ScenarioConfig()
+        self.reward_version = rewards.ACTIVE_REWARD_VERSION
+        self._reward_function = rewards.get_reward_function(self.reward_version)
         self.randomize = self.cfg.randomize if randomize is None else randomize
         self.render_width = render_width
         self.render_height = render_height
@@ -498,37 +501,31 @@ class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
 
         self._update_clearance_metrics()
         dx = min(float(ego_pos[0]), self.road.goal_x) - min(prev_x, self.road.goal_x)  # ASSUMPTION: pay progress only to task goal; overshooting while following the biker earns nothing.
-        ego_vx, ego_vy, _ = body_world_vel(self.model, self.data, self.traffic.ego.body_id)
-        reward = 0.10 * dx - self.cfg.steer_delta_coef * steer_error_sq - 0.001 * d_throttle  # ASSUMPTION: small control costs preserve net forward progress; distance telescopes.
-        reward_parts = {"progress": 0.10 * dx, "steer": -self.cfg.steer_delta_coef * steer_error_sq, "throttle": -0.001 * d_throttle}  # ASSUMPTION: same coefficients as reward expression.
         outside_distance = max(0.0, abs(float(ego_pos[1]) - self.road.right_lane_y) - self.road.lane_width / 2.0)  # HARD LIMIT: distance of ego center beyond the nearest driving-lane boundary.
-        lane_cost = self.cfg.off_lane_cost_per_meter_second * self.dt * outside_distance
-        reward -= lane_cost
-        reward_parts["lane"] = -lane_cost
         self._forward_steps.append(float(ego_pos[0]) - prev_x)
         average_speed, coverage = self._average_forward_speed()
-        deficit = float(np.clip((self.cfg.low_speed_threshold - average_speed) / self.cfg.low_speed_threshold, 0.0, 1.0))  # HARD LIMIT: normalize shortfall; negative progress receives the full configured cost.
-        slow_cost = self.cfg.low_speed_cost_per_second * self.dt * deficit if coverage >= 1.0 else 0.0  # HARD LIMIT: charge only after a complete observation window.
-        reward -= slow_cost
-        reward_parts["low_speed"] = -slow_cost
-        reward_parts["terminal"] = 0.0
-        if first_fail_now:
-            reward_parts["terminal"] = -8.0  # ASSUMPTION: stationary failure cost.
-            reward -= 8.0  # ASSUMPTION: stationary crash cost; late failure cannot beat safe completion.
-        elif goal_now:
-            reward_parts["terminal"] = 20.0  # ASSUMPTION: stationary goal bonus.
-            reward += 20.0  # ASSUMPTION: clear lower bound exceeds all late-failure and stall upper bounds.
 
         terminated = bool(
             (self.terminate_on_collision and ego_collision_partner is not None) or goal_now
         )
         deadline = self._step_count >= self.cfg.max_episode_steps
-        if deadline and not terminated:
-            reward_parts["terminal"] = -8.0  # HARD LIMIT: terminal task deadline.
-            reward -= 8.0  # HARD LIMIT: user requires terminal task deadline, no bootstrapping.
+        timeout = deadline and not terminated
+        if timeout:
             if self._terminal_reason is None:
                 self._terminal_reason = "timeout"
         terminated = bool(terminated or deadline)
+        reward, reward_parts = self._reward_function(rewards.RewardContext(
+            dx=dx,
+            steer_error_sq=steer_error_sq,
+            throttle_delta=d_throttle,
+            outside_lane_distance=outside_distance,
+            dt=self.dt,
+            average_forward_speed=average_speed,
+            speed_window_coverage=coverage,
+            first_collision=first_fail_now,
+            goal_reached=goal_now,
+            timeout=timeout,
+        ), self.cfg)
         obs = self._get_obs()
         info = self._build_info(ego_collision_partner=ego_collision_partner)
         info["reward_parts"] = reward_parts
@@ -642,6 +639,7 @@ class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
         sc_pos = self.data.xpos[self.traffic.cyc_sidewalk.body_id]
         ped0_pos = self.data.xpos[self.traffic.peds[0]["body"]]
         return {
+            "reward_version": self.reward_version,
             "time_s": float(self.data.time),
             "phase": int(np.searchsorted([self.road.stop_bar_x, self.road.far_crosswalk_x_start, self.road.far_crosswalk_x_end], ego_pos[0])) + 1,  # ASSUMPTION: report runner, crosswalk and downstream finale from shared geometry.
             "steer_state": self._steer_state,
