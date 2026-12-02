@@ -12,14 +12,17 @@ import math
 from pathlib import Path
 import pickle
 import random
+import shutil
 import time
 
 import numpy as np
 import torch
 from stable_baselines3 import PPO, SAC
 from stable_baselines3.common.callbacks import BaseCallback
+from stable_baselines3.common.utils import get_linear_fn
 from collections import Counter
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
+from streetcraft.actors import projected_geom_extent
 from streetcraft.config import ScenarioConfig
 from streetcraft.env import UrbanStreetEnv
 from streetcraft.video import make_yield_policy, policy_reactive_gauntlet, record_scenario
@@ -35,29 +38,73 @@ ONLINE_SEEDS = range(2380, 2390)  # HARD LIMIT: online random warmup starts from
 STATS_SEEDS = range(2390, 2400)  # HARD LIMIT: offline warmup uses disjoint training seeds.
 STATS_WARMUP_STEPS = 5_000  # HARD LIMIT: requested number of random transitions for initial statistics.
 CLEAR_REWARD = 15.0  # HARD LIMIT: requested minimum reward for a seeded clear transition.
+VALIDATION_SEEDS = range(1000, 1040)  # HARD LIMIT: requested fixed validation split.
+DEFAULT_OFF_LANE_COST = ScenarioConfig.off_lane_cost_per_meter_second
+
+
+def linear_value(start, end, remaining):
+    return end + (start - end) * remaining
+
+
+class ReplayVecNormalize(VecNormalize):
+    """Clip policy inputs but preserve the terminal state SAC converts back to raw units."""
+
+    def step_wait(self):
+        obs, rewards, dones, infos = self.venv.step_wait()
+        self.old_obs, self.old_reward = obs, rewards
+        if self.training and self.norm_obs:
+            if isinstance(obs, dict):
+                for key, rms in self.obs_rms.items():
+                    rms.update(obs[key])
+            else:
+                self.obs_rms.update(obs)
+        obs = self.normalize_obs(obs)
+        if self.training:
+            self._update_reward(rewards)
+        rewards = self.normalize_reward(rewards)
+        if self.norm_obs:
+            for done, info in zip(dones, infos):
+                terminal = info.get("terminal_observation")
+                if not done or terminal is None:
+                    continue
+                if isinstance(terminal, dict):
+                    info["terminal_observation"] = {
+                        **terminal,
+                        **{key: (terminal[key] - rms.mean) / np.sqrt(rms.var + self.epsilon)
+                           for key, rms in self.obs_rms.items()},
+                    }
+                else:
+                    rms = self.obs_rms
+                    info["terminal_observation"] = (terminal - rms.mean) / np.sqrt(rms.var + self.epsilon)
+        self.returns[dones] = 0  # HARD LIMIT: auto-reset starts each new episode with no accumulated return.
+        return obs, rewards, dones, infos
 
 
 class TimedSAC(SAC):
     """Measure gradient work and checkpoint only complete SAC updates."""
-    def __init__(self, *args, ent_coef_min=0.0, **kwargs):  # HARD LIMIT: zero preserves SB3 behavior.
+    def __init__(self, *args, ent_coef_min=0.0, ent_coef_min_end=None, **kwargs):  # HARD LIMIT: zero preserves SB3 behavior.
         self.ent_coef_min = ent_coef_min
+        self.ent_coef_min_end = ent_coef_min_end
         self.online_clear_count = 0
         self.random_warmup_clear_count = 0
         super().__init__(*args, **kwargs)
 
     def _setup_model(self):
         super()._setup_model()
-        if self.ent_coef_optimizer is not None and self.ent_coef_min > 0:
-            floor = self.log_ent_coef.new_tensor(math.log(self.ent_coef_min))
-            if floor.exp().item() < self.ent_coef_min:
+        if self.ent_coef_optimizer is not None and (self.ent_coef_min or self.ent_coef_min_end):
+            self._clamp_entropy_floor()
+            self.ent_coef_optimizer.register_step_post_hook(self._clamp_entropy_floor)
+
+    def _clamp_entropy_floor(self, *_):
+        minimum = self.ent_coef_min
+        if self.ent_coef_min_end is not None:
+            minimum = linear_value(minimum, self.ent_coef_min_end, self._current_progress_remaining)
+        if minimum > 0:  # HARD LIMIT: a zero floor imposes no constraint on positive auto-tuned alpha.
+            floor = self.log_ent_coef.new_tensor(math.log(minimum))
+            if floor.exp().item() < minimum:
                 floor = torch.nextafter(floor, torch.full_like(floor, torch.inf))
-
-            def clamp_after_step(*_):
-                with torch.no_grad():
-                    self.log_ent_coef.clamp_(min=floor)
-
-            clamp_after_step()
-            self.ent_coef_optimizer.register_step_post_hook(clamp_after_step)
+            with torch.no_grad():
+                self.log_ent_coef.clamp_(min=floor)
 
     def _excluded_save_params(self):
         return super()._excluded_save_params() + ["runtime_callback"]
@@ -88,22 +135,23 @@ class RegimeReset(UrbanStreetEnv):
         return super().reset(seed=seed, options=options)
 
 
-def make_env_fn(seed=0, randomize=True, regime="all"):
+def make_env_fn(seed=0, randomize=True, regime="all", off_lane_cost=DEFAULT_OFF_LANE_COST):
     def build():
-        env = RegimeReset(ScenarioConfig(randomize=randomize), regime)
+        cfg = ScenarioConfig(randomize=randomize, off_lane_cost_per_meter_second=off_lane_cost)
+        env = RegimeReset(cfg, regime)
         env.reset(seed=seed)
         return env
     return build
 
 
-def make_vec_env(n_envs=1, seed=0, regime="all"):
-    factories = [make_env_fn(seed + index, regime=regime) for index in range(n_envs)]
+def make_vec_env(n_envs=1, seed=0, regime="all", off_lane_cost=DEFAULT_OFF_LANE_COST):
+    factories = [make_env_fn(seed + index, regime=regime, off_lane_cost=off_lane_cost) for index in range(n_envs)]
     return DummyVecEnv(factories) if n_envs == 1 else SubprocVecEnv(factories, start_method="spawn")
 
 
-def collect_seeded_replay(count, seed):
+def collect_seeded_replay(count, seed, off_lane_cost=DEFAULT_OFF_LANE_COST):
     """Collect raw demo and random transitions before changing the training environment."""
-    env = UrbanStreetEnv()
+    env = UrbanStreetEnv(config=ScenarioConfig(off_lane_cost_per_meter_second=off_lane_cost))
     demos, warmup = [], []
     cleared = {regime: [] for regime in DEMO_SEEDS}
     rejected = {regime: {} for regime in DEMO_SEEDS}
@@ -244,8 +292,13 @@ def make_rl_policy_fn(model, vec_norm):
 
 
 def evaluate_policy(model, vec_norm, seeds, randomize=True, stratified=True, ood_stress=False, regime="all", forced_regimes=None):
-    env = UrbanStreetEnv(randomize=randomize)
+    off_lane_cost = vec_norm.get_attr("cfg")[0].off_lane_cost_per_meter_second
+    cfg = ScenarioConfig(randomize=randomize, off_lane_cost_per_meter_second=off_lane_cost)
+    env = UrbanStreetEnv(config=cfg)
     policy = make_rl_policy_fn(model, vec_norm)
+    ego_hull, follower_hull = (env.model.geom(name).id for name in ("ego_hull", "tailgater_hull"))
+    axis_x = np.array([1.0, 0.0, 0.0])  # HARD LIMIT: road progression is along world +x.
+    axis_y = np.array([0.0, 1.0, 0.0])  # HARD LIMIT: lane width is measured along world y.
     rows = []
     try:
         for index, seed in enumerate(seeds):
@@ -259,6 +312,7 @@ def evaluate_policy(model, vec_norm, seeds, randomize=True, stratified=True, ood
             max_offset = abs(info["ego_y"] + 1.8)  # HARD LIMIT: requested lane centre is -1.8 m.
             min_speed = info["ego_speed"]
             follower_passed = info["tailgater_x"] > info["ego_x"] + 2.0  # HARD LIMIT: requested overtake tag threshold.
+            full_bumper_pass = merged_behind = left_lane = False
             impacts = []
             reward_parts = Counter()
             total = 0.0
@@ -276,6 +330,20 @@ def evaluate_policy(model, vec_norm, seeds, randomize=True, stratified=True, ood
                 max_offset = max(max_offset, abs(info["ego_y"] + 1.8))  # HARD LIMIT: lane centre is -1.8 m.
                 min_speed = min(min_speed, info["ego_speed"])
                 follower_passed |= info["tailgater_x"] > info["ego_x"] + 2.0  # HARD LIMIT: requested overtake threshold.
+                if not merged_behind:
+                    ego_x = env.data.geom_xpos[ego_hull, 0]
+                    follower_x = env.data.geom_xpos[follower_hull, 0]
+                    ego_front = ego_x + projected_geom_extent(env.model, env.data, ego_hull, axis_x)
+                    follower_rear = follower_x - projected_geom_extent(env.model, env.data, follower_hull, axis_x)
+                    follower_ahead = follower_rear > ego_front
+                    full_bumper_pass |= follower_ahead
+                    lane_offset = abs(env.data.geom_xpos[ego_hull, 1] + env.road.lane_width / 2)  # HARD LIMIT: measure hull centre from the midpoint of its through lane.
+                    left_lane |= lane_offset > env.road.lane_width / 2  # ASSUMPTION: require the ego centre to leave the travel lane before counting re-entry.
+                    if left_lane:
+                        ego_half_width = projected_geom_extent(env.model, env.data, ego_hull, axis_y)
+                        if lane_offset + ego_half_width <= env.road.lane_width / 2:  # ASSUMPTION: re-entry is complete when the ego hull fits inside its travel lane.
+                            merged_behind = follower_ahead
+                            left_lane = False
                 for impact in info["npc_pedestrian_impacts"]:
                     if impact not in impacts:
                         impacts.append(impact)
@@ -297,6 +365,7 @@ def evaluate_policy(model, vec_norm, seeds, randomize=True, stratified=True, ood
             rows.append(dict(seed=seed, options=options, reason=info["terminal_reason"], regime=info["regime"],
                 clear=info["goal_reached"], collision_partner=info["collision_partner"],
                 npc_pedestrian_impacts=impacts, maneuver_tag=maneuver_tag(info["goal_reached"], max_offset, min_speed, follower_passed),
+                follower_full_bumper_pass=bool(full_bumper_pass), merged_behind_follower=bool(merged_behind),
                 reward_parts=dict(reward_parts), max_lane_offset_m=max_offset, min_speed_mps=min_speed, follower_passed=bool(follower_passed), npc_crash=info["any_npc_crash"],
                 npc_crash_pairs=info["npc_crash_pairs"], collision_time_s=info["collision_time_s"],
                 return_=total, max_x=max_x, final_x=info["ego_x"], phase=max_phase, time_s=info["time_s"],
@@ -361,16 +430,18 @@ def atomic_checkpoint(model, norm, root, config):
     pending.mkdir()
     model.save(pending/'model.zip')
     norm.save(pending/'vecnormalize.pkl')
-    if isinstance(model, SAC):
+    lightweight = isinstance(model, SAC) and config.get('no_save_replay', False)
+    if isinstance(model, SAC) and not lightweight:
         model.save_replay_buffer(pending/'replay.pkl')
-    rng = dict(python=random.getstate(), numpy=np.random.get_state(), torch=torch.get_rng_state())
-    if torch.cuda.is_available():
-        rng['cuda'] = torch.cuda.get_rng_state_all()
-    with (pending/'continuation.pkl').open('wb') as stream:
-        pickle.dump(dict(rng=rng, environment_states=norm.venv.env_method("__getstate__"), last_obs=model._last_obs,
-            last_original_obs=getattr(model, '_last_original_obs', None),
-            returns=norm.returns, action_rng=model.action_space.np_random.bit_generator.state,
-            episode_starts=model._last_episode_starts), stream)
+    if not lightweight:
+        rng = dict(python=random.getstate(), numpy=np.random.get_state(), torch=torch.get_rng_state())
+        if torch.cuda.is_available():
+            rng['cuda'] = torch.cuda.get_rng_state_all()
+        with (pending/'continuation.pkl').open('wb') as stream:
+            pickle.dump(dict(rng=rng, environment_states=norm.venv.env_method("__getstate__"), last_obs=model._last_obs,
+                last_original_obs=getattr(model, '_last_original_obs', None),
+                returns=norm.returns, action_rng=model.action_space.np_random.bit_generator.state,
+                episode_starts=model._last_episode_starts), stream)
     meta = dict(config=config, reward_version=REWARD_VERSION, source_digest=source_digest(),
         timesteps=model.num_timesteps, updates=model._n_updates, n_envs=norm.num_envs)
     (pending/'metadata.json').write_text(json.dumps(meta, indent=2))
@@ -406,6 +477,24 @@ def atomic_checkpoint(model, norm, root, config):
     return target
 
 
+def publish_best_val(checkpoint):
+    root = checkpoint.parent
+    best = root / 'best_val'
+    previous = best.resolve() if best.is_symlink() else None
+    manifest = json.loads((checkpoint/'manifest.json').read_text())
+    files = ('model.zip', 'vecnormalize.pkl', 'metadata.json')
+    snapshot = root / f'best_val_{checkpoint.name}'
+    snapshot.mkdir()
+    for name in files:
+        os.link(checkpoint/name, snapshot/name)
+    (snapshot/'manifest.json').write_text(json.dumps({name: manifest[name] for name in files}, indent=2))
+    pending = root / 'best_val.pending'
+    pending.symlink_to(snapshot.name)
+    os.replace(pending, best)
+    if previous is not None:
+        shutil.rmtree(previous)
+
+
 def load_checkpoint(path, device='cpu', resume=False):
     path = Path(path)
     manifest = json.loads((path/'manifest.json').read_text())
@@ -415,9 +504,15 @@ def load_checkpoint(path, device='cpu', resume=False):
     meta = json.loads((path/'metadata.json').read_text())
     if meta['reward_version'] != REWARD_VERSION or meta['source_digest'] != source_digest():
         raise ValueError('Checkpoint source/reward version mismatch; use a fresh run')
-    if resume and not (path / "replay.pkl").exists() and meta["config"]["algo"] == "sac":
-        raise ValueError("Replay retired; resume from the latest checkpoint")
-    dummy = make_vec_env(meta.get("n_envs", 1) if resume else 1, regime=meta["config"].get("regime", "all"))
+    if resume:
+        if meta["config"]["algo"] == "sac" and not (path / "replay.pkl").exists():
+            if meta["config"].get("no_save_replay") or path.name.startswith("best_val"):
+                raise ValueError("Lightweight SAC checkpoint has no replay and cannot resume")
+            raise ValueError("Replay retired; resume from the latest checkpoint")
+        if "continuation.pkl" not in manifest:
+            raise ValueError("Lightweight checkpoint has no continuation state and cannot resume")
+    dummy = make_vec_env(meta.get("n_envs", 1) if resume else 1, regime=meta["config"].get("regime", "all"),
+                         off_lane_cost=meta['config'].get('off_lane_cost', DEFAULT_OFF_LANE_COST))
     norm = VecNormalize.load(path/'vecnormalize.pkl', dummy)
     cls = TimedSAC if meta['config']['algo'] == 'sac' else PPO
     model = cls.load(path/'model.zip', env=norm, device=device, force_reset=not resume)
@@ -451,10 +546,17 @@ class GauntletEvalCallback(BaseCallback):
         self.history = json.loads((out/'eval_history.json').read_text()) if (out/'eval_history.json').exists() else []
         self.last = self.history[-1]['timesteps'] if self.history else 0
         self.started = time.perf_counter()
+        self.best_val_score = max(((row['clear_rate'], row['mean_reward']) for row in self.history
+                                   if 'checkpoint' in row), default=None) if config.get('best_val') else None
 
     def evaluate(self):
         checkpoint = atomic_checkpoint(self.model, self.norm, self.out, self.config)
-        summary = evaluate_policy(self.model, self.norm, list(range(1000,1040)), regime=self.config.get("regime", "all"))  # ASSUMPTION: forty fixed validation seeds; final holdout is separate.
+        summary = evaluate_policy(self.model, self.norm, VALIDATION_SEEDS, regime=self.config.get("regime", "all"))
+        if self.config.get('best_val'):
+            score = (summary['clear_rate'], summary['mean_reward'])
+            if self.best_val_score is None or score > self.best_val_score:
+                publish_best_val(checkpoint)
+                self.best_val_score = score
         summary.update(timesteps=self.num_timesteps, updates=self.model._n_updates,
             elapsed_s=time.perf_counter()-self.started, checkpoint=str(checkpoint),
             online_clear_count=getattr(self.model, "online_clear_count", 0),
@@ -512,7 +614,7 @@ def train(args):
         model, norm = load_checkpoint(args.resume, args.device, resume=True)
         saved = json.loads((args.resume/'metadata.json').read_text())['config']
         for key in ('algo', 'n_envs', 'gradient_steps', 'batch_size', 'buffer_size', 'learning_starts', 'lr', 'seed', 'gamma', 'regime',
-                    'ent_coef_min', 'demo_seed_per_regime', 'bc_warmstart_steps'):
+                    'lr_end', 'ent_coef_min', 'ent_coef_min_end', 'off_lane_cost', 'demo_seed_per_regime', 'bc_warmstart_steps'):
             if key in saved and config[key] != saved[key]:
                 norm.close()
                 raise ValueError(f"Resume setting differs from checkpoint: {key}")
@@ -522,17 +624,21 @@ def train(args):
             raise ValueError("Target must be at or above the checkpoint and divisible by the worker count")
     else:
         env_seed = args.seed
-        if args.ent_coef_min or args.demo_seed_per_regime:
+        if args.ent_coef_min or args.ent_coef_min_end or args.demo_seed_per_regime:
             starts = len(ONLINE_SEEDS) - args.n_envs + 1  # HARD LIMIT: SB3 adds each worker index to the initial seed.
             if starts < 1:
                 raise ValueError("Online worker seeds must fit the reserved training seed range")
             env_seed = ONLINE_SEEDS[args.seed % starts]
-        norm = VecNormalize(make_vec_env(args.n_envs, env_seed, args.regime), norm_obs=True, norm_reward=False, gamma=args.gamma)  # ASSUMPTION: use the selected control-step discount; reward normalization remains disabled.
-        common = dict(policy='MlpPolicy',env=norm,learning_rate=args.lr,batch_size=args.batch_size,
+        norm_cls = ReplayVecNormalize if args.algo == 'sac' else VecNormalize
+        norm = norm_cls(make_vec_env(args.n_envs, env_seed, args.regime, args.off_lane_cost),
+                        norm_obs=True, norm_reward=False, gamma=args.gamma)
+        learning_rate = args.lr if args.lr_end is None else get_linear_fn(args.lr, args.lr_end, end_fraction=1.0)  # HARD LIMIT: reach the endpoint at the end of training.
+        common = dict(policy='MlpPolicy',env=norm,learning_rate=learning_rate,batch_size=args.batch_size,
             gamma=args.gamma,policy_kwargs=dict(net_arch=[256,256]),device=args.device,seed=args.seed,verbose=0)  # ASSUMPTION: fixed smoke architecture with an explicit auditable discount.
         if args.algo=='sac':
             model=TimedSAC(**common,buffer_size=args.buffer_size,learning_starts=args.learning_starts,
-                train_freq=1,gradient_steps=args.gradient_steps,ent_coef='auto',ent_coef_min=args.ent_coef_min)  # ASSUMPTION: two updates per vector step amortize gradients across workers; record the actual transition ratio.
+                train_freq=1,gradient_steps=args.gradient_steps,ent_coef='auto',ent_coef_min=args.ent_coef_min,
+                ent_coef_min_end=args.ent_coef_min_end)  # ASSUMPTION: two updates per vector step amortize gradients across workers by default.
             # Override SB3's pending environment seed while retaining its model and action RNG seeds.
             norm.seed(env_seed)
         else:
@@ -540,7 +646,7 @@ def train(args):
         remaining=args.timesteps
     callback=GauntletEvalCallback(norm,out,config)
     if not callback.history:
-        baseline=evaluate_policy(model,norm,list(range(1000,1040)), regime=args.regime)  # ASSUMPTION: same validation seeds as training checkpoints.
+        baseline=evaluate_policy(model,norm,VALIDATION_SEEDS, regime=args.regime)
         baseline.update(timesteps=model.num_timesteps,updates=model._n_updates,elapsed_s=0.0)
         model.save(out/'untrained_model.zip')
         norm.save(out/'untrained_vecnormalize.pkl')
@@ -553,7 +659,7 @@ def train(args):
     steps_before=model.num_timesteps
     try:
         if not args.resume and args.demo_seed_per_regime:
-            demos, warmup, cleared, rejected = collect_seeded_replay(args.demo_seed_per_regime, args.seed)
+            demos, warmup, cleared, rejected = collect_seeded_replay(args.demo_seed_per_regime, args.seed, args.off_lane_cost)
             obs, actions, seeded = seed_replay(model, norm, demos, warmup, sum(map(len, cleared.values())))
             seeded.update(cleared_seeds=cleared, rejected_seeds=rejected)
             if args.bc_warmstart_steps:
@@ -598,7 +704,13 @@ def build_parser():
     parser.add_argument('--learning-starts',type=int,default=10_000)  # ASSUMPTION: random transitions before gradient updates.
     parser.add_argument('--gamma',type=float,default=0.995,help='Discount per 50 Hz control step; select 0.999 for the Pass 4 batch.')  # ASSUMPTION: retain the historical default for explicit comparisons.
     parser.add_argument('--lr',type=float,default=3e-4)  # ASSUMPTION: initial SAC learning rate.
+    parser.add_argument('--lr-end',type=float,help='Final learning rate for a linear schedule')
     parser.add_argument('--ent-coef-min',type=float,default=0.0)  # HARD LIMIT: opt-in floor for auto-tuned SAC entropy.
+    parser.add_argument('--ent-coef-min-end',type=float,help='Final entropy floor for a linear schedule')
+    parser.add_argument('--off-lane-cost',type=float,default=DEFAULT_OFF_LANE_COST,
+                        help='Reward cost per metre and second outside the travel lane')
+    parser.add_argument('--no-save-replay',action='store_true',help='Write SAC evaluation checkpoints without replay or continuation state')
+    parser.add_argument('--best-val',action='store_true',help='Publish a lightweight snapshot of the best trained validation checkpoint')
     parser.add_argument('--demo-seed-per-regime',type=int,default=0)  # HARD LIMIT: default disables seeded replay.
     parser.add_argument('--bc-warmstart-steps',type=int,default=0)  # HARD LIMIT: default disables actor warmstart.
     parser.add_argument('--eval-freq',type=int,default=25_000)  # HARD LIMIT: approved evaluation cadence.
@@ -617,10 +729,13 @@ def main():
     args=parser.parse_args()
     if args.eval_dev_suite and not args.eval_checkpoint:
         parser.error('--eval-dev-suite requires --eval-checkpoint')
-    if not math.isfinite(args.ent_coef_min) or min(args.ent_coef_min, args.demo_seed_per_regime, args.bc_warmstart_steps) < 0:
-        parser.error('Pass 4 settings must be finite and nonnegative')
-    if args.algo != 'sac' and any((args.ent_coef_min, args.demo_seed_per_regime, args.bc_warmstart_steps)):
-        parser.error('Pass 4 settings require --algo sac')
+    nonnegative = (args.lr, args.lr_end, args.ent_coef_min, args.ent_coef_min_end, args.off_lane_cost,
+                   args.demo_seed_per_regime, args.bc_warmstart_steps)
+    if any(value is not None and (not math.isfinite(value) or value < 0) for value in nonnegative):  # HARD LIMIT: rates, floor, cost and counts cannot be negative or nonfinite.
+        parser.error('Learning rates, entropy floors, off-lane cost and demo counts must be finite and nonnegative')
+    if args.algo != 'sac' and (args.ent_coef_min or args.ent_coef_min_end is not None or
+                              args.demo_seed_per_regime or args.bc_warmstart_steps):
+        parser.error('Entropy floors and seeded demos require --algo sac')
     if args.bc_warmstart_steps and not args.demo_seed_per_regime:
         parser.error('--bc-warmstart-steps requires seeded demos')
     if not 0.0 < args.gamma < 1.0:  # HARD LIMIT: this episodic discounted-return harness requires a finite discount strictly between zero and one.
@@ -645,7 +760,8 @@ def main():
                     selected.append(clears[0])
                 for row in selected:
                     name=f"sac_seed_{row['seed']}_{row['reason']}.mp4"
-                    record_scenario(policy,args.video_dir/name,seed=row['seed'],options=row['options'])
+                    record_scenario(policy,args.video_dir/name,seed=row['seed'],options=row['options'],
+                                    config=norm.get_attr("cfg")[0])
             print(json.dumps(report,indent=2))
         finally:
             norm.close()

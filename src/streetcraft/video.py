@@ -326,10 +326,11 @@ def record_scenario(
     randomize: bool = True,
     options: dict[str, Any] | None = None,
     camera_mode: str = "follow",
+    config: ScenarioConfig | None = None,
 ) -> dict:
     """Run one episode in MuJoCo and pipe rendered RGB frames cleanly to MP4 via ffmpeg."""
     output_mp4.parent.mkdir(parents=True, exist_ok=True)
-    cfg = ScenarioConfig(randomize=randomize)
+    cfg = config or ScenarioConfig(randomize=randomize)
     if duration_s is not None:
         if not math.isfinite(duration_s) or duration_s <= 0.0:  # HARD LIMIT: an explicit render duration must be finite and positive.
             raise ValueError("duration_s must be finite and positive")
