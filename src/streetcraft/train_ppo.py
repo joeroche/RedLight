@@ -25,7 +25,7 @@ from streetcraft.env import UrbanStreetEnv
 from streetcraft.video import make_yield_policy, policy_reactive_gauntlet, record_scenario
 
 CASES = tuple((p, c, d, b) for p in ("ns", "sn") for c, d in ((True, 1), (True, -1), (False, 0)) for b in ((False, True) if p == "sn" else (False,)))  # HARD LIMIT: explicit mode matrix, no obsolete runner labels.
-REWARD_VERSION = "interval-v11-low-speed-off-road-cost"
+REWARD_VERSION = "interval-v11-60s-trunc-low-speed-off-road"
 DEMO_SEEDS = {
     "A": range(2000, 2130),  # HARD LIMIT: disjoint demo pools within the training split.
     "B": range(2130, 2260),  # HARD LIMIT: disjoint demo pools within the training split.
@@ -596,7 +596,7 @@ def build_parser():
     parser.add_argument('--batch-size',type=int,default=256)  # ASSUMPTION: conventional SAC batch for this small observation.
     parser.add_argument('--buffer-size',type=int,default=300_000)  # ASSUMPTION: bounded RAM replay; configurable for long runs.
     parser.add_argument('--learning-starts',type=int,default=10_000)  # ASSUMPTION: random transitions before gradient updates.
-    parser.add_argument('--gamma',type=float,default=0.995,help='Discount per 50 Hz control step; Pass 2 audit recommends 0.9995 for 30-second runs.')  # ASSUMPTION: retain the prior default for explicit comparison; select the longer horizon before Pass 3.
+    parser.add_argument('--gamma',type=float,default=0.995,help='Discount per 50 Hz control step; select 0.999 for the Pass 4 batch.')  # ASSUMPTION: retain the historical default for explicit comparisons.
     parser.add_argument('--lr',type=float,default=3e-4)  # ASSUMPTION: initial SAC learning rate.
     parser.add_argument('--ent-coef-min',type=float,default=0.0)  # HARD LIMIT: opt-in floor for auto-tuned SAC entropy.
     parser.add_argument('--demo-seed-per-regime',type=int,default=0)  # HARD LIMIT: default disables seeded replay.

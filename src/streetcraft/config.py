@@ -74,6 +74,7 @@ class ScenarioConfig:
     sidewalk_ped_anticipation_y: float = -7.8  # ASSUMPTION: visible pedestrian approach threshold, shared by behavior and observation.
     low_speed_window_seconds: float = 2.0  # ASSUMPTION: user accepted two-second rolling forward-speed window; tune in matched experiments.
     low_speed_threshold: float = 4.0  # ASSUMPTION: user accepted 4 m/s minimum average forward progress; does not clamp control.
+    low_speed_yield_waiver_s: float = 12.0  # ASSUMPTION: allow up to 12 s of waived speed deficit between periods of normal progress; verify scripted waits remain unchanged.
     low_speed_cost_per_second: float = 0.2  # ASSUMPTION: double the full ungated deficit cost within the in-corridor reward bound.
     off_lane_cost_per_meter_second: float = 0.05  # ASSUMPTION: one metre outside for ten seconds costs 0.5 reward; integrate lane-distance exposure.
     off_road_cost_per_meter_second: float = 0.10  # ASSUMPTION: one metre beyond the roadway for ten seconds adds one reward unit of cost.
@@ -143,7 +144,7 @@ class ScenarioConfig:
     sidewalk_dart_dist: float = 15.19460110  # ASSUMPTION: canonical pose from feasible seed 10; verify coupled filter.
     sidewalk_target_y: float = -1.79527850  # ASSUMPTION: canonical pose from feasible seed 10; verify coupled filter.
 
-    max_episode_steps: int = 1500  # ASSUMPTION: 30 s at default 50 Hz gives braking and yielding room; extend if valid waits still time out.
+    max_episode_steps: int = 3000  # HARD LIMIT: requested 60 s safety cap at 50 Hz.
 
 
 @dataclass(frozen=True)

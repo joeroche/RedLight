@@ -2,6 +2,7 @@
 from dataclasses import replace
 import math
 import unittest
+from unittest.mock import patch
 import mujoco
 import numpy as np
 from streetcraft.actors import body_world_vel, projected_geom_extent
@@ -10,6 +11,26 @@ from streetcraft.env import UrbanStreetEnv, is_kinematically_solvable
 
 
 class TrafficRegimeTests(unittest.TestCase):
+    def test_persistent_conflict_waiver_expires_and_recovers_with_progress(self):
+        env = UrbanStreetEnv()
+        try:
+            env.reset(seed=2000, options={"regime": "A"})  # ASSUMPTION: training scene isolates the waiver logic from a protected case.
+            with patch.object(env, "_has_traffic_conflict", return_value=True), patch.object(
+                env, "_average_forward_speed", return_value=(0.0, 1.0)  # ASSUMPTION: full window at a stop with a persistent predicted conflict.
+            ) as speed:
+                env._low_speed_yield_steps = env._low_speed_yield_limit - 1
+                action = np.zeros(env.action_space.shape, dtype=np.float32)
+                _, _, _, _, info = env.step(action)
+                self.assertEqual(info["reward_parts"]["low_speed"], 0.0)  # HARD LIMIT: the final eligible interval is waived.
+                self.assertFalse(info["yielding_to_conflict"])
+                _, _, _, _, info = env.step(action)
+                self.assertAlmostEqual(info["reward_parts"]["low_speed"], -env.cfg.low_speed_cost_per_second * env.dt)
+                speed.return_value = (env.cfg.low_speed_threshold, 1.0)  # HARD LIMIT: a full window of normal progress restores the waiver.
+                _, _, _, _, info = env.step(action)
+                self.assertTrue(info["yielding_to_conflict"])
+        finally:
+            env.close()
+
     def test_seeded_regimes_and_driver_parameters_repeat(self):
         env = UrbanStreetEnv()
         try:

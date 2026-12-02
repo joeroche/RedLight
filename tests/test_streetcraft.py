@@ -194,7 +194,7 @@ class StreetcraftEnvTests(unittest.TestCase):
         finally:
             env.close()
 
-    def test_inactive_actor_isolation_and_terminal_deadline(self):
+    def test_inactive_actor_isolation_and_safety_truncation(self):
         env = UrbanStreetEnv()
         try:
             obs, _ = env.reset(seed=30, options={"cross_cyc_active": False})  # ASSUMPTION: fixed inactive-actor regression seed.
@@ -205,12 +205,12 @@ class StreetcraftEnvTests(unittest.TestCase):
             self.assertTrue(is_kinematically_solvable(EpisodeParams.from_config(env.cfg), env.road, env.cfg.tailgater_reaction_s))
             env.reset(seed=0)
             env._step_count = env.cfg.max_episode_steps - 1
-            _, reward, term, trunc, info = env.step(np.zeros(2))  # HARD LIMIT: next step reaches the hard task deadline.
-            self.assertTrue(term)
-            self.assertFalse(trunc)
+            _, reward, term, trunc, info = env.step(np.zeros(2))  # HARD LIMIT: next step reaches the safety cap.
+            self.assertFalse(term)
+            self.assertTrue(trunc)
             self.assertEqual(info["terminal_reason"], "timeout")
-            self.assertLess(reward, -7.9)  # ASSUMPTION: -8 timeout plus bounded step reward.
-            self.assertEqual(info["reward_parts"]["terminal"], -8.0)  # HARD LIMIT: user requires timeout and crash to have the same stationary cost.
+            self.assertEqual(info["reward_parts"]["terminal"], 0.0)  # HARD LIMIT: a safety truncation carries no deadline penalty.
+            self.assertAlmostEqual(reward, sum(info["reward_parts"].values()))
         finally:
             env.close()
 
@@ -271,11 +271,15 @@ class StreetcraftEnvTests(unittest.TestCase):
             obs, info = env.reset(seed=4000)
             for _ in range(env.cfg.max_episode_steps):
                 action = make_hold_speed_policy(0.0)(obs, info) if info["ego_x"] > 51.0 else make_yield_policy()(obs, info)  # ASSUMPTION: stop after clearing the crosswalk in the straight-braking scene.
-                obs, _, done, _, info = env.step(action)
-                if done:
+                obs, _, terminated, truncated, info = env.step(action)
+                if terminated or truncated:
                     break
+            self.assertFalse(terminated)
+            self.assertTrue(truncated)
             self.assertFalse(info["ego_collision"])
             self.assertEqual(info["terminal_reason"], "timeout")
+            self.assertAlmostEqual(info["time_s"], 60.0)  # HARD LIMIT: full one-minute safety cap in simulation time.
+            self.assertEqual(info["reward_parts"]["terminal"], 0.0)  # HARD LIMIT: safety truncation has zero deadline penalty.
             self.assertLess(info["ego_speed"], 0.1)  # ASSUMPTION: stationary stop tolerance includes wheel damping.
             for ped in env.traffic.peds:
                 self.assertEqual(env.data.ctrl[ped["height"]], 0.0)  # HARD LIMIT: no pedestrian escape lift.
@@ -300,7 +304,7 @@ class StreetcraftEnvTests(unittest.TestCase):
         finally:
             env.close()
 
-    def test_reward_dominance_bound(self):
+    def test_reward_dominance_bound_for_20_second_clear(self):
         env = UrbanStreetEnv()
         try:
             progress = 0.10 * (env.road.goal_x - env.cfg.ego_x)
@@ -310,13 +314,14 @@ class StreetcraftEnvTests(unittest.TestCase):
             # For state s, next state s', error e, authority a and step d:
             # e^2 + (a/d)*(s'^2-s^2) <= 2*a^2+a*d. Summing from s=0
             # bounds cumulative tracking cost without assuming endpoint flips every tick.
-            steer_bound = env.cfg.steer_delta_coef * (2.0 * steering_authority**2 + steering_authority * steering_step) * env.cfg.max_episode_steps  # HARD LIMIT: telescoping squared steering state gives a conservative rate-aware cost bound.
-            throttle_bound = 0.001 * 2.0 * env.cfg.max_episode_steps  # HARD LIMIT: throttle difference at most two normalized units.
+            clear_steps = round(20.0 / env.dt)  # ASSUMPTION: bound for an in-corridor clear within 20 s, which covers all three reference clears.
+            steer_bound = env.cfg.steer_delta_coef * (2.0 * steering_authority**2 + steering_authority * steering_step) * clear_steps  # HARD LIMIT: telescoping squared steering state gives a conservative rate-aware cost bound.
+            throttle_bound = 0.001 * 2.0 * clear_steps  # HARD LIMIT: throttle difference at most two normalized units.
             lateral_bound = max(abs(env.road.corridor_y_max-env.road.right_lane_y), abs(env.road.bay_corridor_y_min-env.road.right_lane_y)) - env.road.lane_width / 2.0  # HARD LIMIT: this bound concerns clear trajectories inside the physical road corridor.
-            time_bound = (env.cfg.off_lane_cost_per_meter_second * lateral_bound + env.cfg.low_speed_cost_per_second) * env.dt * env.cfg.max_episode_steps
+            time_bound = (env.cfg.off_lane_cost_per_meter_second * lateral_bound + env.cfg.low_speed_cost_per_second) * env.dt * clear_steps
             clear_lower = progress + 20.0 - steer_bound - throttle_bound - time_bound  # ASSUMPTION: current clear bonus.
             crash_upper = progress - 8.0  # ASSUMPTION: failure before goal; omit all costs for conservative upper bound.
-            timeout_upper = progress - 8.0  # HARD LIMIT: terminal deadline penalty.
+            timeout_upper = progress  # HARD LIMIT: omit costs for a conservative bound, with zero deadline penalty.
             self.assertGreater(clear_lower, max(crash_upper, timeout_upper))
         finally:
             env.close()

@@ -109,7 +109,7 @@ def main():
         digest.update(path.name.encode())
         digest.update(path.read_bytes())
     summary = dict(source_sha256=digest.hexdigest(), representatives=cases, controls=controls,
-                   terminal_discount={str(gamma): {str(seconds): gamma ** round(seconds / 0.02) for seconds in (10, 15, 20, 30)} for gamma in GAMMAS})  # HARD LIMIT: reward discount is per 20 ms control step.
+                   terminal_discount={str(gamma): {str(seconds): gamma ** round(seconds / 0.02) for seconds in (10, 15, 20, 30, 60)} for gamma in GAMMAS})  # HARD LIMIT: per 20 ms control step, including the former and current safety caps.
     summary["gate"] = dict(
         representatives_clear=all(row["clear"] and not row["ego_collision"] and not row["npc_crash_pairs"] for row in cases),
         expected_regimes=all(row["regime"] == regime for row, (_, regime) in zip(cases, REPRESENTATIVES)),

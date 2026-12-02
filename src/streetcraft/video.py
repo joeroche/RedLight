@@ -425,7 +425,9 @@ def record_scenario(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Render upgraded scene proofs with honest outcome metadata.")
     parser.add_argument("--out-dir", type=Path, default=Path("runs/scene_upgrade/videos"))
-    parser.add_argument("--duration-seconds", type=float, default=None, help="Episode budget in seconds; defaults to ScenarioConfig (30 seconds).")
+    cfg = ScenarioConfig()
+    default_seconds = cfg.max_episode_steps * cfg.sim_dt * cfg.substeps
+    parser.add_argument("--duration-seconds", type=float, default=None, help=f"Render cap in seconds (default: {default_seconds:g}).")
     args = parser.parse_args()
     from streetcraft.verify import options
     summaries = {}

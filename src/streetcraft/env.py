@@ -156,6 +156,8 @@ class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
         if self.cfg.low_speed_window_seconds <= 0.0 or self.cfg.low_speed_threshold <= 0.0:  # HARD LIMIT: rolling duration and divisor must be positive.
             raise ValueError("Low-speed window and threshold must be positive")
         self._forward_steps = deque(maxlen=math.ceil(self.cfg.low_speed_window_seconds / self.dt))
+        self._low_speed_yield_steps = 0
+        self._low_speed_yield_limit = math.ceil(self.cfg.low_speed_yield_waiver_s / self.dt)
         self._steer_state = 0.0
         self._prev_action = np.zeros(2, dtype=np.float64)
         self._min_runner_dist = float("inf")
@@ -429,6 +431,7 @@ class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
         if self.cfg.low_speed_window_seconds <= 0.0 or self.cfg.low_speed_threshold <= 0.0:  # HARD LIMIT: rolling duration and divisor must be positive.
             raise ValueError("Low-speed window and threshold must be positive")
         self._forward_steps = deque(maxlen=math.ceil(self.cfg.low_speed_window_seconds / self.dt))
+        self._low_speed_yield_steps = 0
         self._steer_state = 0.0
         self._prev_action[:] = 0.0
         self._smooth_cam_x = self.episode_params.ego_x
@@ -567,7 +570,14 @@ class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
         self._forward_steps.append(float(ego_pos[0]) - prev_x)
         average_speed, coverage = self._average_forward_speed()
         deficit = float(np.clip((self.cfg.low_speed_threshold - average_speed) / self.cfg.low_speed_threshold, 0.0, 1.0))  # HARD LIMIT: normalize shortfall; negative progress receives the full configured cost.
-        slow_cost = self.cfg.low_speed_cost_per_second * self.dt * deficit if coverage >= 1.0 and not self._yielding_to_conflict() else 0.0  # ASSUMPTION: charge a full-window deficit only when traffic does not require yielding.
+        if deficit <= 0.0:
+            self._low_speed_yield_steps = 0
+        slow_cost = 0.0
+        if coverage >= 1.0 and deficit > 0.0:  # HARD LIMIT: apply the deficit only after a full rolling window.
+            if self._yielding_to_conflict():
+                self._low_speed_yield_steps += 1
+            else:
+                slow_cost = self.cfg.low_speed_cost_per_second * self.dt * deficit
         reward -= slow_cost
         reward_parts["low_speed"] = -slow_cost
         reward_parts["terminal"] = 0.0
@@ -581,17 +591,13 @@ class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
         terminated = bool(
             (self.terminate_on_collision and ego_collision_partner is not None) or goal_now
         )
-        deadline = self._step_count >= self.cfg.max_episode_steps
-        if deadline and not terminated:
-            reward_parts["terminal"] = -8.0  # HARD LIMIT: terminal task deadline.
-            reward -= 8.0  # ASSUMPTION: retain terminal timeout cost; reassess with the longer episode budget.
-            if self._terminal_reason is None:
-                self._terminal_reason = "timeout"
-        terminated = bool(terminated or deadline)
+        truncated = self._step_count >= self.cfg.max_episode_steps and not terminated
+        if truncated and self._terminal_reason is None:
+            self._terminal_reason = "timeout"
         obs = self._get_obs()
         info = self._build_info(ego_collision_partner=ego_collision_partner)
         info["reward_parts"] = reward_parts
-        return obs, float(reward), terminated, False, info
+        return obs, float(reward), terminated, truncated, info
 
     def _inspect_contacts(self) -> tuple[str | None, bool]:
         ego_hit: str | None = None
@@ -652,7 +658,11 @@ class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
         return sum(self._forward_steps) / elapsed, min(1.0, elapsed / self.cfg.low_speed_window_seconds)  # HARD LIMIT: observed window coverage is a fraction of its configured duration.
 
     def _yielding_to_conflict(self) -> bool:
-        """Gate impatience only for nearby measured/predicted physical conflicts."""
+        """Report whether traffic can still waive the forward-speed cost."""
+        return self._low_speed_yield_steps < self._low_speed_yield_limit and self._has_traffic_conflict()
+
+    def _has_traffic_conflict(self) -> bool:
+        """Detect nearby measured or predicted physical conflicts."""
         ego = self.data.xpos[self.traffic.ego.body_id]
         vx, vy, _ = body_world_vel(self.model, self.data, self.traffic.ego.body_id)
         yaw = body_yaw(self.data, self.traffic.ego.body_id)

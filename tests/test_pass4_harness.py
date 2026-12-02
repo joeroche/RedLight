@@ -1,10 +1,13 @@
 """Entropy-floor and seeded replay regressions."""
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import torch
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
+from streetcraft.config import ScenarioConfig
+from streetcraft.env import UrbanStreetEnv
 from streetcraft.train_ppo import (
     DEMO_SEEDS, ONLINE_SEEDS, STATS_SEEDS, TimedSAC, make_env_fn, seed_replay,
 )
@@ -47,11 +50,24 @@ class Pass4Tests(unittest.TestCase):
             replay = model.replay_buffer
             np.testing.assert_array_equal(replay.observations[0, 0], raw)
             np.testing.assert_array_equal(obs[0], norm.normalize_obs(raw))
-            sampled = replay.sample(16, env=norm)  # ASSUMPTION: samples from both stored slots expose accidental double normalization.
-            clear = sampled.rewards.flatten() == clear_reward
-            self.assertTrue(clear.any())
-            torch.testing.assert_close(sampled.observations[clear], torch.as_tensor(obs).expand_as(sampled.observations[clear]))
+            with patch("numpy.random.randint", return_value=np.zeros(1, dtype=int)):  # ASSUMPTION: select the known demo slot deterministically.
+                sampled = replay.sample(1, env=norm)  # HARD LIMIT: one seeded clear transition.
+            self.assertEqual(sampled.rewards.item(), clear_reward)
+            torch.testing.assert_close(sampled.observations, torch.as_tensor(obs))
             expected_next = torch.as_tensor(norm.normalize_obs(raw + 1))
-            torch.testing.assert_close(sampled.next_observations[clear], expected_next.expand_as(sampled.next_observations[clear]))
+            torch.testing.assert_close(sampled.next_observations, expected_next.expand_as(sampled.next_observations))
+        finally:
+            norm.close()
+
+    def test_safety_truncation_keeps_replay_bootstrap(self):
+        cfg = ScenarioConfig(max_episode_steps=1)  # ASSUMPTION: one tick reaches the safety cap without a collision.
+        norm = VecNormalize(DummyVecEnv([lambda: UrbanStreetEnv(config=cfg)]), norm_reward=False)
+        try:
+            model = TimedSAC("MlpPolicy", norm, buffer_size=8, seed=0)  # ASSUMPTION: small fixed buffer tests actual online storage.
+            model.learn(1)  # HARD LIMIT: collect the single truncation.
+            replay = model.replay_buffer
+            self.assertTrue(replay.dones[0, 0])
+            self.assertTrue(replay.timeouts[0, 0])
+            self.assertEqual(replay.sample(1, env=norm).dones.item(), 0.0)  # HARD LIMIT: SAC must bootstrap across a safety truncation.
         finally:
             norm.close()

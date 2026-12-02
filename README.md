@@ -15,7 +15,7 @@ python -m streetcraft.train_ppo --help
 
 Use a fresh output directory for training. Checkpoints save the reward version, source digest, observation normalization, and continuation state. Old checkpoints must not resume after scene, reward, or observation changes.
 
-The default episode budget is 30 seconds (1,500 control steps at 50 Hz). This is a tunable timeout for braking and yielding, not a required completion speed. Rendering uses the same default; pass `--duration-seconds 60` for a longer diagnostic. Saved threshold-sweep results used the previous 10.4-second budget. Recheck accumulated costs against completion and failure rewards when changing this budget.
+Training, evaluation, and rendering use a 60-second safety cap (3,000 control steps at 50 Hz). The render CLI accepts `--duration-seconds` for diagnostics. At the safety cap the environment truncates an episode with no deadline penalty. SAC can bootstrap from the final state.
 
 ## Policy and observations
 
@@ -51,14 +51,14 @@ This uses public seeds 4000 (A), 4003 (B), and 4005 (C). It saves JSON metrics, 
 Each control interval rewards forward displacement by `0.1 * dx`, capped at the goal position, and subtracts steering tracking and throttle-change costs.
 
 - Lane departure costs `0.05 * outside_distance * dt`, using the ego center’s distance beyond the right driving lane. Sidewalk and other off-road travel add `0.10 * off_road_distance * dt`, using the distance to the nearer of the main road and cross street. Both distances are in metres. Corridor exit permits short evasions and carries a continuous cost.
-- Low speed costs `0.2 * dt * clip((4 - average_forward_speed) / 4, 0, 1)` after a full two-second window. Forward speed uses displacement along the road. The cost is zero when the measured or predicted hull conflict flag is active. The actor observes the same flag. The window and coefficients are tunable in `ScenarioConfig`.
+- Low speed costs `0.2 * dt * clip((4 - average_forward_speed) / 4, 0, 1)` after a full two-second window. Forward speed uses displacement along the road. Measured or predicted hull conflicts waive up to 12 seconds of speed deficit until average forward progress returns to 4 m/s. The actor observes whether the waiver is active. The window, waiver duration, and coefficients are tunable in `ScenarioConfig`.
 - First physical ego collision: `-8`, terminal during training.
-- Deadline without completion: `-8`, terminal.
+- Safety cap without completion: `0` deadline penalty, truncated with reason `timeout`. Interval costs still apply.
 - Safe completion past the bicycle: `+20`, terminal. The full rotated ego hull must finish inside the driving lanes or the open right shoulder. Earlier lane or corridor excursions remain soft costs and do not veto completion after re-entry.
 
-At 50 Hz, `gamma=0.995` retains 8.16% of a reward at 10 s and 0.665% at 20 s (half-life 2.77 s). This strongly suppresses delayed clear rewards. Before Pass 3, select `--gamma 0.9995`: it retains 77.88% at 10 s and 60.65% at 20 s (half-life 27.72 s). The CLI keeps 0.995 as the historical default for explicit comparisons; it records the selected gamma and rejects a changed value on resume. Do not silently use that default for the next 30-second training run. Keep progress shaping at `0.1 * dx` for the first fresh comparison; the scripted audit does not establish that a new shaping function is needed. The undiscounted reward-bound test does not prove discounted policy dominance.
+At 50 Hz, `gamma=0.995` retains 0.665% of a reward at 20 s. Pass 4 uses `--gamma 0.999`, which retains 36.77% at 20 s and 4.97% at 60 s. The CLI keeps 0.995 as the historical default and rejects a changed discount on resume. The undiscounted reward-bound test covers in-corridor clears within 20 s.
 
-The compatibility version is `interval-v11-low-speed-off-road-cost`. Source or reward mismatches require fresh replay and normalization.
+The compatibility version is `interval-v11-60s-trunc-low-speed-off-road`. Source or reward mismatches require fresh replay and normalization.
 
 There is no hard minimum-speed clamp. Corridor excursions remain diagnostic information. Full-horizon scene audits retain post-terminal contacts as diagnostics but freeze the episode return at its first terminal event.
 

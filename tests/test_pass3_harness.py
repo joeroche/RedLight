@@ -18,9 +18,11 @@ class Pass3Tests(unittest.TestCase):
         try:
             norm.reset()
             self.assertEqual([p.regime for p in norm.get_attr('episode_params')], ['C', 'C'])
-            norm.env_method('__setattr__', '_step_count', 1499)  # HARD LIMIT: next step reaches the 1500-step deadline.
-            _, _, dones, _ = norm.step(np.zeros((2, 2)))  # ASSUMPTION: force automatic reset without policy work.
+            cap = norm.get_attr('cfg')[0].max_episode_steps
+            norm.env_method('__setattr__', '_step_count', cap - 1)  # HARD LIMIT: next step reaches the configured safety cap.
+            _, _, dones, infos = norm.step(np.zeros((2, 2)))  # ASSUMPTION: force automatic reset without policy work.
             self.assertTrue(dones.all())
+            self.assertTrue(all(info['TimeLimit.truncated'] for info in infos))
             self.assertEqual([p.regime for p in norm.get_attr('episode_params')], ['C', 'C'])
             model = TimedSAC('MlpPolicy', norm, learning_starts=100, buffer_size=128, seed=7)  # ASSUMPTION: warm-up-only checkpoint bounds test cost.
             model.learn(8)  # ASSUMPTION: populate worker state before resume.
