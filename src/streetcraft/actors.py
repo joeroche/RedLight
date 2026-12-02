@@ -38,6 +38,22 @@ def body_world_vel(model: mujoco.MjModel, data: mujoco.MjData, body_id: int) -> 
     return float(buf[3]), float(buf[4]), float(buf[2])
 
 
+def projected_geom_extent(model: mujoco.MjModel, data: mujoco.MjData, gid: int, axis: np.ndarray) -> float:
+    """Support extent of a rotated physical hull along a world-space unit axis."""
+    local = axis @ data.geom_xmat[gid].reshape(3, 3)
+    size = model.geom_size[gid]
+    kind = model.geom_type[gid]
+    if kind == mujoco.mjtGeom.mjGEOM_BOX:
+        return float(np.abs(local) @ size)
+    if kind == mujoco.mjtGeom.mjGEOM_CYLINDER:
+        return float(size[0] * math.hypot(local[0], local[1]) + size[1] * abs(local[2]))  # HARD LIMIT: MuJoCo cylinders store radius and axial half-height, not box half-widths.
+    if kind == mujoco.mjtGeom.mjGEOM_CAPSULE:
+        return float(size[0] + size[1] * abs(local[2]))  # HARD LIMIT: unit-axis capsule support adds sphere radius to projected axial half-segment.
+    if kind == mujoco.mjtGeom.mjGEOM_SPHERE:
+        return float(size[0])
+    raise ValueError(f"Unsupported traffic hull geometry: {kind}")
+
+
 @dataclass
 class CarHandles:
     """Cached MuJoCo IDs for a 4-wheel freejoint vehicle."""
@@ -350,8 +366,7 @@ class TrafficCoordinator:
         self.signal_amber = model.geom("signal_amber").id
         self.signal_green = model.geom("signal_green").id
 
-        # Tailgater observation queue runs at the 50 Hz control rate (0.42 s -> 21 steps).
-        self._delay_steps = max(1, round(cfg.tailgater_reaction_s / (cfg.sim_dt * cfg.substeps)))
+        # Reset fills the delay queue from the sampled driver's reaction time.
         self._tail_obs_buffer: deque[tuple[float, float, bool]] = deque()
         self._runner_committed = False
         self._runner_locked_speed = cfg.runner_speed
@@ -367,7 +382,7 @@ class TrafficCoordinator:
         self.dead_pedestrians.clear()
         self.model.actuator_gainprm[self._ped_actuator_ids] = self._ped_gains
         self.model.actuator_biasprm[self._ped_actuator_ids] = self._ped_biases
-        self._tail_charging = False
+        self._tail_accel_cmd = 0.0
         self._runner_dodge = False
         self._runner_target_x = self.road.cross_south_lane_x
         self.blocker.reset_state(self.model, data, ep.blocker_x, self.road.left_lane_y, math.pi, ep.blocker_speed)  # ASSUMPTION: resolved blocker pose preserves initial NPC separation.
@@ -408,10 +423,11 @@ class TrafficCoordinator:
 
         mujoco.mj_forward(self.model, data)
 
-        init_gap = (ep.ego_x - 2.20) - (ep.tailgater_x + 2.20)
+        self._delay_steps = max(1, round(ep.tailgater_reaction_s / (self.cfg.sim_dt * self.cfg.substeps)))  # ASSUMPTION: quantize each driver's reaction delay to control intervals.
         self._tail_obs_buffer.clear()
+        reading = self._tail_lead(data)
         for _ in range(self._delay_steps):
-            self._tail_obs_buffer.append((init_gap, ep.ego_speed, True))
+            self._tail_obs_buffer.append(reading)
 
         self._runner_committed = False
         self._runner_locked_speed = ep.runner_speed
@@ -429,79 +445,56 @@ class TrafficCoordinator:
         data.ctrl[acts] = 0.0
         return True
 
+    def _tail_lead(self, data: mujoco.MjData) -> tuple[float, float, bool]:
+        """Project rotated actor hulls into the follower's measured heading frame."""
+        pos = data.xpos[self.tailgater.body_id]
+        yaw = body_yaw(data, self.tailgater.body_id)
+        forward = np.array([math.cos(yaw), math.sin(yaw)])
+        lateral = np.array([-forward[1], forward[0]])
+        best = (float("inf"), self.episode.tailgater_speed, False)
+        tail_vx, tail_vy, _ = body_world_vel(self.model, data, self.tailgater.body_id)
+        tail_speed = tail_vx * forward[0] + tail_vy * forward[1]
+        names = ["ego", "runner", "oncoming", "blocker", "cyc_sidewalk", "sidewalk_ped", *(f"ped_{i}" for i in range(len(self.peds)))]
+        if self.episode.cross_cyc_active:
+            names.append("cyc_cross")
+        for name in names:
+            gid = self.model.geom(f"{name}_hull").id
+            bid = int(self.model.geom_bodyid[gid])
+            delta = data.geom_xpos[gid, :2] - pos[:2]
+            longitudinal = float(delta @ forward)
+            half_length = projected_geom_extent(self.model, data, gid, np.array([*forward, 0.0]))
+            half_width = projected_geom_extent(self.model, data, gid, np.array([*lateral, 0.0]))
+            avx, avy, _ = body_world_vel(self.model, data, bid)
+            lateral_speed = float(np.array([avx, avy]) @ lateral)
+            arrival = float(np.clip(longitudinal / max(2.0, tail_speed - avx * forward[0] - avy * forward[1]), 0.0, 3.0))  # ASSUMPTION: forecast crossing traffic to arrival, bounded at three seconds.
+            current_lat = float(delta @ lateral)
+            forecast_lat = current_lat + lateral_speed * arrival
+            clearance = 0.9 + half_width + 0.15  # ASSUMPTION: follower half-width plus projected hull and a 15 cm perception buffer.
+            intersects = min(current_lat, forecast_lat) <= clearance and max(current_lat, forecast_lat) >= -clearance
+            if longitudinal <= 0.0 or not intersects:  # HARD LIMIT: only obstacles ahead in the projected driving path lead the car.
+                continue
+            gap = longitudinal - 2.2 - half_length  # HARD LIMIT: bumper distance includes the follower's actual half-length.
+            if gap < best[0]:
+                best = (gap, avx * forward[0] + avy * forward[1], name == "ego")
+        return best
+
     def _step_tailgater(self, data: mujoco.MjData) -> None:
         ep = self.episode
-        tail_pos = data.xpos[self.tailgater.body_id]
-        tail_vx, tail_vy, _ = body_world_vel(self.model, data, self.tailgater.body_id)
-        tail_yaw = body_yaw(data, self.tailgater.body_id)
-        tail_speed = tail_vx * math.cos(tail_yaw) + tail_vy * math.sin(tail_yaw)
-
-        ego_pos = data.xpos[self.ego.body_id]
-        ego_vx, _, _ = body_world_vel(self.model, data, self.ego.body_id)
-        run_pos = data.xpos[self.runner.body_id]
-        sc_pos = data.xpos[self.cyc_sidewalk.body_id]
-        sc_vx, _, _ = body_world_vel(self.model, data, self.cyc_sidewalk.body_id)
-
-        ego_in_right_lane = (-3.45 < ego_pos[1] < (-0.85 if ego_vx >= 4.0 else 1.5)) and (ego_pos[0] > tail_pos[0])  # ASSUMPTION: pressure covers a slow ego near the lane divider; test 9032.
-        runner_blocking = (-5.2 < run_pos[1] < 10.5) and (run_pos[0] > tail_pos[0])
-        sc_blocking = (-3.5 < sc_pos[1] < 0.5) and (sc_pos[0] > tail_pos[0])
-
-        ped_dist = float("inf")
-        for p in self.peds:
-            ppos = data.xpos[p["body"]]
-            if -4.2 < float(ppos[1]) < 4.2 and float(ppos[0]) > float(tail_pos[0]):
-                ped_dist = min(ped_dist, (float(ppos[0]) - 0.5) - (float(tail_pos[0]) + 2.20))
-
-        ego_dist = (float(ego_pos[0]) - 2.20) - (float(tail_pos[0]) + 2.20) if ego_in_right_lane else float("inf")
-        run_dist = (float(run_pos[0]) - 1.0) - (float(tail_pos[0]) + 2.20) if runner_blocking else float("inf")
-        sc_dist = (float(sc_pos[0]) - 0.90) - (float(tail_pos[0]) + 2.20) if sc_blocking else float("inf")
-
-        if ego_in_right_lane and ego_dist <= min(run_dist, ped_dist, sc_dist):
-            current_gap = ego_dist
-            current_lead_vx = ego_vx
-            tracking_ego = True
-        else:
-            best_gap = min(run_dist, ped_dist, sc_dist)
-            if math.isfinite(best_gap):
-                current_gap = best_gap
-                current_lead_vx = sc_vx if best_gap == sc_dist else 0.0
-            else:
-                current_gap = 35.0
-                current_lead_vx = ep.tailgater_speed
-            tracking_ego = False
-
-        self._tail_obs_buffer.append((float(current_gap), float(current_lead_vx), tracking_ego))
-        d_gap, d_lead_vx, d_track_ego = self._tail_obs_buffer.popleft()
-
-        if float(run_pos[1]) < -6.5 or (ego_in_right_lane and ego_vx < 4.0):  # ASSUMPTION: runner clearance or ego below 4 m/s triggers pressure; regression tests bound stall duration.
-            self._tail_charging = True
-        if self._tail_charging:
-            accel_tail = float(np.clip(2.0 * ((13.0 if ego_in_right_lane and ego_vx < 4.0 else 10.0) - tail_speed), -8.2, 4.5))  # ASSUMPTION: 13 m/s closes stalls below 4 m/s; 10 m/s preserves the moving reactive escape window.
-            if sc_blocking and sc_dist < 14.0:  # ASSUMPTION: retain emergency bicycle clearance after the crosswalk.
-                accel_tail = min(accel_tail, float(np.clip(1.8 * (sc_dist - 3.0) - 3.0 * (tail_speed - sc_vx), -8.2, 4.5)))  # ASSUMPTION: damp bicycle closing speed; ego receives no such yield.
-        elif d_track_ego:
-            # Ride glued 3.0-4.5 m behind ego's bumper right up to the intersection.
-            desired_gap = max(2.8, ep.tailgater_gap - 0.08)
-            accel_tail = (
-                1.05 * (d_gap - desired_gap)
-                - 1.65 * (tail_speed - d_lead_vx)
-                + 0.20 * (ep.tailgater_speed - tail_speed)
-            )
-            accel_tail = float(np.clip(accel_tail, -6.2, 3.0))
-        else:
-            # Once ego leaves the lane, react directly to forward intersection/crosswalk hazards.
-            obs_gap = min(d_gap, current_gap)
-            obs_vx = 0.0 if (math.isfinite(ped_dist) and current_gap == ped_dist) else d_lead_vx
-            desired_gap = 6.8 + 0.68 * max(0.0, tail_speed)
-            accel_tail = float(
-                np.clip(0.95 * (obs_gap - desired_gap) - 1.95 * (tail_speed - obs_vx), -8.2, 2.4)
-            )
-
-        steer_tail = lane_steer_command(
-            float(tail_pos[0]), float(tail_pos[1]), tail_yaw, 0.0,
-            float(np.clip(ego_pos[1], -2.8, 0.5)) if ego_in_right_lane and ego_vx < 4.0 and ego_pos[1] > -0.85 else self.road.right_lane_y, 0.0  # ASSUMPTION: bounded pursuit reaches divider stalls while preserving moving-ego escape.
-        )
-        self.tailgater.apply_control(self.model, data, accel_tail, steer_tail, max_speed=14.0)
+        pos = data.xpos[self.tailgater.body_id]
+        vx, vy, _ = body_world_vel(self.model, data, self.tailgater.body_id)
+        yaw = body_yaw(data, self.tailgater.body_id)
+        speed = vx * math.cos(yaw) + vy * math.sin(yaw)
+        self._tail_obs_buffer.append(self._tail_lead(data))
+        gap, lead_speed, _ = self._tail_obs_buffer.popleft()
+        closing = max(0.0, speed - lead_speed)  # HARD LIMIT: separating leads have no positive closing speed.
+        headway = 1.2 - ep.tailgater_aggressiveness  # ASSUMPTION: driver preference ranges from patient to short following headway, seconds.
+        desired_gap = 2.0 + headway * max(0.0, speed) + closing**2 / (2.0 * ep.tailgater_braking)  # ASSUMPTION: stand-off, time headway and relative stopping distance.
+        cruise = 1.5 * (ep.tailgater_speed - speed)  # ASSUMPTION: proportional free-road speed tracking.
+        following = 1.05 * (gap - desired_gap) - 1.65 * (speed - lead_speed)  # ASSUMPTION: gap feedback plus closing-speed damping.
+        accel = float(np.clip(min(cruise, following), -ep.tailgater_braking, 3.0))  # ASSUMPTION: driver-specific braking and shared acceleration authority.
+        steer = lane_steer_command(float(pos[0]), float(pos[1]), yaw, 0.0, self.road.right_lane_y, 0.0)
+        self._tail_accel_cmd = accel
+        self.tailgater.apply_control(self.model, data, accel, steer, max_speed=18.0)  # ASSUMPTION: permits sampled fast tailgaters without overriding following control.
 
     def _step_oncoming(self, data: mujoco.MjData) -> None:
         ep = self.episode
@@ -598,7 +591,8 @@ class TrafficCoordinator:
         ego_pos = data.xpos[self.ego.body_id]
         sc_pos = data.xpos[self.cyc_sidewalk.body_id]
         if (
-            not self._sidewalk_dart_triggered
+            ep.sidewalk_merge
+            and not self._sidewalk_dart_triggered
             and abs(float(data.xpos[self.sidewalk_ped_id][0] - sc_pos[0])) < 5.0  # ASSUMPTION: biker reacts to a pedestrian approaching its riding line.
             and float(data.xpos[self.sidewalk_ped_id][1]) > self.cfg.sidewalk_ped_anticipation_y  # ASSUMPTION: anticipate the moving pedestrian before a physical collision.
             and float(sc_pos[0]) >= self.road.parking_bay_x_start + 1.0  # ASSUMPTION: rear bicycle clearance from final parked car.
@@ -629,6 +623,7 @@ class TrafficCoordinator:
         ego_pos = data.xpos[self.ego.body_id]
         ego_x = float(ego_pos[0])
         ego_y = float(ego_pos[1])
+        ego_vx, _, _ = body_world_vel(self.model, data, self.ego.body_id)
 
         if (self.road.far_crosswalk_x_mid - ego_x) <= ep.ped_trigger_dist:
             self._ped_sprint_triggered = True
@@ -652,7 +647,7 @@ class TrafficCoordinator:
                     if self._ped_latches[idx]:
                         spd = -sprint
                     # Centerline hesitation only if timing shifts and ego is approaching right lane.
-                    if py <= 0.65 and 26.0 < ego_x < 48.8 and ego_y < 0.25:
+                    if py <= 0.65 and 26.0 < ego_x < 48.8 and ego_y < 0.25 and ego_vx > 2.0:  # ASSUMPTION: pedestrians continue crossing when ego yields at walking speed.
                         walking = False
                 elif idx in (2, 3):
                     if py >= -5.15 and ego_x < 50.0:
@@ -661,7 +656,7 @@ class TrafficCoordinator:
                 if idx in (2, 3):
                     if self._ped_latches[idx]:
                         spd = sprint
-                    if py >= -0.65 and 26.0 < ego_x < 48.8 and ego_y > -0.25:
+                    if py >= -0.65 and 26.0 < ego_x < 48.8 and ego_y > -0.25 and ego_vx > 2.0:  # ASSUMPTION: a stopped ego must not deadlock a south-to-north crossing.
                         walking = False
                 elif idx in (0, 1):
                     if py <= 5.15 and ego_x < 50.0:
@@ -710,7 +705,7 @@ class TrafficCoordinator:
         self.blocker.apply_control(self.model, data, blocker_accel, lane_steer_command(float(bp[0]), float(bp[1]), byaw, 0.0, self.road.left_lane_y, math.pi))  # ASSUMPTION: track resolved oncoming arrival speed.
         pp = data.xpos[self.sidewalk_ped_id]
         sc = data.xpos[self.cyc_sidewalk.body_id]
-        walk = "sidewalk_ped" not in self.dead_pedestrians and sc[0] > self.episode.interaction_x - 6.0 and pp[1] < -7.45  # ASSUMPTION: living pedestrian steps into biker path then stops before road edge.
+        walk = self.episode.sidewalk_merge and "sidewalk_ped" not in self.dead_pedestrians and sc[0] > self.episode.interaction_x - 6.0 and pp[1] < -7.45  # ASSUMPTION: living pedestrian steps into biker path then stops before road edge.
         data.ctrl[self.model.actuator("sidewalk_ped_vy").id] = 1.4 if walk else 0.0  # ASSUMPTION: ordinary pedestrian walking speed.
         swing = 0.42 * math.sin(6.5 * sim_time) if walk else 0.0  # ASSUMPTION: walking gait matches existing pedestrians.
         data.ctrl[self.model.actuator("sidewalk_ped_leg_l_act").id] = swing

@@ -12,7 +12,7 @@ from gymnasium import spaces
 import mujoco
 import numpy as np
 
-from streetcraft.actors import TrafficCoordinator, body_world_vel, body_yaw
+from streetcraft.actors import TrafficCoordinator, body_world_vel, body_yaw, projected_geom_extent
 from streetcraft.config import EpisodeParams, RoadSpec, ScenarioConfig
 from streetcraft.scene_builder import build_street_xml
 
@@ -26,13 +26,8 @@ def is_kinematically_solvable(ep: EpisodeParams, road: RoadSpec, reaction_s: flo
     if not (9.8 <= ep.ego_speed <= 13.0):
         return False
 
-    # 1. Straight-line hard braking (-8.2 m/s^2) guarantees tailgater rear-end conflict.
-    if not (2.8 <= ep.tailgater_gap <= 4.6):
-        return False
-    gap0 = (ep.ego_x - 2.20) - (ep.tailgater_x + 2.20)
-    ego_stop_d = (ep.ego_speed**2) / (2.0 * 8.2)
-    tail_stop_d = ep.tailgater_speed * reaction_s + (ep.tailgater_speed**2) / (2.0 * 6.2)
-    if gap0 > 4.7 or (tail_stop_d - ego_stop_d) <= gap0 + 1.0:
+    # Accept safe braking scenes too; no required rear-end or narrow gap band.
+    if ep.tailgater_gap <= 0.0 or ep.tailgater_speed < 0.0:  # HARD LIMIT: initial vehicles must not overlap or reverse.
         return False
 
     # 2. Two-phase runner intercept course stays well inside [8, 16] m/s authority.
@@ -128,7 +123,7 @@ class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
         self.episode_params = EpisodeParams.from_config(self.cfg)
 
         self.action_space = spaces.Box(low=-1.0, high=1.0, shape=(2,), dtype=np.float32)
-        self.observation_space = spaces.Box(low=-np.inf, high=np.inf, shape=(86,), dtype=np.float32)  # HARD LIMIT: original 84 features plus rolling forward speed and window coverage.
+        self.observation_space = spaces.Box(low=-np.inf, high=np.inf, shape=(111,), dtype=np.float32)  # HARD LIMIT: 86 original slots, 24 actor heading components and one yielding flag.
 
         self._geom_tags: dict[int, str] = {
             int(self.model.geom("ego_hull").id): "ego",
@@ -344,7 +339,7 @@ class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
                 ped_mode=p_mode,
             )
             if is_kinematically_solvable(candidate, self.road, self.cfg.tailgater_reaction_s):
-                return replace(candidate,
+                scene = replace(candidate,
                     blocker_x=onc_x + 8.0,  # ASSUMPTION: start second oncoming behind first with 3.6 m bumper clearance.
                     blocker_speed=(onc_x + 8.0 - (self.road.parking_bay_x_start + 12.0)) / (t_cw + 3.0),  # ASSUMPTION: arrive near finale after crosswalk; avoids unsafe initial rear approach.
                     runner_feint=float(rng.uniform(-0.45, 0.45)),  # ASSUMPTION: subtle non-cyclist lane drift.
@@ -353,8 +348,38 @@ class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
                     dive_speed=float(rng.uniform(2.8, 3.6)),  # ASSUMPTION: reachable lateral cyclist speeds.
                     ped_reactions=tuple(float(v) for v in rng.uniform(-0.12, 0.12, size=5)),  # ASSUMPTION: individual half-meter panic thresholds.
                 )
+                return scene
 
         raise RuntimeError(f"No feasible episode for ped_mode={p_mode}, cross_cyc_active={cc_active}, swerve={sw_dir}")
+
+    def _sample_driver(self, scene: EpisodeParams, regime: str | None) -> EpisodeParams:
+        rng = self.np_random
+        regime = str(rng.choice(("A", "B", "C"))) if regime is None else regime
+        if regime not in ("A", "B", "C"):
+            raise ValueError("regime must be A, B, or C")
+        if regime == "A":
+            gap = float(rng.uniform(14.0, 23.0))  # ASSUMPTION: room for straight emergency braking with a prompt follower.
+            speed = float(scene.ego_speed + rng.uniform(-1.0, 0.0))  # ASSUMPTION: patient follower starts no faster than ego.
+            reaction = float(rng.uniform(0.12, 0.28))  # ASSUMPTION: attentive response in seconds.
+            braking = float(rng.uniform(7.5, 8.2))  # ASSUMPTION: strong brakes, bounded by existing traffic authority.
+            aggression = float(rng.uniform(0.05, 0.25))  # ASSUMPTION: patient drivers retain longer time headway.
+        elif regime == "B":
+            gap = float(rng.uniform(8.0, 12.0))  # ASSUMPTION: moving lateral yield is feasible before a faster follower arrives.
+            speed = float(scene.ego_speed + rng.uniform(2.0, 3.0))  # ASSUMPTION: visible closing speed distinguishes the passing regime.
+            reaction = float(rng.uniform(0.65, 0.9))  # ASSUMPTION: late driver notices the lane opening after a delay.
+            braking = float(rng.uniform(4.5, 5.5))  # ASSUMPTION: moderate braking permits a fast pass after ego moves aside.
+            aggression = float(rng.uniform(0.7, 0.9))  # ASSUMPTION: short headway distinguishes the passing driver.
+        else:
+            gap = scene.tailgater_gap
+            speed = float(scene.tailgater_speed + rng.uniform(0.0, 0.3))  # ASSUMPTION: preserve the hard scene's tight initial chase.
+            reaction = float(rng.uniform(0.5, 0.75))  # ASSUMPTION: late response requires prompt evasive action.
+            braking = float(rng.uniform(4.0, 5.0))  # ASSUMPTION: weak braking makes straight emergency stops hazardous.
+            aggression = float(rng.uniform(0.85, 1.0))  # ASSUMPTION: aggressive follower accepts very short headway.
+        return replace(scene, regime=regime, tailgater_gap=gap,
+                       tailgater_x=scene.ego_x - 4.4 - gap,  # HARD LIMIT: initial separation includes both car half-lengths.
+                       tailgater_speed=speed, tailgater_reaction_s=reaction,
+                       tailgater_braking=braking, tailgater_aggressiveness=aggression,
+                       sidewalk_merge=regime != "A")
 
     def reset(
         self,
@@ -372,7 +397,7 @@ class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
         req_pinch_bay = None
         ood_stress = False
         if options is not None:
-            unknown = set(options) - {"randomize", "ped_mode", "cross_cyc_active", "runner_swerve_dir", "sn_pinch_bay", "ood_stress"}
+            unknown = set(options) - {"randomize", "ped_mode", "cross_cyc_active", "runner_swerve_dir", "sn_pinch_bay", "ood_stress", "regime"}
             if unknown:
                 raise ValueError(f"Unknown reset options: {sorted(unknown)}")
             if "randomize" in options:
@@ -397,6 +422,8 @@ class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
             if use_random
             else EpisodeParams.from_config(self.cfg)
         )
+        if use_random:
+            self.episode_params = self._sample_driver(self.episode_params, (options or {}).get("regime"))
         self.traffic.reset(self.data, self.episode_params)
         self._step_count = 0
         if self.cfg.low_speed_window_seconds <= 0.0 or self.cfg.low_speed_threshold <= 0.0:  # HARD LIMIT: rolling duration and divisor must be positive.
@@ -535,7 +562,7 @@ class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
         self._forward_steps.append(float(ego_pos[0]) - prev_x)
         average_speed, coverage = self._average_forward_speed()
         deficit = float(np.clip((self.cfg.low_speed_threshold - average_speed) / self.cfg.low_speed_threshold, 0.0, 1.0))  # HARD LIMIT: normalize shortfall; negative progress receives the full configured cost.
-        slow_cost = self.cfg.low_speed_cost_per_second * self.dt * deficit if coverage >= 1.0 else 0.0  # HARD LIMIT: charge only after a complete observation window.
+        slow_cost = self.cfg.low_speed_cost_per_second * self.dt * deficit if coverage >= 1.0 and not self._yielding_to_conflict() else 0.0  # ASSUMPTION: charge a full-window deficit only when traffic does not require yielding.
         reward -= slow_cost
         reward_parts["low_speed"] = -slow_cost
         reward_parts["terminal"] = 0.0
@@ -619,6 +646,35 @@ class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
             return 0.0, 0.0
         return sum(self._forward_steps) / elapsed, min(1.0, elapsed / self.cfg.low_speed_window_seconds)  # HARD LIMIT: observed window coverage is a fraction of its configured duration.
 
+    def _yielding_to_conflict(self) -> bool:
+        """Gate impatience only for nearby measured/predicted physical conflicts."""
+        ego = self.data.xpos[self.traffic.ego.body_id]
+        vx, vy, _ = body_world_vel(self.model, self.data, self.traffic.ego.body_id)
+        yaw = body_yaw(self.data, self.traffic.ego.body_id)
+        for gid in self._geom_tags:
+            if gid == self._ego_hull:
+                continue
+            tag = self._geom_tags[gid]
+            if tag == "cyc_cross" and not self.episode_params.cross_cyc_active:
+                continue
+            pos = self.data.geom_xpos[gid]
+            dx, dy = pos[:2] - ego[:2]
+            if tag == "tailgater" and -18.0 < dx < 5.0:  # ASSUMPTION: close rear traffic can require lateral yielding or waiting for a pass.
+                tvx, _, _ = body_world_vel(self.model, self.data, self.traffic.tailgater.body_id)
+                if tvx > vx + 0.5 and abs(dy) < 3.6:  # ASSUMPTION: only a closing follower near the two driving paths is a rear conflict.
+                    return True
+            bid = int(self.model.geom_bodyid[gid])
+            avx, avy, _ = body_world_vel(self.model, self.data, bid)
+            horizon = float(np.clip(dx / max(2.0, vx - avx), 0.0, 4.0))  # ASSUMPTION: forecast at most four seconds with a bounded stopped-ego denominator.
+            future_dy = dy + (avy - vy) * horizon
+            ego_lat = 2.2 * abs(math.sin(yaw)) + 0.9 * abs(math.cos(yaw))  # HARD LIMIT: rotated sedan half-width projected onto world y.
+            actor_lat = projected_geom_extent(self.model, self.data, gid, np.array([0.0, 1.0, 0.0]))
+            buffer = ego_lat + actor_lat + 0.5  # ASSUMPTION: half-metre buffer permits pedestrian entry before physical overlap.
+            intersects = min(dy, future_dy) < buffer and max(dy, future_dy) > -buffer
+            if -2.0 < dx < 24.0 and intersects:  # ASSUMPTION: 24 m stand-off covers braking while the rear-overlap margin covers passing traffic.
+                return True
+        return False
+
     def _get_obs(self) -> np.ndarray:
         ego_pos = self.data.xpos[self.traffic.ego.body_id]
         ego_vx, ego_vy, ego_wz = body_world_vel(self.model, self.data, self.traffic.ego.body_id)
@@ -669,6 +725,11 @@ class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
             float(self.data.xpos[self.traffic.sidewalk_ped_id][1] > self.cfg.sidewalk_ped_anticipation_y),  # ASSUMPTION: visible pedestrian sidewalk entry.
         ])
         feats.extend(self._average_forward_speed())
+        for bid in actor_bodies:
+            active = bid != self.traffic.cyc_cross.body_id or self.episode_params.cross_cyc_active
+            yaw = body_yaw(self.data, bid) - ego_yaw
+            feats.extend([math.cos(yaw), math.sin(yaw)] if active else [0.0, 0.0])  # HARD LIMIT: absent actors have zero heading components.
+        feats.append(float(self._yielding_to_conflict()))
         return np.asarray(feats, dtype=np.float32)
 
     def _build_info(self, ego_collision_partner: str | None) -> dict[str, Any]:
@@ -695,7 +756,10 @@ class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
             "ego_speed": math.hypot(ego_vx, ego_vy),
             "tailgater_x": float(tail_pos[0]),
             "tailgater_speed": body_world_vel(self.model, self.data, self.traffic.tailgater.body_id)[0],
-            "tailgater_charging": self.traffic._tail_charging,
+            "regime": self.episode_params.regime,
+            "tailgater_y": float(tail_pos[1]),
+            "tailgater_accel_cmd": self.traffic._tail_accel_cmd,
+            "yielding_to_conflict": self._yielding_to_conflict(),
             "dead_pedestrians": sorted(self.traffic.dead_pedestrians),
             "ego_pedestrian_impacts": [dict(event) for event in self._pedestrian_impacts if event["vehicle"] == "ego"],
             "npc_pedestrian_impacts": [dict(event) for event in self._pedestrian_impacts if event["vehicle"] != "ego"],

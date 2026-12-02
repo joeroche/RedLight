@@ -23,7 +23,7 @@ from streetcraft.env import UrbanStreetEnv
 from streetcraft.video import record_scenario
 
 CASES = tuple((p, c, d, b) for p in ("ns", "sn") for c, d in ((True, 1), (True, -1), (False, 0)) for b in ((False, True) if p == "sn" else (False,)))  # HARD LIMIT: explicit mode matrix, no obsolete runner labels.
-REWARD_VERSION = "interval-v9-solid-buildings-corridor-clear-pedestrian-death"
+REWARD_VERSION = "interval-v10-pose-following-regimes-heading-yield-gate"
 
 
 class TimedSAC(SAC):
@@ -100,7 +100,7 @@ def evaluate_policy(model, vec_norm, seeds, randomize=True, stratified=True, ood
                     break
             second_diff = np.diff(steering, n=2) / env.dt**2  # HARD LIMIT: measured steering angular acceleration in rad/s², not chassis jerk.
             third_diff = np.diff(steering, n=3) / env.dt**3  # HARD LIMIT: physical steering angular jerk in rad/s^3 from actual joint angles.
-            rows.append(dict(seed=seed, options=options, reason=info["terminal_reason"],
+            rows.append(dict(seed=seed, options=options, reason=info["terminal_reason"], regime=info["regime"],
                 clear=info["goal_reached"], npc_crash=info["any_npc_crash"],
                 npc_crash_pairs=info["npc_crash_pairs"], collision_time_s=info["collision_time_s"],
                 return_=total, max_x=max_x, final_x=info["ego_x"], phase=max_phase, time_s=info["time_s"],
@@ -283,7 +283,7 @@ def train(args):
     if args.resume:
         model, norm = load_checkpoint(args.resume, args.device, resume=True)
         saved = json.loads((args.resume/'metadata.json').read_text())['config']
-        for key in ('algo', 'n_envs', 'gradient_steps', 'batch_size', 'buffer_size', 'learning_starts', 'lr', 'seed'):
+        for key in ('algo', 'n_envs', 'gradient_steps', 'batch_size', 'buffer_size', 'learning_starts', 'lr', 'seed', 'gamma'):
             if key in saved and config[key] != saved[key]:
                 norm.close()
                 raise ValueError(f"Resume setting differs from checkpoint: {key}")
@@ -292,9 +292,9 @@ def train(args):
             norm.close()
             raise ValueError("Target must be at or above the checkpoint and divisible by the worker count")
     else:
-        norm = VecNormalize(make_vec_env(args.n_envs, args.seed), norm_obs=True, norm_reward=False, gamma=0.995)  # HARD LIMIT: approved stationary SAC observation normalization, no reward normalization.
+        norm = VecNormalize(make_vec_env(args.n_envs, args.seed), norm_obs=True, norm_reward=False, gamma=args.gamma)  # ASSUMPTION: use the selected control-step discount; reward normalization remains disabled.
         common = dict(policy='MlpPolicy',env=norm,learning_rate=args.lr,batch_size=args.batch_size,
-            gamma=0.995,policy_kwargs=dict(net_arch=[256,256]),device=args.device,seed=args.seed,verbose=0)  # HARD LIMIT: approved smoke architecture and discount.
+            gamma=args.gamma,policy_kwargs=dict(net_arch=[256,256]),device=args.device,seed=args.seed,verbose=0)  # ASSUMPTION: fixed smoke architecture with an explicit auditable discount.
         if args.algo=='sac':
             model=TimedSAC(**common,buffer_size=args.buffer_size,learning_starts=args.learning_starts,
                 train_freq=1,gradient_steps=args.gradient_steps,ent_coef='auto')  # ASSUMPTION: two updates per vector step amortize gradients across workers; record the actual transition ratio.
@@ -307,7 +307,7 @@ def train(args):
         baseline.update(timesteps=model.num_timesteps,updates=model._n_updates,elapsed_s=0.0)
         model.save(out/'untrained_model.zip')
         norm.save(out/'untrained_vecnormalize.pkl')
-        holdout = evaluate_policy(model,norm,list(range(4000,4040)))  # ASSUMPTION: identical untouched holdout seeds and modes for the trained/control comparison.
+        holdout = evaluate_policy(model,norm,list(range(4000,4040)))  # ASSUMPTION: reused 4000-series development diagnostics; these are not a confirmatory holdout.
         (out/'untrained_holdout.json').write_text(json.dumps(holdout,indent=2))
         callback.history.append(baseline)
         (out/'eval_history.json').write_text(json.dumps(callback.history,indent=2))
@@ -348,6 +348,7 @@ def main():
     parser.add_argument('--batch-size',type=int,default=256)  # ASSUMPTION: conventional SAC batch for this small observation.
     parser.add_argument('--buffer-size',type=int,default=300_000)  # ASSUMPTION: bounded RAM replay; configurable for long runs.
     parser.add_argument('--learning-starts',type=int,default=10_000)  # ASSUMPTION: random transitions before gradient updates.
+    parser.add_argument('--gamma',type=float,default=0.995,help='Discount per 50 Hz control step; Pass 2 audit recommends 0.9995 for 30-second runs.')  # ASSUMPTION: retain the prior default for explicit comparison; select the longer horizon before Pass 3.
     parser.add_argument('--lr',type=float,default=3e-4)  # ASSUMPTION: initial SAC learning rate.
     parser.add_argument('--eval-freq',type=int,default=25_000)  # HARD LIMIT: approved evaluation cadence.
     parser.add_argument('--out-dir',type=Path,default=Path('checkpoints/sac_stationary'))
@@ -356,6 +357,8 @@ def main():
     parser.add_argument('--render-mp4s',action='store_true')
     parser.add_argument('--video-dir',type=Path,default=Path('runs/sac_stationary'))
     args=parser.parse_args()
+    if not 0.0 < args.gamma < 1.0:  # HARD LIMIT: this episodic discounted-return harness requires a finite discount strictly between zero and one.
+        parser.error('gamma must be strictly between zero and one')
     if args.n_envs < 1 or args.gradient_steps < 1:
         parser.error('n-envs and gradient-steps must be positive')
     if args.timesteps % args.n_envs:

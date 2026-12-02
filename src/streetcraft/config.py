@@ -84,7 +84,7 @@ class ScenarioConfig:
     ego_speed: float = 12.48560445  # ASSUMPTION: canonical pose from feasible seed 10; verify coupled filter.
     ego_max_speed: float = 14.0
 
-    # Tight tailgater (amber coupe) glued 3.0-4.5 m behind ego with 0.42 s lag.
+    # Canonical aggressive follower; randomized episodes sample driver response.
     tailgater_gap: float = 3.29075453  # ASSUMPTION: canonical pose from feasible seed 10; verify coupled filter.
     tailgater_x: float = -19.69075453  # ASSUMPTION: canonical pose from feasible seed 10; verify coupled filter.
     tailgater_y: float = -1.80000000  # ASSUMPTION: canonical pose from feasible seed 10; verify coupled filter.
@@ -192,6 +192,11 @@ class EpisodeParams:
     interaction_x: float = 65.0  # ASSUMPTION: pedestrian conflict lies inside shoulder opening.
     dive_speed: float = 3.2  # ASSUMPTION: cyclist lateral servo target in m/s.
     ped_reactions: tuple[float, ...] = (0.0, 0.4, 0.0, 0.4, 0.2)  # ASSUMPTION: individual trigger offsets, meters.
+    regime: str = "C"
+    tailgater_reaction_s: float = 0.42  # ASSUMPTION: canonical delayed driver; random episodes sample the delay.
+    tailgater_braking: float = 6.2  # ASSUMPTION: canonical maximum deceleration in m/s²; verify physical stopping distance.
+    tailgater_aggressiveness: float = 0.9  # ASSUMPTION: unitless short-headway preference; sampled per episode.
+    sidewalk_merge: bool = True
     runner_mode: str = "swerve_left"
     ped_mode: str = "ns"
 
@@ -235,6 +240,7 @@ class EpisodeParams:
             sidewalk_cyc_speed=cfg.sidewalk_cyc_speed,
             sidewalk_dart_dist=cfg.sidewalk_dart_dist,
             sidewalk_target_y=cfg.sidewalk_target_y,
+            tailgater_reaction_s=cfg.tailgater_reaction_s,
             runner_mode="swerve_left",
             ped_mode="ns",
         )

@@ -90,6 +90,51 @@ def policy_reactive_gauntlet(obs: np.ndarray, info: dict) -> np.ndarray:
     return np.array([throttle, steer], dtype=np.float32)
 
 
+def make_yield_policy(lateral_yield: bool = False, minimum_wait_s: float = 0.0) -> Callable:
+    """Measured-state braking reference; optionally move aside and merge behind the follower."""
+    passed = False
+
+    def policy(obs: np.ndarray, info: dict) -> np.ndarray:
+        nonlocal passed
+        old = legacy_policy_obs(obs)
+        x, y = info["ego_x"], info["ego_y"]
+        vx = float(obs[1])
+        tail_dx = float(obs[10])
+        passed = passed or tail_dx > 8.0  # ASSUMPTION: both car hulls and a 3.6 m merge gap clear before ego returns.
+        if lateral_yield and not passed:
+            target = 0.6  # ASSUMPTION: 2.4 m lateral shift clears the right-lane follower without entering roadside parking.
+            speed = 7.5 if y < -0.4 else 2.5  # ASSUMPTION: keep steering authority during departure, then slow to let the faster follower pass.
+            steer = _lane_track_steer(old, target)
+            throttle = float(np.clip(0.8 * (speed - vx), -0.35 if y < -0.4 else -0.8, 0.8))  # ASSUMPTION: brake firmly only after clearing the follower path.
+            return np.array([throttle, steer], dtype=np.float32)
+        if lateral_yield and x > 51.0:  # ASSUMPTION: crosswalk is behind ego; use the existing physical cyclist-pass reference.
+            return policy_reactive_gauntlet(obs, info)
+        speed = 11.0  # ASSUMPTION: cruise below ego's physical speed cap.
+        runner_dx = float(obs[15])
+        runner_y = y + float(obs[16])
+        if runner_dx > -4.0 and runner_y > -5.5:  # ASSUMPTION: wait until the runner's rear clears the right-lane hull corridor.
+            gap = info["runner_x"] - x - 7.0  # ASSUMPTION: stand off 7 m from runner center for perpendicular car clearance.
+            speed = min(speed, math.sqrt(max(0.0, 2.0 * 3.0 * gap)))  # ASSUMPTION: conservative 3 m/s² stopping envelope before the intersection.
+        for pdx, pdy, _, pvy_rel, active in obs[35:60].reshape(5, 5):  # HARD LIMIT: five fixed pedestrian slots.
+            py, pvy = y + float(pdy), float(pvy_rel) + float(obs[2])
+            predicted = py + pvy * 2.0  # ASSUMPTION: two-second pedestrian entry forecast before braking.
+            crosses = min(py, predicted) < -0.4 and max(py, predicted) > -3.2  # ASSUMPTION: right-lane sedan plus pedestrian-radius envelope.
+            if active and pdx > -3.0 and crosses:  # ASSUMPTION: keep yielding until the car rear passes the pedestrian track.
+                gap = float(pdx) - 5.0  # ASSUMPTION: stop 5 m before the pedestrian track.
+                speed = min(speed, math.sqrt(max(0.0, 2.0 * 2.5 * gap)))  # ASSUMPTION: smooth 2.5 m/s² pedestrian approach envelope.
+        if minimum_wait_s > info["time_s"] and x > 10.0:  # ASSUMPTION: optional deliberate wait audits ten-to-twenty-second returns.
+            speed = 0.0
+        if lateral_yield and tail_dx > 0.0:  # HARD LIMIT: the passed follower now leads; do not accelerate through its hull.
+            lead_v = vx + float(obs[12])
+            gap = tail_dx - 7.0  # ASSUMPTION: follow behind with 2.6 m bumper stand-off.
+            speed = min(speed, max(0.0, lead_v + 0.6 * gap))  # ASSUMPTION: damp merge closing speed.
+        throttle = float(np.clip(0.8 * (speed - vx), -1.0, 0.9))  # ASSUMPTION: bounded longitudinal feedback uses full braking authority.
+        steer = _lane_track_steer(old, -1.8) if lateral_yield else 0.0  # HARD LIMIT: straight reference never commands a swerve.
+        return np.array([throttle, steer], dtype=np.float32)
+
+    return policy
+
+
 def policy_post_crosswalk_stall(obs: np.ndarray, info: dict) -> np.ndarray:
     """Clear the original hazards, then brake in lane to test real rear impact."""
     if info['ego_x'] < 51.0 or info['ego_y'] > -0.85:  # ASSUMPTION: finish the crosswalk and re-enter the right lane before testing a stop.
