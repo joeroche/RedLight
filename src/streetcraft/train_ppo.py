@@ -8,6 +8,7 @@ os.environ.setdefault("MKL_NUM_THREADS", "1")
 import argparse
 import hashlib
 import json
+import math
 from pathlib import Path
 import pickle
 import random
@@ -21,14 +22,43 @@ from collections import Counter
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
 from streetcraft.config import ScenarioConfig
 from streetcraft.env import UrbanStreetEnv
-from streetcraft.video import record_scenario
+from streetcraft.video import make_yield_policy, policy_reactive_gauntlet, record_scenario
 
 CASES = tuple((p, c, d, b) for p in ("ns", "sn") for c, d in ((True, 1), (True, -1), (False, 0)) for b in ((False, True) if p == "sn" else (False,)))  # HARD LIMIT: explicit mode matrix, no obsolete runner labels.
-REWARD_VERSION = "interval-v10-pose-following-regimes-heading-yield-gate"
+REWARD_VERSION = "interval-v11-low-speed-off-road-cost"
+DEMO_SEEDS = {
+    "A": range(2000, 2130),  # HARD LIMIT: disjoint demo pools within the training split.
+    "B": range(2130, 2260),  # HARD LIMIT: disjoint demo pools within the training split.
+    "C": range(2260, 2380),  # HARD LIMIT: reserve the remaining training seeds for random warmup.
+}
+ONLINE_SEEDS = range(2380, 2390)  # HARD LIMIT: online random warmup starts from training-only RNG streams.
+STATS_SEEDS = range(2390, 2400)  # HARD LIMIT: offline warmup uses disjoint training seeds.
+STATS_WARMUP_STEPS = 5_000  # HARD LIMIT: requested number of random transitions for initial statistics.
+CLEAR_REWARD = 15.0  # HARD LIMIT: requested minimum reward for a seeded clear transition.
 
 
 class TimedSAC(SAC):
     """Measure gradient work and checkpoint only complete SAC updates."""
+    def __init__(self, *args, ent_coef_min=0.0, **kwargs):  # HARD LIMIT: zero preserves SB3 behavior.
+        self.ent_coef_min = ent_coef_min
+        self.online_clear_count = 0
+        self.random_warmup_clear_count = 0
+        super().__init__(*args, **kwargs)
+
+    def _setup_model(self):
+        super()._setup_model()
+        if self.ent_coef_optimizer is not None and self.ent_coef_min > 0:
+            floor = self.log_ent_coef.new_tensor(math.log(self.ent_coef_min))
+            if floor.exp().item() < self.ent_coef_min:
+                floor = torch.nextafter(floor, torch.full_like(floor, torch.inf))
+
+            def clamp_after_step(*_):
+                with torch.no_grad():
+                    self.log_ent_coef.clamp_(min=floor)
+
+            clamp_after_step()
+            self.ent_coef_optimizer.register_step_post_hook(clamp_after_step)
+
     def _excluded_save_params(self):
         return super()._excluded_save_params() + ["runtime_callback"]
 
@@ -69,6 +99,110 @@ def make_env_fn(seed=0, randomize=True, regime="all"):
 def make_vec_env(n_envs=1, seed=0, regime="all"):
     factories = [make_env_fn(seed + index, regime=regime) for index in range(n_envs)]
     return DummyVecEnv(factories) if n_envs == 1 else SubprocVecEnv(factories, start_method="spawn")
+
+
+def collect_seeded_replay(count, seed):
+    """Collect raw demo and random transitions before changing the training environment."""
+    env = UrbanStreetEnv()
+    demos, warmup = [], []
+    cleared = {regime: [] for regime in DEMO_SEEDS}
+    rejected = {regime: {} for regime in DEMO_SEEDS}
+    rng = np.random.default_rng(seed)
+    try:
+        for regime, seeds in DEMO_SEEDS.items():
+            for demo_seed in seeds:
+                policy = policy_reactive_gauntlet if regime == "C" else make_yield_policy(regime == "B")
+                obs, info = env.reset(seed=demo_seed, options={"regime": regime})
+                episode = []
+                while True:
+                    action = policy(obs, info)
+                    next_obs, reward, term, trunc, info = env.step(action)
+                    episode.append((obs, next_obs, action, reward, term or trunc, trunc))
+                    obs = next_obs
+                    if term or trunc:
+                        break
+                if info["goal_reached"] and info["terminal_reason"] == "clear":
+                    demos.extend(episode)
+                    cleared[regime].append(demo_seed)
+                    if len(cleared[regime]) == count:
+                        break
+                else:
+                    rejected[regime][demo_seed] = info["terminal_reason"]
+            if len(cleared[regime]) != count:
+                raise ValueError(f"Regime {regime}: collected {len(cleared[regime])}/{count} clears; failures: {rejected[regime]}")
+
+        while len(warmup) < STATS_WARMUP_STEPS:
+            warmup_seed = STATS_SEEDS[rng.integers(len(STATS_SEEDS))]
+            obs, _ = env.reset(seed=warmup_seed)
+            while len(warmup) < STATS_WARMUP_STEPS:
+                action = rng.uniform(env.action_space.low, env.action_space.high).astype(np.float32)
+                next_obs, reward, term, trunc, _ = env.step(action)
+                warmup.append((obs, next_obs, action, reward, term or trunc, trunc))
+                obs = next_obs
+                if term or trunc:
+                    break
+    finally:
+        env.close()
+    return demos, warmup, cleared, rejected
+
+
+def seed_replay(model, norm, demos, warmup, expected_clears):
+    """Use the same raw-storage, normalize-on-sample contract as SB3 online replay."""
+    replay = model.replay_buffer
+    padding = -len(demos) % replay.n_envs
+    transitions = demos + warmup[:padding]
+    if len(transitions) % replay.n_envs or len(transitions) > replay.buffer_size * replay.n_envs:
+        raise ValueError("Seed transitions must fit as complete replay rows")
+    obs, next_obs, actions, rewards, dones, timeouts = map(np.asarray, zip(*transitions))
+    if not all(np.isfinite(values).all() for values in (obs, next_obs, actions, rewards)):
+        raise ValueError("Nonfinite seed replay transition")
+    # Count each observed state once, including terminal and final warmup states.
+    stats = np.stack([row[0] for row in demos + warmup]
+                     + [row[1] for row in demos + warmup if row[4]]
+                     + ([] if warmup[-1][4] else [warmup[-1][1]]))
+    if not np.isfinite(stats).all():
+        raise ValueError("Nonfinite normalization input")
+    norm.obs_rms.update(stats)
+    all_states = np.concatenate((stats, next_obs))
+    max_abs_z = float(np.max(np.abs((all_states - norm.obs_rms.mean) / np.sqrt(norm.obs_rms.var + norm.epsilon))))
+    # ASSUMPTION: preserve the default clip bound unless an observed seed state needs more headroom.
+    norm.clip_obs = max(norm.clip_obs, math.ceil(max_abs_z))
+    normalized_obs = norm.normalize_obs(obs)
+    if max_abs_z > norm.clip_obs or not np.isfinite(normalized_obs).all():
+        raise ValueError("Clipped or nonfinite seed observation")
+
+    for start in range(0, len(transitions), replay.n_envs):
+        batch = slice(start, start + replay.n_envs)
+        replay.add(obs[batch], next_obs[batch], actions[batch], rewards[batch], dones[batch],
+                   [{"TimeLimit.truncated": bool(value)} for value in timeouts[batch]])
+    kept = replay.rewards[:replay.size()].reshape(-1)[:len(demos)]
+    terminal = replay.dones[:replay.size()].reshape(-1)[:len(demos)].astype(bool)
+    clear_count = int(np.count_nonzero((kept >= CLEAR_REWARD) & terminal))
+    if clear_count < expected_clears:
+        raise ValueError(f"Seed replay contains {clear_count}/{expected_clears} high-reward clears")
+    receipt = dict(demo_transitions=len(demos), warmup_transitions=len(warmup), replay_padding=padding,
+                   replay_transitions=len(transitions), clear_transitions=clear_count, clipped_observations=0,
+                   obs_rms_count=float(norm.obs_rms.count), max_abs_z=max_abs_z, clip_obs=norm.clip_obs)
+    return normalized_obs[:len(demos)], actions[:len(demos)], receipt
+
+
+def warmstart_actor(model, obs, actions, steps, seed):
+    actor = model.actor
+    rng = np.random.default_rng(seed)
+    opt = type(actor.optimizer)(actor.parameters(), lr=model.lr_schedule(1.0))  # HARD LIMIT: use the initial SAC rate with separate optimizer state.
+    targets = np.clip(actions, -0.98, 0.98)  # HARD LIMIT: requested BC target bound.
+    with torch.no_grad():
+        actor.log_std.weight.zero_()
+        actor.log_std.bias.fill_(-1.0)  # HARD LIMIT: requested initial exploration log standard deviation.
+    for _ in range(steps):
+        idx = rng.integers(len(obs), size=model.batch_size)
+        features = actor.extract_features(torch.as_tensor(obs[idx], device=model.device), actor.features_extractor)
+        predicted = torch.tanh(actor.mu(actor.latent_pi(features)))
+        loss = torch.nn.functional.mse_loss(predicted, torch.as_tensor(targets[idx], device=model.device))
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+    return float(loss.detach().cpu())
 
 
 def maneuver_tag(clear, max_offset, min_speed, follower_passed):
@@ -322,7 +456,9 @@ class GauntletEvalCallback(BaseCallback):
         checkpoint = atomic_checkpoint(self.model, self.norm, self.out, self.config)
         summary = evaluate_policy(self.model, self.norm, list(range(1000,1040)), regime=self.config.get("regime", "all"))  # ASSUMPTION: forty fixed validation seeds; final holdout is separate.
         summary.update(timesteps=self.num_timesteps, updates=self.model._n_updates,
-            elapsed_s=time.perf_counter()-self.started, checkpoint=str(checkpoint))
+            elapsed_s=time.perf_counter()-self.started, checkpoint=str(checkpoint),
+            online_clear_count=getattr(self.model, "online_clear_count", 0),
+            random_warmup_clear_count=getattr(self.model, "random_warmup_clear_count", 0))
         summary["critic_metrics"] = critic_metrics(self.model, self.norm)
         self.history.append(summary)
         pending = self.out/'eval_history.pending'
@@ -335,8 +471,15 @@ class GauntletEvalCallback(BaseCallback):
         self.last = self.num_timesteps
 
     def _on_step(self):
+        clears = sum(
+            bool(done and info.get("goal_reached"))
+            for done, info in zip(self.locals["dones"], self.locals["infos"]))
+        self.model.online_clear_count = getattr(self.model, "online_clear_count", 0) + clears
+        if isinstance(self.model, SAC) and self.num_timesteps - self.norm.num_envs < self.model.learning_starts:
+            self.model.random_warmup_clear_count += clears
         if self.num_timesteps % 1000 == 0:  # ASSUMPTION: heartbeat every thousand transitions keeps unattended progress inspectable.
-            live = dict(timesteps=self.num_timesteps, updates=self.model._n_updates, elapsed_s=time.perf_counter()-self.started)
+            live = dict(timesteps=self.num_timesteps, updates=self.model._n_updates,
+                        elapsed_s=time.perf_counter()-self.started, online_clear_count=self.model.online_clear_count)
             pending = self.out/'live.pending'
             pending.write_text(json.dumps(live))
             os.replace(pending, self.out/'live.json')
@@ -364,10 +507,12 @@ def train(args):
     config = vars(args).copy()
     config = {k:str(v) if isinstance(v,Path) else v for k,v in config.items()}
     (out/'config.json').write_text(json.dumps(config, indent=2))
+    seeded = None
     if args.resume:
         model, norm = load_checkpoint(args.resume, args.device, resume=True)
         saved = json.loads((args.resume/'metadata.json').read_text())['config']
-        for key in ('algo', 'n_envs', 'gradient_steps', 'batch_size', 'buffer_size', 'learning_starts', 'lr', 'seed', 'gamma', 'regime'):
+        for key in ('algo', 'n_envs', 'gradient_steps', 'batch_size', 'buffer_size', 'learning_starts', 'lr', 'seed', 'gamma', 'regime',
+                    'ent_coef_min', 'demo_seed_per_regime', 'bc_warmstart_steps'):
             if key in saved and config[key] != saved[key]:
                 norm.close()
                 raise ValueError(f"Resume setting differs from checkpoint: {key}")
@@ -376,12 +521,20 @@ def train(args):
             norm.close()
             raise ValueError("Target must be at or above the checkpoint and divisible by the worker count")
     else:
-        norm = VecNormalize(make_vec_env(args.n_envs, args.seed, args.regime), norm_obs=True, norm_reward=False, gamma=args.gamma)  # ASSUMPTION: use the selected control-step discount; reward normalization remains disabled.
+        env_seed = args.seed
+        if args.ent_coef_min or args.demo_seed_per_regime:
+            starts = len(ONLINE_SEEDS) - args.n_envs + 1  # HARD LIMIT: SB3 adds each worker index to the initial seed.
+            if starts < 1:
+                raise ValueError("Online worker seeds must fit the reserved training seed range")
+            env_seed = ONLINE_SEEDS[args.seed % starts]
+        norm = VecNormalize(make_vec_env(args.n_envs, env_seed, args.regime), norm_obs=True, norm_reward=False, gamma=args.gamma)  # ASSUMPTION: use the selected control-step discount; reward normalization remains disabled.
         common = dict(policy='MlpPolicy',env=norm,learning_rate=args.lr,batch_size=args.batch_size,
             gamma=args.gamma,policy_kwargs=dict(net_arch=[256,256]),device=args.device,seed=args.seed,verbose=0)  # ASSUMPTION: fixed smoke architecture with an explicit auditable discount.
         if args.algo=='sac':
             model=TimedSAC(**common,buffer_size=args.buffer_size,learning_starts=args.learning_starts,
-                train_freq=1,gradient_steps=args.gradient_steps,ent_coef='auto')  # ASSUMPTION: two updates per vector step amortize gradients across workers; record the actual transition ratio.
+                train_freq=1,gradient_steps=args.gradient_steps,ent_coef='auto',ent_coef_min=args.ent_coef_min)  # ASSUMPTION: two updates per vector step amortize gradients across workers; record the actual transition ratio.
+            # Override SB3's pending environment seed while retaining its model and action RNG seeds.
+            norm.seed(env_seed)
         else:
             model=PPO(**common)
         remaining=args.timesteps
@@ -399,6 +552,15 @@ def train(args):
     model.runtime_callback=callback
     steps_before=model.num_timesteps
     try:
+        if not args.resume and args.demo_seed_per_regime:
+            demos, warmup, cleared, rejected = collect_seeded_replay(args.demo_seed_per_regime, args.seed)
+            obs, actions, seeded = seed_replay(model, norm, demos, warmup, sum(map(len, cleared.values())))
+            seeded.update(cleared_seeds=cleared, rejected_seeds=rejected)
+            if args.bc_warmstart_steps:
+                seeded["bc_last_mse"] = warmstart_actor(model, obs, actions, args.bc_warmstart_steps, args.seed)
+            (out/'seeded-replay.json').write_text(json.dumps(seeded, indent=2))
+            print(json.dumps(seeded), flush=True)
+            del demos, warmup, obs, actions
         model.learn(total_timesteps=remaining,callback=callback,reset_num_timesteps=False)
         elapsed=time.perf_counter()-start
         receipt=dict(status='complete',timesteps=model.num_timesteps,updates=model._n_updates,
@@ -407,7 +569,9 @@ def train(args):
             gradient_seconds=getattr(model, 'gradient_seconds', 0.0)-gradient_before,
             pure_gradient_updates_per_s=(model._n_updates-updates_before)/max(1e-9,getattr(model, 'gradient_seconds', 0.0)-gradient_before),  # HARD LIMIT: nonzero denominator for timing receipt.
             actual_device=str(model.device), updates_per_transition=(model._n_updates-updates_before)/max(1, model.num_timesteps-steps_before),  # HARD LIMIT: aggregate worker transitions define the update ratio.
-            replay_initial_size=0 if not args.resume else None,
+            replay_initial_size=(seeded["replay_transitions"] if seeded else 0) if not args.resume else None,
+            online_clear_count=getattr(model, "online_clear_count", 0),
+            random_warmup_clear_count=getattr(model, "random_warmup_clear_count", 0),
             config=config,source_digest=source_digest(),reward_version=REWARD_VERSION)
         receipt['critic_metrics'] = callback.history[-1].get('critic_metrics')
         (out/'status.json').write_text(json.dumps(receipt,indent=2))
@@ -423,7 +587,7 @@ def train(args):
 def build_parser():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--algo',choices=('sac','ppo'),default='sac')
-    parser.add_argument('--timesteps',type=int,default=300_000)  # HARD LIMIT: user requests a fresh 300k smoke; longer runs use CLI override.
+    parser.add_argument('--timesteps','--total-timesteps',type=int,default=300_000)  # HARD LIMIT: user requests a fresh 300k smoke; longer runs use CLI override.
     parser.add_argument('--seed',type=int,default=0)  # ASSUMPTION: reproducible first smoke seed.
     parser.add_argument('--device',choices=('auto','cpu','cuda'),default='cpu')
     parser.add_argument('--n-envs',type=int,default=8)  # ASSUMPTION: eight workers amortize SAC updates on the eight-core local host; tune on iLab.
@@ -434,6 +598,9 @@ def build_parser():
     parser.add_argument('--learning-starts',type=int,default=10_000)  # ASSUMPTION: random transitions before gradient updates.
     parser.add_argument('--gamma',type=float,default=0.995,help='Discount per 50 Hz control step; Pass 2 audit recommends 0.9995 for 30-second runs.')  # ASSUMPTION: retain the prior default for explicit comparison; select the longer horizon before Pass 3.
     parser.add_argument('--lr',type=float,default=3e-4)  # ASSUMPTION: initial SAC learning rate.
+    parser.add_argument('--ent-coef-min',type=float,default=0.0)  # HARD LIMIT: opt-in floor for auto-tuned SAC entropy.
+    parser.add_argument('--demo-seed-per-regime',type=int,default=0)  # HARD LIMIT: default disables seeded replay.
+    parser.add_argument('--bc-warmstart-steps',type=int,default=0)  # HARD LIMIT: default disables actor warmstart.
     parser.add_argument('--eval-freq',type=int,default=25_000)  # HARD LIMIT: approved evaluation cadence.
     parser.add_argument('--out-dir',type=Path,default=Path('checkpoints/sac_stationary'))
     parser.add_argument('--resume',type=Path)
@@ -450,6 +617,12 @@ def main():
     args=parser.parse_args()
     if args.eval_dev_suite and not args.eval_checkpoint:
         parser.error('--eval-dev-suite requires --eval-checkpoint')
+    if not math.isfinite(args.ent_coef_min) or min(args.ent_coef_min, args.demo_seed_per_regime, args.bc_warmstart_steps) < 0:
+        parser.error('Pass 4 settings must be finite and nonnegative')
+    if args.algo != 'sac' and any((args.ent_coef_min, args.demo_seed_per_regime, args.bc_warmstart_steps)):
+        parser.error('Pass 4 settings require --algo sac')
+    if args.bc_warmstart_steps and not args.demo_seed_per_regime:
+        parser.error('--bc-warmstart-steps requires seeded demos')
     if not 0.0 < args.gamma < 1.0:  # HARD LIMIT: this episodic discounted-return harness requires a finite discount strictly between zero and one.
         parser.error('gamma must be strictly between zero and one')
     if args.n_envs < 1 or args.gradient_steps < 1:

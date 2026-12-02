@@ -50,15 +50,15 @@ This uses public seeds 4000 (A), 4003 (B), and 4005 (C). It saves JSON metrics, 
 
 Each control interval rewards forward displacement by `0.1 * dx`, capped at the goal position, and subtracts steering tracking and throttle-change costs.
 
-- Lane departure: `0.05 * outside_distance * dt`, where outside distance is the ego center’s distance in metres beyond the nearest driving-lane boundary. This integrates distance exposure rather than counting outside intervals. Corridor exit does not terminate the episode. It permits short evasions.
-- Low speed: after a full two-second window, subtract `0.1 * dt * clip((4 - average_forward_speed) / 4, 0, 1)`. Forward speed uses displacement along the road, not speed magnitude. The cost is zero when measured or predicted hull conflicts require yielding. The same yielding flag is observed. Open-road stalls retain the cost. The window and coefficients are tunable in `ScenarioConfig`.
+- Lane departure costs `0.05 * outside_distance * dt`, using the ego center’s distance beyond the right driving lane. Sidewalk and other off-road travel add `0.10 * off_road_distance * dt`, using the distance to the nearer of the main road and cross street. Both distances are in metres. Corridor exit permits short evasions and carries a continuous cost.
+- Low speed costs `0.2 * dt * clip((4 - average_forward_speed) / 4, 0, 1)` after a full two-second window. Forward speed uses displacement along the road. The cost is zero when the measured or predicted hull conflict flag is active. The actor observes the same flag. The window and coefficients are tunable in `ScenarioConfig`.
 - First physical ego collision: `-8`, terminal during training.
 - Deadline without completion: `-8`, terminal.
 - Safe completion past the bicycle: `+20`, terminal. The full rotated ego hull must finish inside the driving lanes or the open right shoulder. Earlier lane or corridor excursions remain soft costs and do not veto completion after re-entry.
 
 At 50 Hz, `gamma=0.995` retains 8.16% of a reward at 10 s and 0.665% at 20 s (half-life 2.77 s). This strongly suppresses delayed clear rewards. Before Pass 3, select `--gamma 0.9995`: it retains 77.88% at 10 s and 60.65% at 20 s (half-life 27.72 s). The CLI keeps 0.995 as the historical default for explicit comparisons; it records the selected gamma and rejects a changed value on resume. Do not silently use that default for the next 30-second training run. Keep progress shaping at `0.1 * dx` for the first fresh comparison; the scripted audit does not establish that a new shaping function is needed. The undiscounted reward-bound test does not prove discounted policy dominance.
 
-The compatibility version is `interval-v10-pose-following-regimes-heading-yield-gate`; source/reward mismatches require fresh replay and normalization.
+The compatibility version is `interval-v11-low-speed-off-road-cost`. Source or reward mismatches require fresh replay and normalization.
 
 There is no hard minimum-speed clamp. Corridor excursions remain diagnostic information. Full-horizon scene audits retain post-terminal contacts as diagnostics but freeze the episode return at its first terminal event.
 

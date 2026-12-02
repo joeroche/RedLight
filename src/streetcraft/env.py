@@ -555,8 +555,13 @@ class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
         ego_vx, ego_vy, _ = body_world_vel(self.model, self.data, self.traffic.ego.body_id)
         reward = 0.10 * dx - self.cfg.steer_delta_coef * steer_error_sq - 0.001 * d_throttle  # ASSUMPTION: small control costs preserve net forward progress; distance telescopes.
         reward_parts = {"progress": 0.10 * dx, "steer": -self.cfg.steer_delta_coef * steer_error_sq, "throttle": -0.001 * d_throttle}  # ASSUMPTION: same coefficients as reward expression.
-        outside_distance = max(0.0, abs(float(ego_pos[1]) - self.road.right_lane_y) - self.road.lane_width / 2.0)  # HARD LIMIT: distance of ego center beyond the nearest driving-lane boundary.
+        x, y = map(float, ego_pos[:2])
+        outside_distance = max(0.0, abs(y - self.road.right_lane_y) - self.road.lane_width / 2.0)  # HARD LIMIT: distance of ego center beyond the right driving lane.
+        main_road_excess = max(0.0, abs(y) - self.road.road_half_width)
+        cross_street_excess = max(0.0, self.road.cross_street_x_start - x, x - self.road.cross_street_x_end)
+        off_road_distance = min(main_road_excess, cross_street_excess)  # HARD LIMIT: distance of ego center to the nearer roadway strip.
         lane_cost = self.cfg.off_lane_cost_per_meter_second * self.dt * outside_distance
+        lane_cost += self.cfg.off_road_cost_per_meter_second * self.dt * off_road_distance
         reward -= lane_cost
         reward_parts["lane"] = -lane_cost
         self._forward_steps.append(float(ego_pos[0]) - prev_x)

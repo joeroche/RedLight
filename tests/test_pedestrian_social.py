@@ -61,7 +61,7 @@ class LaneIntervalCostTests(unittest.TestCase):
                 self.assertFalse(terminated)
                 if step < 99:
                     self.assertEqual(info['reward_parts']['low_speed'], 0.0)
-            self.assertAlmostEqual(info['reward_parts']['low_speed'], -0.002)  # HARD LIMIT: accepted 0.1 reward/s multiplied by 20 ms.
+            self.assertAlmostEqual(info['reward_parts']['low_speed'], -0.004)  # HARD LIMIT: configured 0.2 reward/s multiplied by 20 ms.
             self.assertAlmostEqual(float(obs[84]), 0.0, places=5)
             self.assertEqual(float(obs[85]), 1.0)
         finally:

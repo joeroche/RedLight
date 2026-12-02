@@ -74,8 +74,9 @@ class ScenarioConfig:
     sidewalk_ped_anticipation_y: float = -7.8  # ASSUMPTION: visible pedestrian approach threshold, shared by behavior and observation.
     low_speed_window_seconds: float = 2.0  # ASSUMPTION: user accepted two-second rolling forward-speed window; tune in matched experiments.
     low_speed_threshold: float = 4.0  # ASSUMPTION: user accepted 4 m/s minimum average forward progress; does not clamp control.
-    low_speed_cost_per_second: float = 0.1  # ASSUMPTION: user accepted maximum 0.1 reward/s for full speed deficit.
+    low_speed_cost_per_second: float = 0.2  # ASSUMPTION: double the full ungated deficit cost within the in-corridor reward bound.
     off_lane_cost_per_meter_second: float = 0.05  # ASSUMPTION: one metre outside for ten seconds costs 0.5 reward; integrate lane-distance exposure.
+    off_road_cost_per_meter_second: float = 0.10  # ASSUMPTION: one metre beyond the roadway for ten seconds adds one reward unit of cost.
     steer_delta_coef: float = 0.025  # ASSUMPTION: squared radian tracking cost; audit against bang-bang.
 
     # Ego (blue sedan) cruising legally on a green light in the right lane.

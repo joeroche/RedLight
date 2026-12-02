@@ -109,6 +109,6 @@ class TrafficRegimeTests(unittest.TestCase):
             mujoco.mj_forward(env.model, env.data)
             _, _, _, _, info = env.step(np.array([-1.0, 0.0]))
             self.assertFalse(info["yielding_to_conflict"])
-            self.assertAlmostEqual(info["reward_parts"]["low_speed"], -0.002)  # HARD LIMIT: a full open-road deficit costs 0.1 reward/s at 50 Hz.
+            self.assertAlmostEqual(info["reward_parts"]["low_speed"], -0.004)  # HARD LIMIT: a full open-road deficit costs 0.2 reward/s at 50 Hz.
         finally:
             env.close()
