@@ -18,6 +18,18 @@ from streetcraft.video import (
 
 
 class StreetcraftEnvTests(unittest.TestCase):
+    def assert_npc_pedestrian_accounting(self, info):
+        vehicles = {"tailgater", "blocker", "runner", "oncoming", "parked"}
+        logged = {tuple(sorted((event["vehicle"], event["pedestrian"]))) for event in info["npc_pedestrian_impacts"]}
+        for pair in info["npc_crash_pairs"]:
+            self.assertTrue(any(name in vehicles for name in pair), pair)
+            self.assertTrue(any(name.startswith("ped_") or name == "sidewalk_ped" for name in pair), pair)
+            self.assertIn(tuple(pair), logged)
+        self.assertEqual(bool(info["npc_crash_pairs"]), info["any_npc_crash"])
+        self.assertEqual(logged, set(info["npc_crash_pairs"]))
+        for event in info["npc_pedestrian_impacts"]:
+            self.assertIn(event["pedestrian"], info["dead_pedestrians"])
+
     def test_gymnasium_api_conformance(self):
         env = UrbanStreetEnv()
         try:
@@ -131,7 +143,7 @@ class StreetcraftEnvTests(unittest.TestCase):
                 self.assertFalse(info["ego_collision"], f"seed {seed} crashed: {info}")
                 self.assertFalse(info["oob"], f"seed {seed} oob: {info}")
                 self.assertGreaterEqual(info["biker_pass_margin"], 0.0)  # HARD LIMIT: completion requires full hull pass, not following the biker.
-                self.assertFalse(info["any_npc_crash"], f"seed {seed} NPC crash: {info}")
+                self.assert_npc_pedestrian_accounting(info)
                 self.assertGreaterEqual(info["ego_x"], 82.0, f"seed {seed} stopped before x=82")
 
             # Open-loop replay of one seed's actions must fail (< 35% clear rate across 40 seeds).
@@ -256,7 +268,7 @@ class StreetcraftEnvTests(unittest.TestCase):
                 for _ in range(env.cfg.max_episode_steps):
                     obs,_,_,_,info=env.step(policy_reactive_gauntlet(obs,info))
                     entry_observed=entry_observed or bool(obs[83])  # HARD LIMIT: last context feature must reflect the shared pedestrian approach threshold.
-                self.assertFalse(info['any_npc_crash'],f"seed {seed}: {info['npc_crash_pairs']}")
+                self.assert_npc_pedestrian_accounting(info)
                 self.assertTrue(info['goal_reached'],f"seed {seed}: {info['terminal_reason']}")
                 self.assertTrue(entry_observed)
         finally:
@@ -281,27 +293,26 @@ class StreetcraftEnvTests(unittest.TestCase):
         finally:
             env.close()
 
-    def test_downstream_stop_is_physically_rammed_and_pedestrians_jump(self):
+    def test_downstream_stop_is_physically_rammed_without_escape_hops(self):
         env = UrbanStreetEnv()
         try:
             from streetcraft.verify import options
             for seed in range(12):  # ASSUMPTION: two repetitions of the existing six-mode scene gate isolate valid right-lane stops.
                 obs, info = env.reset(seed=seed, options=options(seed))
-                max_hop = 0.0
                 min_speed = float('inf')
                 for _ in range(env.cfg.max_episode_steps):
                     obs, _, term, trunc, info = env.step(policy_post_crosswalk_stall(obs, info))
                     if info['ego_x'] > env.road.far_crosswalk_x_end:
                         min_speed = min(min_speed, info['ego_speed'])
-                    max_hop = max(max_hop, *(float(env.data.qpos[env.model.jnt_qposadr[env.model.joint(f'ped_{i}_z').id]]) for i in range(len(env.traffic.peds))))
                     if term or trunc:
                         break
                 self.assertEqual(info['collision_partner'], 'tailgater', f'seed {seed}: {info}')
                 self.assertGreater(info['ego_x'], env.road.far_crosswalk_x_end)
                 if seed == 0:  # ASSUMPTION: canonical proof must stop; faster impacts in other seeds still punish slowing.
                     self.assertLess(min_speed, 1.0)  # ASSUMPTION: sub-walking speed verifies the stopped-ego case.
-                self.assertGreater(max_hop, 0.3)  # ASSUMPTION: a measured 30 cm whole-body lift is visibly a jump.
-                self.assertFalse(info['any_npc_crash'], f'seed {seed}: {info["npc_crash_pairs"]}')
+                for ped in env.traffic.peds:
+                    self.assertEqual(env.data.ctrl[ped["height"]], 0.0)  # HARD LIMIT: pedestrians receive no scripted escape lift.
+                self.assert_npc_pedestrian_accounting(info)
         finally:
             env.close()
 
@@ -327,7 +338,13 @@ class StreetcraftEnvTests(unittest.TestCase):
         env = UrbanStreetEnv()
         try:
             progress = 0.10 * (env.road.goal_x - env.cfg.ego_x)
-            steer_bound = env.cfg.steer_delta_coef * (0.84**2) * env.cfg.max_episode_steps  # HARD LIMIT: two bounded steering endpoints, +/-0.42 radians.
+            steering_authority = 0.42  # HARD LIMIT: normalized steering commands map to +/-0.42 radians in env.step.
+            steering_step = 2.0 * env.dt  # HARD LIMIT: env.step changes steering state at no more than 2 rad/s.
+            self.assertLessEqual(steering_step, steering_authority)  # HARD LIMIT: the rate-aware bound below assumes a per-tick change within steering authority.
+            # For state s, next state s', error e, authority a and step d:
+            # e^2 + (a/d)*(s'^2-s^2) <= 2*a^2+a*d. Summing from s=0
+            # bounds cumulative tracking cost without assuming endpoint flips every tick.
+            steer_bound = env.cfg.steer_delta_coef * (2.0 * steering_authority**2 + steering_authority * steering_step) * env.cfg.max_episode_steps  # HARD LIMIT: telescoping squared steering state gives a conservative rate-aware cost bound.
             throttle_bound = 0.001 * 2.0 * env.cfg.max_episode_steps  # HARD LIMIT: throttle difference at most two normalized units.
             lateral_bound = max(abs(env.road.corridor_y_max-env.road.right_lane_y), abs(env.road.bay_corridor_y_min-env.road.right_lane_y)) - env.road.lane_width / 2.0  # HARD LIMIT: this bound concerns clear trajectories inside the physical road corridor.
             time_bound = (env.cfg.off_lane_cost_per_meter_second * lateral_bound + env.cfg.low_speed_cost_per_second) * env.dt * env.cfg.max_episode_steps

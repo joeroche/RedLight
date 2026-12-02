@@ -15,11 +15,15 @@ python -m streetcraft.train_ppo --help
 
 Use a fresh output directory for training. Checkpoints save the reward version, source digest, observation normalization, and continuation state. Old checkpoints must not resume after scene, reward, or observation changes.
 
+The default episode budget is 30 seconds (1,500 control steps at 50 Hz). This is a tunable timeout for braking and yielding, not a required completion speed. Rendering uses the same default; pass `--duration-seconds 60` for a longer diagnostic. Saved threshold-sweep results used the previous 10.4-second budget. Recheck accumulated costs against completion and failure rewards when changing this budget.
+
 ## Policy and observations
 
 SAC produces throttle/brake and steering commands. The current 86-value observation uses simulator state: ego motion, fixed actor identities, relative positions and velocities, road context, rolling average forward speed, and speed-window coverage. It is a privileged state benchmark. The rendered camera is for visualization; it is not a vision perception pipeline.
 
-The scripted reactive controller provides a feasible reference. It is not a trained policy or a proof of optimality. Nearby pedestrians walking in the same direction respond to each other's measured pace and spacing. This response does not provide general crowd intelligence, opposing-flow avoidance, or guaranteed separation. Vehicle-triggered waits and emergency dodges remain active.
+The scripted reactive controller provides a feasible reference. It is not a trained policy or a proof of optimality. Nearby pedestrians walking in the same direction respond to each other's measured pace and spacing. This response does not provide general crowd intelligence, opposing-flow avoidance, or guaranteed separation. Vehicle-triggered waits remain active; escape dodges and hops are removed.
+
+Building bodies collide physically. A vehicle-pedestrian hull contact marks the pedestrian dead for the episode, disables every walking and balance actuator, and preserves impact momentum for physical knockdown and ground rest. Reset restores the pedestrian. This is a contact-based simulated death rule, not an injury-severity model. `dead_pedestrians`, `ego_pedestrian_impacts`, and `npc_pedestrian_impacts` report deaths and deduplicated impact events with vehicle, pedestrian, time, and whether the impact caused death. NPC pedestrian impacts do not terminate or penalize the ego; ego pedestrian impacts use the normal terminal crash cost.
 
 ## Reward
 
@@ -58,7 +62,7 @@ Each control interval rewards forward displacement by `0.1 * dx`, capped at the 
 - Low speed: after a full two-second window, subtract `0.1 * dt * clip((4 - average_forward_speed) / 4, 0, 1)`. Forward speed uses displacement along the road, not speed magnitude. The window and coefficients are tunable in `ScenarioConfig`.
 - First physical ego collision: `-8`, terminal during training.
 - Deadline without completion: `-8`, terminal.
-- Safe completion past the bicycle: `+20`, terminal.
+- Safe completion past the bicycle: `+20`, terminal. The full rotated ego hull must finish inside the driving lanes or the open right shoulder. Earlier lane or corridor excursions remain soft costs and do not veto completion after re-entry.
 
 There is no hard minimum-speed clamp. Corridor excursions remain diagnostic information. Full-horizon scene audits retain post-terminal contacts as diagnostics but freeze the episode return at its first terminal event.
 

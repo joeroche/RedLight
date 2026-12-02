@@ -327,7 +327,7 @@ class TrafficCoordinator:
                     "vx": model.actuator(f"{name}_vx").id,
                     "vy": model.actuator(f"{name}_vy").id,
                     "yaw": model.actuator(f"{name}_yaw_act").id,
-                    "hop": model.actuator(f"{name}_z_act").id,
+                    "height": model.actuator(f"{name}_z_act").id,
                     "leg_l": model.actuator(f"{name}_leg_l_act").id,
                     "leg_r": model.actuator(f"{name}_leg_r_act").id,
                     "yqpos": int(model.jnt_qposadr[model.joint(f"{name}_y").id]),
@@ -335,6 +335,16 @@ class TrafficCoordinator:
                     "yaw_qpos": int(model.jnt_qposadr[model.joint(f"{name}_yaw").id]),
                 }
             )
+
+        self.pedestrian_controls = {
+            name: tuple(model.actuator(f"{name}_{suffix}").id for suffix in
+                        ("vx", "vy", "z_act", "yaw_act", "roll_act", "pitch_act", "leg_l_act", "leg_r_act"))
+            for name in ("sidewalk_ped", *(f"ped_{i}" for i in range(len(self.peds))))
+        }
+        self._ped_actuator_ids = np.array([act for acts in self.pedestrian_controls.values() for act in acts])
+        self._ped_gains = model.actuator_gainprm[self._ped_actuator_ids].copy()
+        self._ped_biases = model.actuator_biasprm[self._ped_actuator_ids].copy()
+        self.dead_pedestrians: set[str] = set()
 
         self.signal_red = model.geom("signal_red").id
         self.signal_amber = model.geom("signal_amber").id
@@ -354,7 +364,9 @@ class TrafficCoordinator:
         self.episode = ep
 
         self._ped_latches = [False] * len(self.peds)
-        self._ped_dodges = {}
+        self.dead_pedestrians.clear()
+        self.model.actuator_gainprm[self._ped_actuator_ids] = self._ped_gains
+        self.model.actuator_biasprm[self._ped_actuator_ids] = self._ped_biases
         self._tail_charging = False
         self._runner_dodge = False
         self._runner_target_x = self.road.cross_south_lane_x
@@ -405,6 +417,17 @@ class TrafficCoordinator:
         self._runner_locked_speed = ep.runner_speed
         self._ped_sprint_triggered = False
         self._sidewalk_dart_triggered = False
+
+    def kill_pedestrian(self, data: mujoco.MjData, name: str) -> bool:
+        """Latch death on vehicle impact; retain momentum and disable every actuator."""
+        if name in self.dead_pedestrians:
+            return False
+        self.dead_pedestrians.add(name)
+        acts = list(self.pedestrian_controls[name])
+        self.model.actuator_gainprm[acts] = 0.0
+        self.model.actuator_biasprm[acts] = 0.0
+        data.ctrl[acts] = 0.0
+        return True
 
     def _step_tailgater(self, data: mujoco.MjData) -> None:
         ep = self.episode
@@ -615,6 +638,8 @@ class TrafficCoordinator:
         velocities = np.array([body_world_vel(self.model, data, p["body"])[1] for p in self.peds])
         directions = np.sign(init_speeds)
         for idx, (ped, base_spd) in enumerate(zip(self.peds, init_speeds)):
+            if f"ped_{idx}" in self.dead_pedestrians:
+                continue
             py = float(data.xpos[ped["body"]][1])
             spd = base_spd
             walking = True
@@ -653,22 +678,7 @@ class TrafficCoordinator:
             onc = data.xpos[self.oncoming.body_id]
             if abs(float(onc[0]) - self.road.far_crosswalk_x_mid) < 7.0 and 0.1 < py < 0.7 and spd > 0:  # ASSUMPTION: yield before entering oncoming hull corridor.
                 walking = False
-            tail = data.xpos[self.tailgater.body_id]
-            tvx, _, _ = body_world_vel(self.model, data, self.tailgater.body_id)
-            px = float(data.xpos[ped["body"]][0])
-            approach = px - float(tail[0]) - 2.2  # HARD LIMIT: distance from tailgater front bumper to pedestrian track.
-            if idx not in self._ped_dodges and self._tail_charging and 0.0 < approach < max(7.0, tvx * 1.0) and -4.3 < py < 0.5:  # ASSUMPTION: one-second warning gives the lateral servo time to clear the car hull.
-                target = 0.15 if py > self.road.right_lane_y else -4.4  # ASSUMPTION: nearest refuge clears the car and oncoming hulls.
-                self._ped_dodges[idx] = (sim_time, target)
-            hop = 0.0
-            if idx in self._ped_dodges:
-                started, target = self._ped_dodges[idx]
-                elapsed = sim_time - started
-                if float(tail[0]) < px + 4.0:  # ASSUMPTION: hold refuge until the full car clears the pedestrian track.
-                    spd = float(np.clip(10.0 * (target - py), -5.0, 5.0))  # ASSUMPTION: dramatic lateral leap stays within existing pedestrian velocity authority.
-                    walking = True
-                hop = 0.65 * math.sin(math.pi * elapsed / 0.65) if elapsed < 0.65 else 0.0  # ASSUMPTION: single 0.65 s whole-body hop makes the dodge visible.
-            data.ctrl[ped["hop"]] = hop
+            data.ctrl[ped["height"]] = 0.0
             data.ctrl[ped["vx"]] = 0.0
             data.ctrl[ped["vy"]] = spd if walking else 0.0
             data.ctrl[ped["yaw"]] = math.pi if spd > 0.05 else 0.0
@@ -700,7 +710,7 @@ class TrafficCoordinator:
         self.blocker.apply_control(self.model, data, blocker_accel, lane_steer_command(float(bp[0]), float(bp[1]), byaw, 0.0, self.road.left_lane_y, math.pi))  # ASSUMPTION: track resolved oncoming arrival speed.
         pp = data.xpos[self.sidewalk_ped_id]
         sc = data.xpos[self.cyc_sidewalk.body_id]
-        walk = sc[0] > self.episode.interaction_x - 6.0 and pp[1] < -7.45  # ASSUMPTION: step into biker path then stop before road edge.
+        walk = "sidewalk_ped" not in self.dead_pedestrians and sc[0] > self.episode.interaction_x - 6.0 and pp[1] < -7.45  # ASSUMPTION: living pedestrian steps into biker path then stops before road edge.
         data.ctrl[self.model.actuator("sidewalk_ped_vy").id] = 1.4 if walk else 0.0  # ASSUMPTION: ordinary pedestrian walking speed.
         swing = 0.42 * math.sin(6.5 * sim_time) if walk else 0.0  # ASSUMPTION: walking gait matches existing pedestrians.
         data.ctrl[self.model.actuator("sidewalk_ped_leg_l_act").id] = swing
