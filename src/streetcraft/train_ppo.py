@@ -17,6 +17,7 @@ import numpy as np
 import torch
 from stable_baselines3 import PPO, SAC
 from stable_baselines3.common.callbacks import BaseCallback
+from collections import Counter
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
 from streetcraft.config import ScenarioConfig
 from streetcraft.env import UrbanStreetEnv
@@ -44,17 +45,61 @@ def case_options(index):
     return dict(ped_mode=p, cross_cyc_active=c, runner_swerve_dir=d, sn_pinch_bay=b)
 
 
-def make_env_fn(seed=0, randomize=True):
+class RegimeReset(UrbanStreetEnv):
+    """Apply the training regime on initial, automatic and resumed resets."""
+    def __init__(self, config, regime):
+        self.training_regime = regime
+        super().__init__(config=config)
+
+    def reset(self, *, seed=None, options=None):
+        options = dict(options or {})
+        if self.training_regime != "all":
+            options["regime"] = self.training_regime
+        return super().reset(seed=seed, options=options)
+
+
+def make_env_fn(seed=0, randomize=True, regime="all"):
     def build():
-        env = UrbanStreetEnv(config=ScenarioConfig(randomize=randomize))
+        env = RegimeReset(ScenarioConfig(randomize=randomize), regime)
         env.reset(seed=seed)
         return env
     return build
 
 
-def make_vec_env(n_envs=1, seed=0):
-    factories = [make_env_fn(seed + index) for index in range(n_envs)]
+def make_vec_env(n_envs=1, seed=0, regime="all"):
+    factories = [make_env_fn(seed + index, regime=regime) for index in range(n_envs)]
     return DummyVecEnv(factories) if n_envs == 1 else SubprocVecEnv(factories, start_method="spawn")
+
+
+def maneuver_tag(clear, max_offset, min_speed, follower_passed):
+    if not clear:
+        return None
+    if follower_passed:
+        return "yield_behind_follower"
+    if max_offset > 1.8:  # HARD LIMIT: requested lane half-width in metres.
+        return "evasive_swerve"
+    return "brake_in_lane" if min_speed < 3.0 else "cruise_in_lane"  # HARD LIMIT: requested braking threshold in m/s.
+
+
+def critic_metrics(model, norm):
+    keys = ("train/critic_loss", "train/actor_loss", "train/ent_coef", "train/ent_coef_loss", "train/n_updates")
+    result = {key: float(model.logger.name_to_value[key]) if key in model.logger.name_to_value else None for key in keys}
+    result.update(q_mean=None, q_max=None, q_sample_size=0)
+    if not isinstance(model, SAC) or model.num_timesteps < model.learning_starts or not model.replay_buffer.size():
+        return result
+    replay = model.replay_buffer
+    count = 256  # HARD LIMIT: requested deterministic 256-transition critic probe.
+    # Fixed local RNG leaves replay sampling and training RNG states unchanged.
+    rng = np.random.default_rng(0)  # ASSUMPTION: common probe seed makes cadence comparisons reproducible.
+    times = rng.integers(replay.size(), size=count)
+    workers = rng.integers(replay.n_envs, size=count)
+    obs = norm.normalize_obs(replay.observations[times, workers])
+    actions = replay.actions[times, workers]
+    with torch.no_grad():
+        values = torch.cat(model.critic(torch.as_tensor(obs, device=model.device),
+                                        torch.as_tensor(actions, device=model.device)), dim=1)
+    result.update(q_mean=float(values.mean().cpu()), q_max=float(values.max().cpu()), q_sample_size=count)
+    return result
 
 
 def make_rl_policy_fn(model, vec_norm):
@@ -64,16 +109,24 @@ def make_rl_policy_fn(model, vec_norm):
     return policy
 
 
-def evaluate_policy(model, vec_norm, seeds, randomize=True, stratified=True, ood_stress=False):
+def evaluate_policy(model, vec_norm, seeds, randomize=True, stratified=True, ood_stress=False, regime="all", forced_regimes=None):
     env = UrbanStreetEnv(randomize=randomize)
     policy = make_rl_policy_fn(model, vec_norm)
     rows = []
     try:
         for index, seed in enumerate(seeds):
             options = case_options(index) if stratified and randomize else {}
+            forced = forced_regimes[seed] if forced_regimes is not None else regime
+            if forced != "all":
+                options["regime"] = forced
             if ood_stress:
                 options["ood_stress"] = True
             obs, info = env.reset(seed=seed, options=options)
+            max_offset = abs(info["ego_y"] + 1.8)  # HARD LIMIT: requested lane centre is -1.8 m.
+            min_speed = info["ego_speed"]
+            follower_passed = info["tailgater_x"] > info["ego_x"] + 2.0  # HARD LIMIT: requested overtake tag threshold.
+            impacts = []
+            reward_parts = Counter()
             total = 0.0
             commands, steering = [], []
             max_x = info["ego_x"]
@@ -86,7 +139,14 @@ def evaluate_policy(model, vec_norm, seeds, randomize=True, stratified=True, ood
                 action = policy(obs, info)
                 commands.append(float(action[1]))
                 obs, reward, term, trunc, info = env.step(action)
+                max_offset = max(max_offset, abs(info["ego_y"] + 1.8))  # HARD LIMIT: lane centre is -1.8 m.
+                min_speed = min(min_speed, info["ego_speed"])
+                follower_passed |= info["tailgater_x"] > info["ego_x"] + 2.0  # HARD LIMIT: requested overtake threshold.
+                for impact in info["npc_pedestrian_impacts"]:
+                    if impact not in impacts:
+                        impacts.append(impact)
                 steering.append(info["steer_angle"])
+                reward_parts.update(info["reward_parts"])
                 total += reward
                 max_x = max(max_x, info["ego_x"])
                 low_speed = info["ego_speed"] < 1.0  # ASSUMPTION: sub-walking speed is a stall candidate; report duration, do not hide it.
@@ -101,7 +161,9 @@ def evaluate_policy(model, vec_norm, seeds, randomize=True, stratified=True, ood
             second_diff = np.diff(steering, n=2) / env.dt**2  # HARD LIMIT: measured steering angular acceleration in rad/s², not chassis jerk.
             third_diff = np.diff(steering, n=3) / env.dt**3  # HARD LIMIT: physical steering angular jerk in rad/s^3 from actual joint angles.
             rows.append(dict(seed=seed, options=options, reason=info["terminal_reason"], regime=info["regime"],
-                clear=info["goal_reached"], npc_crash=info["any_npc_crash"],
+                clear=info["goal_reached"], collision_partner=info["collision_partner"],
+                npc_pedestrian_impacts=impacts, maneuver_tag=maneuver_tag(info["goal_reached"], max_offset, min_speed, follower_passed),
+                reward_parts=dict(reward_parts), max_lane_offset_m=max_offset, min_speed_mps=min_speed, follower_passed=bool(follower_passed), npc_crash=info["any_npc_crash"],
                 npc_crash_pairs=info["npc_crash_pairs"], collision_time_s=info["collision_time_s"],
                 return_=total, max_x=max_x, final_x=info["ego_x"], phase=max_phase, time_s=info["time_s"],
                 reverse_m=reverse_m, max_stalled_s=max_stall_run*env.dt, biker_pass_margin=info["biker_pass_margin"],
@@ -125,6 +187,24 @@ def evaluate_policy(model, vec_norm, seeds, randomize=True, stratified=True, ood
         max_stalled_s=max(r['max_stalled_s'] for r in rows),
         reverse_m=sum(r['reverse_m'] for r in rows),
         npc_crashes=sum(r['npc_crash'] for r in rows), crash_breakdown=breakdown, per_seed=rows)
+
+
+def evaluate_dev_suite(model, norm):
+    assignments = {seed: regime for regime, start in (("A", 5000), ("B", 5010), ("C", 5020))
+                   for seed in range(start, start + 10)}  # HARD LIMIT: frozen requested 30-case dev suite; ten cases per regime.
+    report = evaluate_policy(model, norm, list(assignments), stratified=False, forced_regimes=assignments)
+    report["per_regime"] = {}
+    for regime in ("A", "B", "C"):
+        rows = [row for row in report["per_seed"] if row["regime"] == regime]
+        clears = [row for row in rows if row["clear"]]
+        report["per_regime"][regime] = dict(n=len(rows), clear_rate=len(clears)/len(rows),
+            ego_collision_breakdown=dict(Counter(row["collision_partner"] for row in rows if row["collision_partner"])),
+            npc_pedestrian_impacts=sum(len(row["npc_pedestrian_impacts"]) for row in rows),
+            timeout_rate=sum(row["reason"] == "timeout" for row in rows)/len(rows),
+            mean_return=float(np.mean([row["return_"] for row in rows])),
+            mean_clear_time_s=float(np.mean([row["time_s"] for row in clears])) if clears else None,
+            maneuver_tags=dict(Counter(row["maneuver_tag"] for row in clears)))
+    return report
 
 
 def source_digest():
@@ -203,7 +283,7 @@ def load_checkpoint(path, device='cpu', resume=False):
         raise ValueError('Checkpoint source/reward version mismatch; use a fresh run')
     if resume and not (path / "replay.pkl").exists() and meta["config"]["algo"] == "sac":
         raise ValueError("Replay retired; resume from the latest checkpoint")
-    dummy = make_vec_env(meta.get("n_envs", 1) if resume else 1)
+    dummy = make_vec_env(meta.get("n_envs", 1) if resume else 1, regime=meta["config"].get("regime", "all"))
     norm = VecNormalize.load(path/'vecnormalize.pkl', dummy)
     cls = TimedSAC if meta['config']['algo'] == 'sac' else PPO
     model = cls.load(path/'model.zip', env=norm, device=device, force_reset=not resume)
@@ -240,13 +320,17 @@ class GauntletEvalCallback(BaseCallback):
 
     def evaluate(self):
         checkpoint = atomic_checkpoint(self.model, self.norm, self.out, self.config)
-        summary = evaluate_policy(self.model, self.norm, list(range(1000,1040)))  # ASSUMPTION: forty fixed validation seeds; final holdout is separate.
+        summary = evaluate_policy(self.model, self.norm, list(range(1000,1040)), regime=self.config.get("regime", "all"))  # ASSUMPTION: forty fixed validation seeds; final holdout is separate.
         summary.update(timesteps=self.num_timesteps, updates=self.model._n_updates,
             elapsed_s=time.perf_counter()-self.started, checkpoint=str(checkpoint))
+        summary["critic_metrics"] = critic_metrics(self.model, self.norm)
         self.history.append(summary)
         pending = self.out/'eval_history.pending'
         pending.write_text(json.dumps(self.history, indent=2))
         os.replace(pending, self.out/'eval_history.json')
+        (self.out/'eval-history.json').write_text(json.dumps(self.history, indent=2))
+        (self.out/'training-status.json').write_text(json.dumps(dict(status='running',
+            timesteps=self.num_timesteps, critic_metrics=summary['critic_metrics'], checkpoint=str(checkpoint)), indent=2))
         print(json.dumps({k:v for k,v in summary.items() if k!='per_seed'}), flush=True)
         self.last = self.num_timesteps
 
@@ -283,7 +367,7 @@ def train(args):
     if args.resume:
         model, norm = load_checkpoint(args.resume, args.device, resume=True)
         saved = json.loads((args.resume/'metadata.json').read_text())['config']
-        for key in ('algo', 'n_envs', 'gradient_steps', 'batch_size', 'buffer_size', 'learning_starts', 'lr', 'seed', 'gamma'):
+        for key in ('algo', 'n_envs', 'gradient_steps', 'batch_size', 'buffer_size', 'learning_starts', 'lr', 'seed', 'gamma', 'regime'):
             if key in saved and config[key] != saved[key]:
                 norm.close()
                 raise ValueError(f"Resume setting differs from checkpoint: {key}")
@@ -292,7 +376,7 @@ def train(args):
             norm.close()
             raise ValueError("Target must be at or above the checkpoint and divisible by the worker count")
     else:
-        norm = VecNormalize(make_vec_env(args.n_envs, args.seed), norm_obs=True, norm_reward=False, gamma=args.gamma)  # ASSUMPTION: use the selected control-step discount; reward normalization remains disabled.
+        norm = VecNormalize(make_vec_env(args.n_envs, args.seed, args.regime), norm_obs=True, norm_reward=False, gamma=args.gamma)  # ASSUMPTION: use the selected control-step discount; reward normalization remains disabled.
         common = dict(policy='MlpPolicy',env=norm,learning_rate=args.lr,batch_size=args.batch_size,
             gamma=args.gamma,policy_kwargs=dict(net_arch=[256,256]),device=args.device,seed=args.seed,verbose=0)  # ASSUMPTION: fixed smoke architecture with an explicit auditable discount.
         if args.algo=='sac':
@@ -303,12 +387,10 @@ def train(args):
         remaining=args.timesteps
     callback=GauntletEvalCallback(norm,out,config)
     if not callback.history:
-        baseline=evaluate_policy(model,norm,list(range(1000,1040)))  # ASSUMPTION: same validation seeds as training checkpoints.
+        baseline=evaluate_policy(model,norm,list(range(1000,1040)), regime=args.regime)  # ASSUMPTION: same validation seeds as training checkpoints.
         baseline.update(timesteps=model.num_timesteps,updates=model._n_updates,elapsed_s=0.0)
         model.save(out/'untrained_model.zip')
         norm.save(out/'untrained_vecnormalize.pkl')
-        holdout = evaluate_policy(model,norm,list(range(4000,4040)))  # ASSUMPTION: reused 4000-series development diagnostics; these are not a confirmatory holdout.
-        (out/'untrained_holdout.json').write_text(json.dumps(holdout,indent=2))
         callback.history.append(baseline)
         (out/'eval_history.json').write_text(json.dumps(callback.history,indent=2))
     start=time.perf_counter()
@@ -327,7 +409,9 @@ def train(args):
             actual_device=str(model.device), updates_per_transition=(model._n_updates-updates_before)/max(1, model.num_timesteps-steps_before),  # HARD LIMIT: aggregate worker transitions define the update ratio.
             replay_initial_size=0 if not args.resume else None,
             config=config,source_digest=source_digest(),reward_version=REWARD_VERSION)
+        receipt['critic_metrics'] = callback.history[-1].get('critic_metrics')
         (out/'status.json').write_text(json.dumps(receipt,indent=2))
+        (out/'training-status.json').write_text(json.dumps(receipt,indent=2))
     except BaseException as error:
         (out/'status.json').write_text(json.dumps(dict(status='failed',error=repr(error),timesteps=model.num_timesteps),indent=2))
         raise
@@ -336,7 +420,7 @@ def train(args):
     return out
 
 
-def main():
+def build_parser():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--algo',choices=('sac','ppo'),default='sac')
     parser.add_argument('--timesteps',type=int,default=300_000)  # HARD LIMIT: user requests a fresh 300k smoke; longer runs use CLI override.
@@ -356,7 +440,16 @@ def main():
     parser.add_argument('--eval-checkpoint',type=Path)
     parser.add_argument('--render-mp4s',action='store_true')
     parser.add_argument('--video-dir',type=Path,default=Path('runs/sac_stationary'))
+    parser.add_argument('--regime', choices=('all','A','B','C'), default='all')
+    parser.add_argument('--eval-dev-suite', action='store_true', help='Use frozen forced-regime seeds 5000-5029')
+    return parser
+
+
+def main():
+    parser = build_parser()
     args=parser.parse_args()
+    if args.eval_dev_suite and not args.eval_checkpoint:
+        parser.error('--eval-dev-suite requires --eval-checkpoint')
     if not 0.0 < args.gamma < 1.0:  # HARD LIMIT: this episodic discounted-return harness requires a finite discount strictly between zero and one.
         parser.error('gamma must be strictly between zero and one')
     if args.n_envs < 1 or args.gradient_steps < 1:
@@ -368,9 +461,9 @@ def main():
     if args.eval_checkpoint:
         model,norm=load_checkpoint(args.eval_checkpoint,args.device)
         try:
-            report=evaluate_policy(model,norm,list(range(4000,4040)))  # ASSUMPTION: untouched final holdout seeds.
+            report = evaluate_dev_suite(model, norm) if args.eval_dev_suite else evaluate_policy(model,norm,list(range(4000,4040)), regime=args.regime)  # HARD LIMIT: legacy development diagnostics only; original confirmatory holdout remains sealed.
             args.video_dir.mkdir(parents=True,exist_ok=True)
-            (args.video_dir/'holdout.json').write_text(json.dumps(report,indent=2))
+            (args.video_dir/('development.json' if args.eval_dev_suite else 'legacy-development.json')).write_text(json.dumps(report,indent=2))
             if args.render_mp4s:
                 policy=make_rl_policy_fn(model,norm)
                 selected=report['per_seed'][:3]  # ASSUMPTION: fixed examples expose failures without cherry-picking.

@@ -65,3 +65,17 @@ There is no hard minimum-speed clamp. Corridor excursions remain diagnostic info
 ## Artifacts
 
 `runs/`, `checkpoints/`, and `.viz/` are ignored by Git. Store raw videos, score traces, and exploratory viewers there. Scene checks and scripted clears do not establish learned-policy performance. Fresh training is required for the current reward and observation schema.
+
+Pass 3 harness: `streetcraft-train --regime {all,A,B,C}` applies the selected
+regime on every worker reset and to the `1000–1039` training validation cases.
+Fresh training does not evaluate the legacy `4000–4039` diagnostics.
+`eval-history.json` (also `eval_history.json`) and `training-status.json` retain
+SAC losses and a fixed 256-transition replay critic probe (`q_mean`, `q_max`,
+both critics, normalized observations and stored replay actions).
+
+Evaluate a saved compatible checkpoint with
+`streetcraft-train --eval-checkpoint PATH --eval-dev-suite --video-dir OUT`.
+The frozen development suite uses `5000–5009` forced A, `5010–5019` forced B,
+and `5020–5029` forced C. It reports ten episodes per regime, thirty total.
+Maneuver tags use physical follower passage, lane excursion, and minimum speed;
+they describe observed behavior and do not establish safety or optimality.
