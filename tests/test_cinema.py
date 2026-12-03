@@ -34,7 +34,7 @@ from streetcraft.train_v2 import checkpoint, load_inference_checkpoint
 
 
 def streams(path):
-    probe = subprocess.check_output(["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(path)])
+    probe = subprocess.check_output([cinema.resolve_binary("ffprobe"), "-v", "error", "-show_streams", "-of", "json", str(path)])
     return {s["codec_type"]: s for s in json.loads(probe)["streams"]}
 
 
@@ -272,7 +272,7 @@ class CinemaTests(unittest.TestCase):
                 )
             self.assertEqual(set(streams(path)), {"video"})
             subprocess.run(
-                ["ffmpeg", "-v", "error", "-xerror", "-i", str(path), "-f", "null", "-"], check=True
+                [cinema.resolve_binary("ffmpeg"), "-v", "error", "-xerror", "-i", str(path), "-f", "null", "-"], check=True
             )
 
     def test_node_saved_paths_milestones_tamper_and_comparison(self):

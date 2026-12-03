@@ -4,6 +4,7 @@ import argparse
 import json
 import math
 import os
+import shutil
 import subprocess
 import tempfile
 from contextlib import ExitStack
@@ -17,6 +18,18 @@ from streetcraft.cinema_audio import write_wav
 from streetcraft.cinema_scene import CAMERAS, ReplayScene, Trajectory, safe_input
 from streetcraft.exp_graph import DEFAULT_STORE, MILESTONES, read_graph
 from streetcraft.video import hazard_peaks, validate_duration
+
+
+def resolve_binary(name):
+    """Find a media binary on PATH or standard Homebrew/system locations."""
+    found = shutil.which(name)
+    if found:
+        return found
+    for prefix in ("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"):
+        candidate = Path(prefix) / name
+        if candidate.is_file():
+            return str(candidate)
+    return name
 
 
 def output_file(path):
@@ -71,7 +84,7 @@ def render_movie(
                 scene.q_range = scale
         tmp = Path(stack.enter_context(tempfile.TemporaryDirectory(dir=path.parent)))
         cmd = [
-            "ffmpeg",
+            resolve_binary("ffmpeg"),
             "-nostdin",
             "-y",
             "-loglevel",
