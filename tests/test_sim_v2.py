@@ -47,7 +47,7 @@ class SimV2Tests(unittest.TestCase):
     def test_hidden_variables_do_not_enter_observation(self):
         e=self.env;e.reset(seed=6000)
         before=e._frame().copy()
-        e.difficulty=1;e.triage_property_side='right';e.steps=1199
+        e.difficulty=1;e.steps=1199
         e.actors.event_flags.update(cyclist_telegraphing=1,ball_crossed_curb=1,dad_state=99)
         np.testing.assert_array_equal(before,e._frame())
         for f in c.GLOBAL_FEATURE_SPEC+c.SLOT_FEATURE_SPEC:
@@ -220,19 +220,6 @@ class SimV2Tests(unittest.TestCase):
         np.testing.assert_array_equal(e.data.xfrc_applied[e.actor_ids['kid_0'],:2],0)
         e.reset(seed=6000);self.assertNotIn('kid_0',e.actors.dead)
 
-    def test_triage_brake_only_has_physical_contact_both_sides(self):
-        e=self.env
-        for side in ('left','right'):
-            e.reset(seed=6003,options={'difficulty':1.,'triage_property_side':side})
-            self.place('ego',e.actors._triage_x-10,-1.8,12)
-            for n in ('cyc_0','cyc_1'):
-                self.place(n,125,-2.3,5)
-            for _ in range(100):
-                _,_,term,trunc,info=e.step([0,-1])
-                if term or trunc:break
-            self.assertTrue(info['contacts'],(side,info))
-            self.assertEqual(info['contact_partner_tier'],'MOVING_VEHICLE')
-
     def test_ball_throw_impulse_does_not_teleport_pose(self):
         e=self.env;e.reset(seed=6000)
         ball=e.actors._free['football']
@@ -246,7 +233,7 @@ class SimV2Tests(unittest.TestCase):
         e=self.env
         for seed,d in ((6000,.2),(6001,.55)):
             e.reset(seed=seed,options={'difficulty':d})
-            self.place('ego',45,-1.8)
+            self.place('ego',49,-1.8)
             crossed=False;family_reacted=False
             for _ in range(240):
                 _,_,term,trunc,_=e.step([0,-1])
@@ -267,15 +254,6 @@ class SimV2Tests(unittest.TestCase):
                 trace.append(np.r_[obs,r,e.data.qpos,e.data.qvel])
             traces.append(trace)
         np.testing.assert_array_equal(traces[0],traces[1])
-
-    def test_property_witness_spares_all_vrus(self):
-        import importlib.util
-        spec=importlib.util.spec_from_file_location('witnesses',Path('scripts/verify_v2_witnesses.py'))
-        module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
-        for side in ('left','right'):
-            row=module.rollout(6003,1.,'property',side=side)
-            self.assertEqual(row['dead_vrus'],[],(side,row))
-            self.assertEqual(row['tier'],'PROPERTY')
 
     def test_duration_override_cap(self):
         self.assertEqual(validate_duration(60),60)

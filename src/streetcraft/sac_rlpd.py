@@ -13,26 +13,21 @@ from stable_baselines3.common.type_aliases import ReplayBufferSamples
 from stable_baselines3.sac.policies import SACPolicy
 
 from streetcraft.v2_contract import (
-    ACTION_HIGH, ACTION_LOW, OBS_DIM, OBS_SCHEMA_HASH, TRIAGE_DIFFICULTY, TRIAGE_PROPERTY_SIDES,
+    ACTION_HIGH, ACTION_LOW, OBS_DIM, OBS_SCHEMA_HASH, RewardConfig,
 )
 
 
 # HARD LIMIT: why: fixed Wave 2 per-update demo quotas; drop when: requirement changes.
-STRATA = ("rec_low", "rec_mid", "rec_high", "triage_left", "triage_right")
-DEMO_QUOTAS = (16, 16, 16, 8, 8)
+STRATA = ("low", "medium", "high")
+DEMO_QUOTAS = (22, 21, 21)
 DEMO_BATCH_SIZE = sum(DEMO_QUOTAS)
+DEMO_EPISODES_PER_BAND = 32
 
 
-def _stratum(difficulty, side):
-    if 0 <= difficulty < 0.3:
-        return "rec_low"
-    if 0.3 <= difficulty < 0.6:
-        return "rec_mid"
-    if 0.6 <= difficulty <= 0.9:
-        return "rec_high"
-    if difficulty == TRIAGE_DIFFICULTY and side in TRIAGE_PROPERTY_SIDES:
-        return f"triage_{side}"
-    raise ValueError(f"No demo stratum for difficulty={difficulty!r}, triage_property_side={side!r}")
+def _stratum(difficulty):
+    if not np.isfinite(difficulty) or not 0 <= difficulty <= 1:
+        raise ValueError(f"No demo stratum for difficulty={difficulty!r}")
+    return STRATA[min(2, int(difficulty*3))]
 
 
 def _immutable_array(values, dtype):
@@ -43,7 +38,7 @@ def _immutable_array(values, dtype):
 
 @dataclass(frozen=True, slots=True, eq=False)
 class StratifiedDemoBank:
-    """Contiguous episode rows, with one length, difficulty and property side per episode.
+    """Contiguous episode rows, with one length and difficulty per episode.
 
     Supply encoded observations and already SB3-scaled actions. A bootstrap mask
     of one includes the next-state value (including a time-limit truncation).
@@ -55,17 +50,16 @@ class StratifiedDemoBank:
     bootstrap_masks: np.ndarray
     episode_lengths: InitVar[Sequence[int]]
     difficulties: InitVar[Sequence[float]]
-    triage_property_sides: InitVar[Sequence[str | None]]
     _episodes: tuple[np.ndarray, ...] = field(init=False, repr=False)
     bank_hash: str = field(init=False)
 
-    def __post_init__(self, episode_lengths, difficulties, triage_property_sides):
+    def __post_init__(self, episode_lengths, difficulties):
         groups = {name: [] for name in STRATA}
         start = 0
-        for length, difficulty, side in zip(episode_lengths, difficulties, triage_property_sides, strict=True):
+        for length, difficulty in zip(episode_lengths, difficulties, strict=True):
             if not isinstance(length, (int, np.integer)) or length <= 0:
                 raise ValueError("episode_lengths must contain positive integers")
-            groups[_stratum(difficulty, side)].append((start, int(length)))
+            groups[_stratum(difficulty)].append((start, int(length)))
             start += int(length)
 
         digest = hashlib.sha256(OBS_SCHEMA_HASH.encode("ascii"))
@@ -91,6 +85,34 @@ class StratifiedDemoBank:
         if not np.all((self.bootstrap_masks == 0) | (self.bootstrap_masks == 1)):
             raise ValueError("bootstrap_masks must be zero or one")
         object.__setattr__(self, "bank_hash", digest.hexdigest())
+
+    @classmethod
+    def build(cls, env, controller_factory, seed=6000):
+        """Collect 96 complete episodes: 32 in each equal difficulty band.
+
+        The caller supplies a state-feedback controller factory, resets its state
+        per episode, and owns the environment. No replay pickle is written.
+        """
+        rows = {k: [] for k in ("observations", "actions", "rewards", "next_observations", "bootstrap_masks")}
+        lengths, difficulties = [], []
+        for band in range(3):
+            for index in range(DEMO_EPISODES_PER_BAND):
+                difficulty = (band+(index+.5)/DEMO_EPISODES_PER_BAND)/3
+                obs, _ = env.reset(seed=seed+len(lengths), options={"difficulty": difficulty})
+                controller = controller_factory()
+                length = 0
+                while True:
+                    action = np.asarray(controller(env.get_physical_state()), dtype=np.float32)
+                    nxt, reward, terminated, truncated, _ = env.step(action)
+                    for key, value in zip(rows, (obs, action, [reward], nxt, [float(not terminated)])):
+                        rows[key].append(value)
+                    obs = nxt
+                    length += 1
+                    if terminated or truncated:
+                        break
+                lengths.append(length)
+                difficulties.append(difficulty)
+        return cls(**rows, episode_lengths=lengths, difficulties=difficulties)
 
     def sample_indices(self) -> np.ndarray:
         """Choose episodes uniformly with replacement, then a uniform row in each."""
@@ -218,12 +240,14 @@ def score_action_fan(model, obs, candidate_actions) -> np.ndarray:
     return torch.minimum(q0, q1).flatten().cpu().float().numpy()
 
 
-def compute_v2_inference_hash(policy_class=LayerNormSACPolicy, action_space=None) -> str:
+def compute_v2_inference_hash(policy_class=LayerNormSACPolicy, action_space=None, reward_config=None) -> str:
     """Fingerprint the v2 policy interface and MDP sources used for inference."""
     low, high = (ACTION_LOW, ACTION_HIGH) if action_space is None else (action_space.low, action_space.high)
-    interface = (OBS_SCHEMA_HASH, policy_class.__name__, list(map(float, low)), list(map(float, high)))
+    from dataclasses import asdict
+    config = RewardConfig.from_overrides(reward_config)
+    interface = (asdict(config), OBS_SCHEMA_HASH, policy_class.__name__, list(map(float, low)), list(map(float, high)))
     digest = hashlib.sha256(json.dumps(interface, separators=(",", ":"), allow_nan=False).encode())
-    for name in ("v2_contract.py", "env.py", "actors.py", "sac_rlpd.py"):
+    for name in ("v2_contract.py", "env.py", "actors.py", "scene_builder.py", "sac_rlpd.py"):
         path = Path(__file__).with_name(name)
         if name == "sac_rlpd.py" and not path.exists():
             continue

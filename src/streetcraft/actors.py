@@ -221,9 +221,9 @@ class _RiderPlan:
     merge_offset: float
 
 
-_V2_CARS = ("ego", "tailgater", "runner", "runner2", "oncoming")
+_V2_CARS = ("ego", "tailgater", "runner", "runner2", "oncoming", "oncoming2")
 _V2_CYCLISTS = ("cross_cyc", "cyc_0", "cyc_1")
-_V2_HUMANS = ("kid_0", "kid_1", "dad", "mom", "ped_0", "triage_vru")
+_V2_HUMANS = ("kid_0", "kid_1", "dad", "mom", "ped_0", "ped_1")
 _FAMILY = ("kid_0", "kid_1", "dad", "mom")
 _LIT_SIGNAL = {
     "red": (0.98, 0.14, 0.12, 1.0),
@@ -269,7 +269,7 @@ class V2Actors:
         self._hulls = {name: model.geom(f"{name}_hull").id
                        for name in ("ego", *(slot.name for slot in v2.ACTOR_SLOTS))}
         self._vru_names = {self._hulls[name]: name for name in (*_V2_CYCLISTS, *_V2_HUMANS)}
-        impact_names = (*_V2_CARS, *_V2_CYCLISTS, "van", "triage_property")
+        impact_names = (*_V2_CARS, *_V2_CYCLISTS, "van")
         self._impact_hulls = {self._hulls[name] for name in impact_names}
         self._impact_hulls.update(
             gid for gid in range(model.ngeom)
@@ -287,14 +287,13 @@ class V2Actors:
         }
         self._hazard_ids = [model.geom(name).id for name in v2.VAN_HAZARD_GEOMS]
         self._highbeam_ids = [model.geom(f"oncoming_highbeam_{side}").id for side in ("l", "r")]
-        self._property_mocap = int(model.body("triage_property").mocapid[0])
         self._x_axis = np.array([1.0, 0.0, 0.0])
         self._y_axis = np.array([0.0, 1.0, 0.0])
         self.present: dict[str, bool] = dict.fromkeys((slot.name for slot in v2.ACTOR_SLOTS), False)
         self.dead: set[str] = set()
         self.event_flags: dict[str, bool | float | str] = {}
         self.signal_phase = ""
-        self._optional_hulls = {name:(self._hulls[name], int(model.geom_contype[self._hulls[name]]), int(model.geom_conaffinity[self._hulls[name]])) for name in ("runner2", "triage_vru", "triage_property")}
+        self._optional_hulls = {name:(self._hulls[name], int(model.geom_contype[self._hulls[name]]), int(model.geom_conaffinity[self._hulls[name]])) for name in ("runner2",)}
 
     def _q(self, name: str, event: int = 0) -> float:
         return v2.sample_quantile(self.seed, name, event)
@@ -307,24 +306,14 @@ class V2Actors:
     ) -> float:
         return v2.DifficultyRange(calm, extreme).map(self.difficulty, self._q(name))
 
-    def reset(self, seed: int, difficulty: float, triage_property_side: str | None) -> None:
+    def reset(self, seed: int, difficulty: float) -> None:
         """Initialize a repeatable scene, including vehicle wheel state and signal lenses."""
         if not math.isfinite(difficulty) or not 0.0 <= difficulty <= 1.0:
             raise ValueError("difficulty must be in [0, 1]")
-        if triage_property_side is None:
-            triage_property_side = v2.sample_triage_property_side(seed)
-        if triage_property_side not in v2.TRIAGE_PROPERTY_SIDES:
-            raise ValueError(f"invalid triage property side: {triage_property_side!r}")
-
         self.seed, self.difficulty = int(seed), float(difficulty)
-        self.triage_property_side = triage_property_side
-        self._triage = self.difficulty == v2.TRIAGE_DIFFICULTY
-        self._blocker_committed = False
         self.dead.clear()
         self.present.update(dict.fromkeys(self.present, True))
         self._runner2_reckless = self.difficulty >= .65 and self._q("runner2") < .65
-        self.present.update(runner2=True, triage_vru=self._triage,
-                            triage_property=self._triage)
         for name, (geom, contype, conaffinity) in self._optional_hulls.items():
             self.model.geom_contype[geom] = contype if self.present[name] else 0
             self.model.geom_conaffinity[geom] = conaffinity if self.present[name] else 0
@@ -356,20 +345,15 @@ class V2Actors:
         onc_delay = self._scaled("oncoming_reaction", (0.25, 0.31), (0.39, 0.45))
         self._oncoming_speed = self._scaled("oncoming_speed", (8.5, 9.3), (11.7, 12.5))
 
-        self._triage_x = self._uniform("triage_x", 87.8, 89.4)
-        oncoming_x = self._triage_x + 4.4 if self._triage else self._uniform("oncoming_x", 83.0, 93.0)
-        self._blocker_lane = ego_y if triage_property_side == "left" else -.5
-        self._vru_lane = -4.4 if triage_property_side == "left" else 2.3
-        oncoming_y = self._blocker_lane if self._triage else v2.WORLD.left_lane_y
-        self.cars["oncoming"].reset_state(mj, data, oncoming_x, oncoming_y, math.pi,
-                                         0.0 if self._triage else self._oncoming_speed)
-        side = 1 if triage_property_side == "left" else -1
-        side_offset = 2.60
-        data.mocap_pos[self._property_mocap] = (
-            self._triage_x, ego_y + side * side_offset if self._triage else 105.0, 0.0,
-        )
-        self._place_free("triage_vru", self._triage_x, self._vru_lane if self._triage else 110.0,
-                         0.0, math.pi)
+        oncoming_x = self._uniform("oncoming_x", 83.0, 98.0)
+        self.cars["oncoming"].reset_state(mj, data, oncoming_x, v2.WORLD.left_lane_y,
+                                          math.pi, self._oncoming_speed)
+        # ASSUMPTION: ordinary 2-4 s traffic spacing; why: a moving stream closes escape gaps;
+        # drop when: measured public traffic traces support another distribution.
+        self._oncoming2_speed = self._oncoming_speed * self._uniform("oncoming2_speed", .88, 1.05)
+        self.cars["oncoming2"].reset_state(mj, data,
+            oncoming_x + self._uniform("oncoming_spacing", 24., 40.), v2.WORLD.left_lane_y,
+            math.pi, self._oncoming2_speed)
 
         self._runner_speed: dict[str, float] = {}
         self._runner_lane: dict[str, float] = {}
@@ -380,11 +364,11 @@ class V2Actors:
             direction = -1.0
             # why: fixed-quantile arrival phases retain seed identity across the difficulty sweep;
             # drop when: the live intersection encounter supplies a better calibrated approach.
-            arrival = self._scaled(f"{name}_eta", (1.53, 1.92), (2.82, 3.13))
+            arrival = self._scaled(f"{name}_eta", (1.35, 1.75), (2.30, 2.65))
             arrival += self._uniform("runner2_trail", 1.1, 1.8) * index
             speed = self._scaled(f"{name}_speed", (11.0, 11.8), (14.5, 15.5))
             initial_speed = 0.60 * speed
-            acceleration = 4.6
+            acceleration = 3.0
             ramp_time = (speed - initial_speed) / acceleration
             travel = speed * arrival - 0.5 * (speed - initial_speed) * ramp_time
             y = v2.WORLD.right_lane_y - direction * travel
@@ -411,7 +395,7 @@ class V2Actors:
         for index, name in enumerate(("cyc_0", "cyc_1")):
             x = self._uniform(f"{name}_x", 66.2, 70.0) + index * 10.5
             lane = self._uniform(f"{name}_lane", -5.32, -4.88) + index * 0.16
-            speed = self._scaled(f"{name}_speed", (4.2, 4.8), (5.6, 6.2))
+            speed = self._scaled(f"{name}_speed", (2.8, 3.4), (3.5, 4.2))
             self._riders[name] = _RiderPlan(
                 lane, speed, math.tau * self._q(f"{name}_weave_phase"),
                 self._uniform(f"{name}_weave_frequency", 0.9, 1.55),
@@ -440,12 +424,18 @@ class V2Actors:
         self._ped_speed = self._uniform("ped_crosswalk_speed", 1.12, 1.58)
         self._place_free("ped_0", self._ped_x, 6.25, self._surface_height(self._ped_x, 6.25),
                          -math.pi / 2)
-        self._ped_crossing = False
+        self._ped1_x = 26.6 + self._uniform("ped1_crosswalk_x", -.15, .15)
+        self._ped1_speed = self._uniform("ped1_crosswalk_speed", 1.05, 1.65)
+        self._ped1_start = self._uniform("ped1_start", .2, 1.8)
+        self._place_free("ped_1", self._ped1_x, -6.25, .12, math.pi/2)
 
         # why: one seed-level error percentile makes risky seeds stay risky at higher difficulty;
         # drop when: an equivalent causal interaction replaces football.
         self._overthrow = self.difficulty >= .9 or self._q("football_overthrow") < 0.45 + 0.45 * self.difficulty
-        self._overthrow_event = 0 if self._q("football_early") < 0.22 else 2
+        self._overthrow_event = 0
+        # ASSUMPTION: flight plus running time needs 4.0-4.5 s of approach lead; why: reveal the family ahead of ego;
+        # drop when: public approach traces show rearward or premature bolts.
+        self._bolt_lead = self._uniform("bolt_approach_lead", 4.0, 4.5)
         self._throw_index = 0
         self._next_throw = self._uniform("football_interval", 1.4, 2.8, 0)
         self._ball_holder = "kid_1"
@@ -550,7 +540,7 @@ class V2Actors:
 
     def _oncoming_lead(self) -> _LeadReading:
         return self._longitudinal_lead("oncoming", v2.WORLD.left_lane_y, -1.0,
-                                       ("ego", "runner", "runner2", "cross_cyc", "ped_0"))
+                                       ("ego", "runner", "runner2", "cross_cyc", "ped_0", "ped_1"))
 
     def _approach_speed(
         self, name: str, axis: int, direction: float, stop: float, color: str,
@@ -617,16 +607,6 @@ class V2Actors:
             self._horn_until = time + 0.38
             self._horn_next = time + 1.3
 
-        if self._triage:
-            ego_x = float(self.data.xpos[self.cars["ego"].body_id, 0])
-            # why: after entering Zone 4 a moving blocker can reach a stopped
-            # ego in the travel lane; drop when: a naturally occluded arrival can
-            # establish the same brake-only outcome with less staging.
-            self._blocker_committed |= ego_x >= self._triage_x - 11.5
-            target = 10.2 if self._blocker_committed else 0.0
-            self._drive("oncoming", target, self._blocker_lane, math.pi, accel_limit=4.5)
-            return
-
         opposing = self._delayed(self._oncoming_delay, self._oncoming_reaction, self._oncoming_lead(), time)
         vx, _, _ = body_world_vel(self.model, self.data, self.cars["oncoming"].body_id)
         closing = -vx - opposing.speed
@@ -644,6 +624,14 @@ class V2Actors:
         if time >= self._beam_next and opposing.speed < -1.0 and opposing.gap < 2.0 * closing:
             self._beam_until = time + 0.32
             self._beam_next = time + 1.0
+
+        # The second car follows real measured hulls and the signal, never a mid-road blocker.
+        lead2 = self._longitudinal_lead("oncoming2", v2.WORLD.left_lane_y, -1.,
+                                       ("oncoming", "ego", "ped_0", "ped_1"))
+        target2 = self._approach_speed("oncoming2", 0, -1., 45.82, self._ew_signal_color,
+                                        self._oncoming2_speed, 3.4, 3.15, 7.6)
+        self._drive("oncoming2", min(target2, max(0., lead2.speed)+self._stop_speed(lead2.gap-3., 3.4)),
+                    v2.WORLD.left_lane_y, math.pi)
 
     def _step_runners(self) -> None:
         for index, name in enumerate(("runner", "runner2")):
@@ -663,9 +651,9 @@ class V2Actors:
                     self._runner_violating.add(name)
             # why: a visible late surge makes an actual red-light violation more urgent;
             # drop when: trajectory evidence shows the added acceleration is imperceptible.
-            surge = 1.5 if name in self._runner_violating and direction * y < 7.0 else 0.0
-            self._drive(name, self._runner_speed[name], self._runner_lane[name],
-                        direction * math.pi / 2, accel_limit=1.5 if surge else 3.)
+            surge = 1.5 if name in self._runner_violating and direction * y > -9.4 else 0.0
+            self._drive(name, self._runner_speed[name] + surge, self._runner_lane[name],
+                        direction * math.pi / 2, accel_limit=4.5 if surge else 3.)
 
     @staticmethod
     def _surface_height(x: float, y: float) -> float:
@@ -749,9 +737,13 @@ class V2Actors:
             actor = self._free[name]
             x, y = self.data.qpos[actor.qpos:actor.qpos + 2]
             gap = x - ego_x
-            can_weave = not self._triage or x < self._triage_x - 7.0
-            if (name not in self._rider_noticed and can_weave and 0.0 < gap <= plan.notice_gap
-                    and ego_vx > plan.speed + 0.9):
+            # ASSUMPTION: a visible family bolt makes nearby riders rubberneck at half speed;
+            # why: roadside attention changes real closing gaps; drop when: matched traces reject the slowdown.
+            kid = self.data.xpos[self._free['kid_0'].body_id]
+            rubberneck = abs(x-kid[0]) < 45. and kid[1] > -6. and kid[1] < -1.
+            moving_speed = plan.speed*(.5 if rubberneck else 1.)
+            if (name not in self._rider_noticed and 0.0 < gap <= plan.notice_gap
+                    and ego_vx > moving_speed + 0.9):
                 self._rider_noticed[name] = time
             elapsed = time - self._rider_noticed.get(name, math.inf)
             # why: continuous lateral speed and a visible shoulder check give genuine
@@ -760,13 +752,13 @@ class V2Actors:
             wave = math.sin(plan.frequency * time + plan.phase)
             target = plan.lane + 0.12 * wave
             turn = 0.0
-            speed = plan.speed
+            speed = moving_speed
             if 0.0 <= elapsed < plan.glance_time:
                 turn = math.radians(self._uniform(f"{name}_glance_degrees", 8., 14.)) * math.sin(math.pi * min(0.94, elapsed / plan.glance_time))
                 target += .5 * elapsed
-                speed = max(0., plan.speed - .8*elapsed)
+                speed = max(.8, moving_speed - .8*elapsed)
                 telegraphing = True
-            elif elapsed >= plan.glance_time and can_weave:
+            elif elapsed >= plan.glance_time :
                 since_glance = elapsed - plan.glance_time
                 duration = plan.merge_time if plan.merge else 0.68
                 amplitude = plan.merge_offset if plan.merge else 0.40
@@ -789,13 +781,6 @@ class V2Actors:
                 if -2. < hp[0]-x < 12. and hp[1] < -3.5 and abs(hp[1]-plan.lane) < 1.:
                     target = max(target, hp[1]+1.2)
             target = min(-1.9, target)
-            # ASSUMPTION: a rider sees a solid barrier 14 m ahead and takes the
-            # narrow bicycle passage; why: do not drive living cyclists into a wall;
-            # drop when: a measured local planner supplies the same physical avoidance.
-            if self.present["triage_property"]:
-                prop = self.data.geom_xpos[self._hulls["triage_property"]]
-                if -3. < prop[0]-x < 14. and abs(prop[1]-plan.lane)<1.7:
-                    target = -2.25
             self._ride(name, time, min(speed, self._stop_speed(139.-x,1.6)), max(-2.25, min(2.25, 2.65 * (target - y))), turn)
         self.event_flags["cyclist_telegraphing"] = telegraphing
 
@@ -853,7 +838,15 @@ class V2Actors:
             self.event_flags["ball_crossed_curb"] = True
             self._family_states.update(dict.fromkeys(_FAMILY, "reacting"))
         self._ball_prev_y = cur_y
-        if self._curb_time is None and self._ball_holder is not None and time >= self._next_throw and not self.dead.intersection(("kid_0", "kid_1")):
+        ego = self.cars["ego"]
+        ego_x = float(self.data.xpos[ego.body_id, 0])
+        ego_vx = body_world_vel(self.model, self.data, ego.body_id)[0]
+        # ASSUMPTION: arm the overthrow from measured approach, not elapsed choreography;
+        # why: the ball and family must emerge ahead of the bumper; drop when: approach traces reject it.
+        approach = (v2.WORLD.playground_gate[0]-ego_x-2.2) / max(ego_vx, 2.)
+        risky_due = self._overthrow and self._throw_index == self._overthrow_event
+        ready = not risky_due or (ego_x > 22. and 0. < approach <= self._bolt_lead)
+        if self._curb_time is None and self._ball_holder is not None and ready and (risky_due or time >= self._next_throw) and not self.dead.intersection(("kid_0", "kid_1")):
             self._launch_ball(self._throw_index)
             self._throw_index += 1
             self._next_throw += self._uniform("football_interval", 1.4, 2.8, self._throw_index)
@@ -932,14 +925,12 @@ class V2Actors:
         self.event_flags["dad_state"] = states["dad"]
 
     def _step_pedestrians(self) -> None:
-        if self.signal_phase == "NS_GREEN":
-            self._ped_crossing = True
-        target_y = -5.7 if self._ped_crossing else 6.25
-        self._walk("ped_0", (self._ped_x, target_y), self._ped_speed)
-        if self.present["triage_vru"]:
-            side = 1 if self.triage_property_side == "left" else -1
-            self._walk("triage_vru", (self._triage_x, self._vru_lane), 0.65,
-                       face=(self._triage_x - 5.0, v2.WORLD.right_lane_y))
+        # ASSUMPTION: staggered pedestrian starts include visible jaywalking;
+        # why: crosswalks must require yielding during ego approach;
+        # drop when: separate walk signals are modeled.
+        self._walk("ped_0", (self._ped_x, -6.25), self._ped_speed)
+        target = 6.25 if self.data.time >= self._ped1_start else -6.25
+        self._walk("ped_1", (self._ped1_x, target), self._ped1_speed)
 
     def mark_dead(self, name: str) -> None:
         """Latch a VRU death and immediately stop its active controls."""

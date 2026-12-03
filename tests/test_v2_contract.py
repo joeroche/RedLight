@@ -30,7 +30,7 @@ class V2ContractTests(unittest.TestCase):
         self.assertEqual(c.ACTION_HIGH, (1.0, 1.0))
 
     def test_schema_hash_is_frozen(self):
-        expected = "57faeb49a55bc76ca74129d8c4889cb655dc57369891ae5ce15c915d98236343"
+        expected = "34334e3402ea95941de785a71d76b2c54676a76ccd2603dda44382c56758f8e6"
         self.assertEqual(c.OBS_SCHEMA_HASH, expected)
         self.assertEqual(c.compute_obs_schema_hash(), expected)
         self.assertEqual(c.compute_obs_schema_hash(), c.compute_obs_schema_hash())
@@ -58,9 +58,6 @@ class V2ContractTests(unittest.TestCase):
         self.assertEqual(values, list(reversed([c.sample_quantile(*key) for key in reversed(keys)])))
         self.assertEqual(len(set(values)), len(keys))
         self.assertTrue(all(0.0 <= q < 1.0 for q in values))
-        sides = [c.sample_triage_property_side(seed) for seed in range(6000, 6020)]
-        self.assertEqual(set(sides), {"left", "right"})
-        self.assertEqual(sides, [c.sample_triage_property_side(seed) for seed in range(6000, 6020)])
 
     def test_difficulty_escalates_monotonically(self):
         for q in (0.0, c.sample_quantile(6000, "speed", 0), 0.999999):
@@ -108,7 +105,7 @@ class V2ContractTests(unittest.TestCase):
     def test_manifest_and_archive(self):
         for names in (c.REQUIRED_BODY_NAMES, c.REQUIRED_GEOM_NAMES, c.REQUIRED_JOINT_NAMES, c.REQUIRED_CAMERA_NAMES):
             self.assertEqual(len(set(names)), len(names))
-        self.assertEqual(c.TRAJ_SCHEMA_VERSION, "v2.0")
+        self.assertEqual(c.TRAJ_SCHEMA_VERSION, "v2.1")
         self.assertFalse(c.TRAJ_ALLOW_PICKLE)
         self.assertEqual(len(set(c.TRAJ_REQUIRED_KEYS)), len(c.TRAJ_REQUIRED_KEYS))
         self.assertFalse(c.SceneOptions().enable_potholes)

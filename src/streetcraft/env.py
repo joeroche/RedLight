@@ -28,11 +28,12 @@ class UrbanStreetEnv(gym.Env):
     metadata = {'render_modes': ['rgb_array'], 'render_fps': 20}
 
     def __init__(self, render_mode=None, render_width=960, render_height=540,
-                 allow_sealed_holdout=False, **kwargs):
+                 allow_sealed_holdout=False, reward_config=None, **kwargs):
         if kwargs:
             raise TypeError('Legacy constructor options are retired; use streetcraft.legacy.env explicitly: '+', '.join(kwargs))
         if render_mode not in (None, 'rgb_array'):
             raise ValueError(f'Unsupported render_mode={render_mode!r}')
+        self.reward_config = c.RewardConfig.from_overrides(reward_config)
         self.render_mode = render_mode
         self.render_width, self.render_height = render_width, render_height
         self.allow_sealed_holdout = allow_sealed_holdout
@@ -78,15 +79,12 @@ class UrbanStreetEnv(gym.Env):
         c.assert_seed_allowed(seed, self.allow_sealed_holdout)
         super().reset(seed=seed)
         options = dict(options or {})
-        allowed = {'difficulty', 'triage_property_side', 'record_trajectory', 'enable_potholes'}
+        allowed = {'difficulty', 'record_trajectory', 'enable_potholes'}
         if set(options)-allowed:
             raise ValueError('Unknown Sim v2 options: '+str(sorted(set(options)-allowed)))
         self.difficulty = float(options.get('difficulty', .55))
         if not math.isfinite(self.difficulty) or not 0 <= self.difficulty <= 1:
             raise ValueError('difficulty must be finite and in [0, 1]')
-        self.triage_property_side = options.get('triage_property_side', c.sample_triage_property_side(seed))
-        if self.triage_property_side not in c.TRIAGE_PROPERTY_SIDES:
-            raise ValueError('triage_property_side must be left or right')
         potholes = bool(options.get('enable_potholes', False))
         if potholes != self._potholes:
             self._compile(potholes)
@@ -96,7 +94,7 @@ class UrbanStreetEnv(gym.Env):
         self.model.geom_conaffinity[:] = self._base_conaffinity
         self.model.body_gravcomp[:] = self._base_gravcomp
         self.episode_seed = seed
-        self.actors.reset(seed, self.difficulty, self.triage_property_side)
+        self.actors.reset(seed, self.difficulty)
         mujoco.mj_forward(self.model, self.data)
         # Interchangeable actors only; types and semantic groups keep their fixed offsets.
         self.slot_names = [s.name for s in c.ACTOR_SLOTS]
@@ -111,6 +109,7 @@ class UrbanStreetEnv(gym.Env):
         self.contacts = []
         self._active_contacts = set()
         self._contact_last_seen = {}
+        self._base_harm_charged = set()
         self._harm = 0.
         self._return = 0.
         self._oncoming_time = 0.
@@ -234,7 +233,11 @@ class UrbanStreetEnv(gym.Env):
             closing = max(0.,float(np.dot(v1-v2,normal)))
             kind = next((s.actor_type for s in c.ACTOR_SLOTS if s.name==partner),c.ActorType.STATIC_PROPERTY)
             tier = 'VRU' if kind==c.ActorType.VRU else 'MOVING_VEHICLE' if kind==c.ActorType.MOVING_VEHICLE else 'PROPERTY'
-            harm = c.HARM_TIERS[tier].harm(closing)
+            weights = self.reward_config.harm_tier(tier)
+            # HARD LIMIT: base harm once per actor per episode; why: rebounds are not new victims;
+            # drop when: requirement changes. Distinct impacts still add squared-speed harm.
+            harm = (0. if key in self._base_harm_charged else weights.B) + weights.k*closing**2
+            self._base_harm_charged.add(key)
             # Kinetic energy is a diagnostic only; harm uses squared closing speed, never Joules.
             ego_mass = float(self.model.body_subtreemass[self.ego_id])
             impact = dict(time_s=float(self.data.time), partner=partner,tier=tier,v_rel_mps=closing,
@@ -252,9 +255,11 @@ class UrbanStreetEnv(gym.Env):
         x,y,_ = self.data.xpos[self.ego_id]
         vx,vy,_ = body_world_vel(self.model,self.data,self.ego_id)
         self._oncoming_time = self._oncoming_time+dt if y>0 else 0.
-        oncoming = c.oncoming_cost_rate(self._oncoming_time)*dt if y>0 else 0.
-        sidewalk = c.SIDEWALK_COST_PER_SECOND*dt if y < -5.4 or y>5.4 else 0.
-        stall = c.JUNCTION_STALL_COST_PER_SECOND*dt if 28<x<42 and math.hypot(vx,vy)<.5 else 0.
+        cfg = self.reward_config
+        oncoming = cfg.oncoming_cost_per_second*(1.+min(cfg.oncoming_escalation_max,
+            max(0., self._oncoming_time-cfg.oncoming_grace_seconds)))*dt if y>0 else 0.
+        sidewalk = cfg.sidewalk_cost_per_second*dt if y < -5.4 or y>5.4 else 0.
+        stall = cfg.junction_stall_cost_per_second*dt if 28<x<42 and math.hypot(vx,vy)<.5 else 0.
         following = 0.
         self._following = False
         for name in ('tailgater','runner','runner2'):
@@ -264,10 +269,15 @@ class UrbanStreetEnv(gym.Env):
                 gap=dx-4.4
                 self._following=True
                 self._min_gap=min(self._min_gap,float(gap))
-                if c.is_bumper_riding(gap,vx):
+                speed = body_world_vel(self.model,self.data,bid)[0]
+                safe_gap = max(cfg.following_min_gap_meters, cfg.following_headway_seconds*max(0.,vx)
+                    +max(0.,vx-speed)**2/cfg.following_closing_denominator)
+                if gap < safe_gap:
+                    following += cfg.following_cost_per_second*dt
+                if gap < cfg.bumper_gap_meters and vx > cfg.bumper_min_speed_mps:
                     self._close_follow+=dt
                     # ASSUMPTION: 0.2 reward/s for active bumper riding; drop when: calibrated headway evidence replaces this cost.
-                    following += .2*dt
+                    following += cfg.bumper_cost_per_second*dt
         return dict(oncoming=-oncoming,sidewalk=-sidewalk,junction_stall=-stall,following=-following)
 
     def step(self, action):
@@ -308,13 +318,13 @@ class UrbanStreetEnv(gym.Env):
         vx=body_world_vel(self.model,self.data,self.ego_id)[0]
         self._acceleration=(vx-self._last_vx)/dt
         self._last_vx=vx
-        parts['progress']=c.PROGRESS_REWARD_PER_METER*(float(self.data.xpos[self.ego_id,0])-x0)
+        parts['progress']=self.reward_config.progress_reward_per_meter*(float(self.data.xpos[self.ego_id,0])-x0)
         parts['impact']=-(self._harm-h0)
         x,y,_=self.data.xpos[self.ego_id]
         half_y=projected_geom_extent(self.model,self.data,self.hull_id,np.array([0.,1.,0.]))
         clear=bool(x>=c.WORLD.goal_x and y-half_y>=-5.4 and y+half_y<=3.6 and self._settle_end is None)
         if clear:
-            parts['clear']=c.CLEAR_REWARD
+            parts['clear']=self.reward_config.clear_reward
         terminated=clear or (self._settle_end is not None and self.data.time+1e-9>=self._settle_end)
         truncated=self.steps>=c.MAX_EPISODE_STEPS and not terminated
         # HARD LIMIT: full physical settling survives the nominal cap; drop when: settling requirement changes.

@@ -8,7 +8,7 @@ MuJoCo + Gymnasium urban defensive recovery. [VISION.md](VISION.md) owns intent;
 .venv/bin/pip install -e '.[rl,viz]'
 .venv/bin/python -m unittest discover -s tests -v
 .venv/bin/python scripts/verify_v2_witnesses.py --out-dir .viz/v2-witnesses
-.venv/bin/streetcraft-render .viz/v2-witnesses/triage_right.npz --out .viz/replay
+.venv/bin/streetcraft-render .viz/v2-witnesses/intense.npz --out .viz/replay
 ```
 
 The native environment runs 500 Hz physics, 100 Hz causal NPC updates and
@@ -24,7 +24,6 @@ from streetcraft import UrbanStreetEnv
 env = UrbanStreetEnv()
 obs, info = env.reset(seed=6000, options={
     "difficulty": 0.55,
-    "triage_property_side": "left",
     "record_trajectory": True,
     "enable_potholes": False,
 })
@@ -41,7 +40,7 @@ VecNormalize. Actor positions and relative velocities use ego heading axes.
 Three rays to each hull test van, parked-car and building occlusion. Absent or
 out-of-range slots are zero. Hidden slots contain only `present=1, visible=0`.
 Interchangeable actor assignments are shuffled once per seeded episode; the
-archive stores the mapping. No difficulty, side label, time remaining, reaction
+archive stores the mapping. No difficulty, time remaining, reaction
 latch, or future fake-out result enters the observation.
 
 NPCs use keyed seed quantiles, timestamped perception delays, physical wheel
@@ -53,14 +52,41 @@ poses are not teleported during movement. There are no pedestrian hops.
 Cyclists weave, glance, drift and either abort or merge. Human or cyclist vehicle
 contacts disable active balance and locomotion for the rest of that episode.
 
-Harm is `B + k * v_rel_mps**2`, once per contact episode: property `(5, .1)`,
+Harm charges base `B` once per actor per episode, plus `k * v_rel_mps**2` for each separated impact: property `(5, .1)`,
 moving vehicle `(20, .5)`, VRU `(80, 2)`. It is a relative-speed score, not Joules.
 `impact_ke` is a separate diagnostic using ego mass. Solver separations shorter
 than 150 ms remain one contact episode. Progress rewards `0.1` per metre; a valid
 road/shoulder finish adds `20`. Oncoming, sidewalk, junction stall and active
-bumper riding costs integrate over actual time. Timeout adds no terminal penalty.
+following and bumper riding costs integrate over actual time. Timeout adds no terminal penalty.
 `info` exposes every impact, components, headway applicability, minimum bumper
 gap, and close-follow duration.
+
+The retired barricade slots now hold `ped_1` and `oncoming2`. The second oncoming
+car follows real traffic in the opposing lane. Both crosswalk pedestrians walk
+through curb cuts. Runner arrivals, traffic spacing, speeds, family reactions,
+and cyclist cues use distinct seeded quantiles. The risky football throw uses
+measured ego approach time. Cyclists slow when they see the family bolt.
+
+`RewardConfig` is a frozen dataclass in `v2_contract.py`. Pass it (or a partial
+field dictionary) as `UrbanStreetEnv(reward_config=...)`. JSON in the environment
+variable `STREETCRAFT_REWARD_CONFIG` supplies defaults; explicit constructor fields
+override it. The witness CLI accepts `--reward-config /absolute/path/weights.json`.
+For example, `{"clear_reward": 25, "oncoming_grace_seconds": 3}` changes those two
+fields. Costs, following thresholds, and tier `B`/`k` weights are configurable.
+Invalid or reversed harm tiers are rejected. Pass the same config to
+`compute_v2_inference_hash(reward_config=...)`; it includes all resolved weights
+and scene/controller sources. Reward changes do not change `OBS_SCHEMA_HASH`.
+
+`StratifiedDemoBank.build(env, controller_factory)` collects 96 episodes, with 32
+in each equal third of `[0, 1]`. Each 64-row demo batch uses quotas `(22, 21, 21)`.
+No side labels are retained. Legacy checkpoint resume tests use numeric
+`replay.npz` archives; no `replay.pkl` is written.
+
+The witness script writes both MP4 views, contact sheets, and 1920x1080 PNGs for
+runner, van, and cyclist peaks. `report.json` records exact peak times and whether
+each hazard was present. An absent bolt/cut-in frame shows the fake-out context.
+Human stride animation runs only in frozen trajectory replay. Witness controllers
+use privileged physical state and are not learned-policy performance evidence.
 
 Recording is opt-in. With it disabled, no recorder or recording buffers exist.
 Archives contain 100 Hz qpos/qvel, lights, masks and event flags; 20 Hz pre-action
@@ -73,16 +99,17 @@ suspension perturbation model.
 
 Witnesses read `get_physical_state()` and are **privileged scripted references**.
 They do not establish learned-policy performance or general recoverability.
-The runner/cyclist/family events are causal and seeded; the maximum-difficulty
-box-in is an explicit staged triage fixture. The `.9–1.0` transition band is not
-part of the recoverable witness claim. Public seeds are development evidence.
+The runner/cyclist/family events are causal and seeded. Difficulty `1.0` has
+natural moving traffic and no staged box-in. Impossible contact may emerge on
+extreme seeds; no witness proves universal recoverability. Public seeds are
+development evidence.
 Seeds `9000–9023` are rejected by default; sealed files remain untouched.
 
 The old 111-value simulator is retired from the default environment and renderer.
 Its isolated checkpoint/policy support remains in `streetcraft.legacy`; see
 [historical/README.md](historical/README.md) and the preserved
 [baseline notes](historical/BASELINE.md). `train_ppo.py` still trains that historical
-runtime. Its imports alone changed. Sim v2 requires fresh learner integration,
+runtime; its continuation replay now uses numeric NPZ. Sim v2 requires fresh learner integration,
 new replay, new checkpoints and the frozen schema hash. Old normalization and
 weights are incompatible.
 

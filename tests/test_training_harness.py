@@ -72,8 +72,8 @@ class TrainingHarnessTests(unittest.TestCase):
                     for key, value in model.policy.state_dict().items():
                         torch.testing.assert_close(value, loaded.policy.state_dict()[key], rtol=0, atol=0)  # HARD LIMIT: same-host continuation must preserve every policy/target parameter.
                     latest = atomic_checkpoint(loaded, resumed, Path(folder), dict(algo='sac'))
-                    self.assertFalse((first/'replay.pkl').exists())
-                    self.assertTrue((latest/'replay.pkl').exists())
+                    self.assertFalse((first/'replay.npz').exists())
+                    self.assertTrue((latest/'replay.npz').exists())
                     old_model, old_norm = load_checkpoint(first)
                     old_norm.close()
                     with self.assertRaisesRegex(ValueError, 'Replay retired'):

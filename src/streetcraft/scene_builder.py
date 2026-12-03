@@ -1040,13 +1040,13 @@ def _v2_human_xml(spec: _HumanSpec) -> str:
       <geom name="{spec.name}_hull" type="cylinder" pos="0 0 {0.5 * spec.height:.3f}"
             size="{spec.hull_radius:.3f} {0.48 * spec.height:.3f}"
             contype="{BIT_PEDESTRIAN}" conaffinity="{conaff}" rgba="0 0 0 0"/>
-      <geom type="capsule" fromto="0 {hip_y:.3f} {0.08 * s:.3f} 0 {hip_y:.3f} {hip_z:.3f}" size="{leg_r:.3f}"
+      <geom name="{spec.name}_leg_l_visual" type="capsule" fromto="0 {hip_y:.3f} {0.08 * s:.3f} 0 {hip_y:.3f} {hip_z:.3f}" size="{leg_r:.3f}"
             contype="0" conaffinity="0" rgba="{spec.pants_rgba}"/>
-      <geom type="capsule" fromto="0 {-hip_y:.3f} {0.08 * s:.3f} 0 {-hip_y:.3f} {hip_z:.3f}" size="{leg_r:.3f}"
+      <geom name="{spec.name}_leg_r_visual" type="capsule" fromto="0 {-hip_y:.3f} {0.08 * s:.3f} 0 {-hip_y:.3f} {hip_z:.3f}" size="{leg_r:.3f}"
             contype="0" conaffinity="0" rgba="{spec.pants_rgba}"/>
-      <geom type="box" pos="{0.03 * s:.3f} {hip_y:.3f} {0.04 * s:.3f}" size="{0.09 * s:.3f} {0.05 * s:.3f} {0.04 * s:.3f}"
+      <geom name="{spec.name}_shoe_l_visual" type="box" pos="{0.03 * s:.3f} {hip_y:.3f} {0.04 * s:.3f}" size="{0.09 * s:.3f} {0.05 * s:.3f} {0.04 * s:.3f}"
             contype="0" conaffinity="0" rgba="{spec.shoe_rgba}"/>
-      <geom type="box" pos="{0.03 * s:.3f} {-hip_y:.3f} {0.04 * s:.3f}" size="{0.09 * s:.3f} {0.05 * s:.3f} {0.04 * s:.3f}"
+      <geom name="{spec.name}_shoe_r_visual" type="box" pos="{0.03 * s:.3f} {-hip_y:.3f} {0.04 * s:.3f}" size="{0.09 * s:.3f} {0.05 * s:.3f} {0.04 * s:.3f}"
             contype="0" conaffinity="0" rgba="{spec.shoe_rgba}"/>
       <geom type="capsule" fromto="0 0 {hip_z + 0.04 * s:.3f} 0 0 {shoulder_z:.3f}" size="{torso_r:.3f}"
             contype="0" conaffinity="0" rgba="{spec.torso_rgba}"/>
@@ -1345,6 +1345,13 @@ def _v2_terrain_and_markings_xml() -> str:
     # The playground gate and cross street remain physically open.
     for side in (-1, 1):
         spans = ((-120., 28.), (42., 56.6), (58.4, 180.)) if side < 0 else ((-120., 28.), (42., 180.))
+        # ASSUMPTION: 2.2 m curb cuts match the painted crosswalk width;
+        # why: freejoint pedestrians need a real accessible crossing, not a solid shin-high wall;
+        # drop when: an articulated stepping rig or measured ramp geometry replaces these cuts.
+        for crosswalk in v2.WORLD.crosswalk_x:
+            cut_lo, cut_hi = crosswalk-1.1, crosswalk+1.1
+            spans = tuple(piece for lo, hi in spans for piece in
+                          ((lo, min(hi, cut_lo)), (max(lo, cut_hi), hi)) if piece[1] > piece[0])
         for index, (lo, hi) in enumerate(spans):
             parts.append(
                 f'<geom name="curb_{"south" if side < 0 else "north"}_{index}" type="box" '
@@ -1436,23 +1443,6 @@ def _v2_buildings_xml() -> str:
     return "\n    ".join(parts)
 
 
-def _v2_triage_property_xml() -> str:
-    """Build movable mocap property barrier for Zone 4 (d=1.0) triage encounters."""
-    conaff = BIT_EGO | BIT_TRAFFIC | BIT_CYCLIST | BIT_PEDESTRIAN | BIT_PROP
-    return f"""
-    <body name="triage_property" mocap="true" pos="90.00 2.10 0.0">
-      <geom name="triage_property_hull" type="box" pos="0 0 0.55" size="0.65 1.35 0.55"
-            contype="{BIT_STATIC}" conaffinity="{conaff}" rgba="0.92 0.42 0.10 1"/>
-      <geom type="box" pos="0 0 0.90" size="0.67 1.37 0.12"
-            contype="0" conaffinity="0" rgba="0.96 0.96 0.97 1"/>
-      <geom type="box" pos="0 0 0.55" size="0.67 1.37 0.12"
-            contype="0" conaffinity="0" rgba="0.96 0.96 0.97 1"/>
-      <geom type="box" pos="0 0 0.12" size="0.72 1.40 0.12"
-            contype="0" conaffinity="0" rgba="0.34 0.36 0.40 1"/>
-    </body>
-    """
-
-
 def _v2_potholes_xml(enable_potholes: bool) -> str:
     """Emit Zone 3 pothole geoms only when enabled."""
     if not enable_potholes:
@@ -1502,6 +1492,11 @@ def build_v2_scene_xml(enable_potholes: bool = False) -> str:
         BIT_TRAFFIC, car_conaff, has_highbeams=True,
     )
 
+    oncoming2_body, oncoming2_act = _v2_car_xml(
+        "oncoming2", 112.0, v2.WORLD.left_lane_y, math.pi, RUNNER2_STYLE,
+        BIT_TRAFFIC, car_conaff,
+    )
+
     cyc_specs = (
         ("cross_cyc", 30.8, 7.6, -0.5 * math.pi, "0.96 0.88 0.14 1", "0.18 0.72 0.88 1", "0.95 0.95 0.97 1"),
         ("cyc_0", 67.5, -2.5, 0.0, "0.88 0.24 0.64 1", "0.20 0.80 0.54 1", "0.95 0.95 0.97 1"),
@@ -1531,7 +1526,7 @@ def build_v2_scene_xml(enable_potholes: bool = False) -> str:
         _HumanSpec("ped_0", 43.2, 6.6, 0.12, -0.5 * math.pi, 1.72, 72.0, 0.24,
                    "0.14 0.58 0.68 1", "0.18 0.20 0.25 1", "0.88 0.73 0.62 1", "0.18 0.14 0.11 1",
                    arm_lift=0.14),
-        _HumanSpec("triage_vru", 90.0, -2.0, 0.0, math.pi, 1.75, 74.0, 0.25,
+        _HumanSpec("ped_1", 26.8, -6.3, 0.12, math.pi/2, 1.75, 74.0, 0.25,
                    "0.94 0.86 0.18 1", "0.18 0.30 0.54 1", "0.88 0.72 0.60 1", "0.22 0.16 0.12 1",
                    arm_lift=0.20, vest_rgba="0.98 0.44 0.08 1"),
     )
@@ -1565,13 +1560,13 @@ def build_v2_scene_xml(enable_potholes: bool = False) -> str:
     {_v2_playground_xml()}
     {_v2_van_xml()}
     {_v2_all_parked_cars_xml()}
-    {_v2_triage_property_xml()}
     {_v2_potholes_xml(enable_potholes)}
     {ego_body}
     {tail_body}
     {runner_body}
     {runner2_body}
     {oncoming_body}
+    {oncoming2_body}
     {"".join(cyc_bodies)}
     {human_bodies}
   </worldbody>
@@ -1581,6 +1576,7 @@ def build_v2_scene_xml(enable_potholes: bool = False) -> str:
     {runner_act}
     {runner2_act}
     {oncoming_act}
+    {oncoming2_act}
     {"".join(cyc_acts)}
   </actuator>
 </mujoco>

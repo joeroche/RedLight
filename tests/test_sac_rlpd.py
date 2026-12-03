@@ -56,8 +56,7 @@ def demo_data():
     obs = np.repeat(row / 100, OBS_DIM, axis=1)
     return dict(observations=obs, actions=np.concatenate((row / 100, -row / 100), axis=1),
                 rewards=100 + row, next_observations=obs + 0.5, bootstrap_masks=row % 2,
-                episode_lengths=lengths, difficulties=[0, 0.29, 0.3, 0.59, 0.6, 0.9, 1, 1, 1, 1],
-                triage_property_sides=[None] * 6 + ["left", "left", "right", "right"])
+                episode_lengths=lengths, difficulties=[0, 1/3-.001, 1/3, 2/3-.001, 2/3, .8, .9, .95, 1, 1])
 
 
 class ReplayContracts(unittest.TestCase):
@@ -101,8 +100,8 @@ class ReplayContracts(unittest.TestCase):
 
         rows = batch.rewards[192:, 0].numpy().astype(int) - 100
         self.assertTrue(np.all((rows >= 0) & (rows < len(bank.rewards))))
-        counts, _ = np.histogram(rows, bins=[0, 10, 14, 20, 26, 31])
-        np.testing.assert_array_equal(counts, [16, 16, 16, 8, 8])
+        counts, _ = np.histogram(rows, bins=[0, 10, 14, 31])
+        np.testing.assert_array_equal(counts, [22, 21, 21])
         for name in ("observations", "actions", "next_observations", "rewards"):
             np.testing.assert_array_equal(getattr(batch, name)[192:], data[name][rows])
         np.testing.assert_array_equal(batch.dones[192:], 1 - data["bootstrap_masks"][rows])
@@ -111,7 +110,7 @@ class ReplayContracts(unittest.TestCase):
         data = demo_data()
         bank = StratifiedDemoBank(**data)
         np.random.seed(77)
-        counts = np.bincount(np.concatenate([bank.sample_indices()[:16] for _ in range(1024)]),
+        counts = np.bincount(np.concatenate([bank.sample_indices()[:16] for _ in range(4096)]),
                              minlength=len(bank.rewards))[:10]
         # The singleton episode gets half the draws. Each of the other nine rows gets 1/18.
         np.testing.assert_allclose(counts / counts.sum(), [0.5] + [0.5 / 9] * 9, atol=0.008)
@@ -131,16 +130,15 @@ class ReplayContracts(unittest.TestCase):
 
     def test_strata_boundaries_and_invalid_batches(self):
         data = demo_data()
-        for i, name in enumerate(("rec_low", "rec_mid", "rec_high", "triage_left", "triage_right")):
+        for i, name in enumerate(("low", "medium", "high")):
             with self.subTest(missing=name):
                 difficulties = list(data["difficulties"])
-                difficulties[2*i:2*i+2] = [0.5 if i == 0 else 0.1] * 2
+                difficulties = [(.5 if i == 0 else .1) if sac_rlpd._stratum(d) == name else d for d in difficulties]
                 with self.assertRaisesRegex(ValueError, name):
                     StratifiedDemoBank(**(data | {"difficulties": difficulties}))
-        for difficulty, side in ((0.91, None), (1.0, None), (-0.1, None)):
+        for difficulty in (-.1, 1.01, float('nan')):
             with self.subTest(difficulty=difficulty), self.assertRaisesRegex(ValueError, "No demo stratum"):
-                StratifiedDemoBank(**(data | {"difficulties": [difficulty] + data["difficulties"][1:],
-                                               "triage_property_sides": [side] + data["triage_property_sides"][1:]}))
+                StratifiedDemoBank(**(data | {"difficulties": [difficulty] + data["difficulties"][1:]}))
         replay = model_for(TinyEnv()).replay_buffer
         with self.assertRaisesRegex(ValueError, "Attach a demo bank"):
             replay.sample(256)
@@ -273,7 +271,7 @@ class PolicyContracts(unittest.TestCase):
         with patch.object(sac_rlpd, "OBS_SCHEMA_HASH", "changed"):
             self.assertNotEqual(original, compute_v2_inference_hash())
         with tempfile.TemporaryDirectory() as tmp, patch.object(sac_rlpd, "__file__", str(Path(tmp) / "sac_rlpd.py")):
-            files = [Path(tmp) / f for f in ("v2_contract.py", "env.py", "actors.py", "sac_rlpd.py")]
+            files = [Path(tmp) / f for f in ("v2_contract.py", "env.py", "actors.py", "scene_builder.py", "sac_rlpd.py")]
             for path in files:
                 path.write_bytes(b"original")
             base = compute_v2_inference_hash()

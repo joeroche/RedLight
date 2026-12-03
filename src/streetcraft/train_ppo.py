@@ -399,7 +399,10 @@ def atomic_checkpoint(model, norm, root, config):
     norm.save(pending/'vecnormalize.pkl')
     lightweight = isinstance(model, SAC) and config.get('no_save_replay', False)
     if isinstance(model, SAC) and not lightweight:
-        model.save_replay_buffer(pending/'replay.pkl')
+        # HARD LIMIT: numeric replay only; why: never save replay.pkl; drop when: requirement changes.
+        replay = model.replay_buffer
+        np.savez_compressed(pending/'replay.npz', **{name: getattr(replay, name) for name in
+            ('observations', 'next_observations', 'actions', 'rewards', 'dones', 'timeouts', 'pos', 'full')})
     if not lightweight:
         rng = dict(python=random.getstate(), numpy=np.random.get_state(), torch=torch.get_rng_state())
         if torch.cuda.is_available():
@@ -435,12 +438,12 @@ def atomic_checkpoint(model, norm, root, config):
         if older == target or not (older / "manifest.json").exists():
             continue
         old_manifest = json.loads((older / "manifest.json").read_text())
-        if "replay.pkl" in old_manifest:
-            del old_manifest["replay.pkl"]
+        if "replay.npz" in old_manifest:
+            del old_manifest["replay.npz"]
             manifest_pending = older / "manifest.pending"
             manifest_pending.write_text(json.dumps(old_manifest, indent=2))
             os.replace(manifest_pending, older / "manifest.json")
-            (older / "replay.pkl").unlink(missing_ok=True)
+            (older / "replay.npz").unlink(missing_ok=True)
     return target
 
 
@@ -472,7 +475,7 @@ def load_checkpoint(path, device='cpu', resume=False):
     if meta['reward_version'] != REWARD_VERSION or meta['source_digest'] != source_digest():
         raise ValueError('Checkpoint source/reward version mismatch; use a fresh run')
     if resume:
-        if meta["config"]["algo"] == "sac" and not (path / "replay.pkl").exists():
+        if meta["config"]["algo"] == "sac" and not (path / "replay.npz").exists():
             if meta["config"].get("no_save_replay") or path.name.startswith("best_val"):
                 raise ValueError("Lightweight SAC checkpoint has no replay and cannot resume")
             raise ValueError("Replay retired; resume from the latest checkpoint")
@@ -487,7 +490,11 @@ def load_checkpoint(path, device='cpu', resume=False):
     norm.norm_reward = False
     if resume:
         if isinstance(model, SAC):
-            model.load_replay_buffer(path/'replay.pkl')
+            with np.load(path/'replay.npz', allow_pickle=False) as archive:
+                for name in ('observations', 'next_observations', 'actions', 'rewards', 'dones', 'timeouts'):
+                    setattr(model.replay_buffer, name, archive[name].copy())
+                model.replay_buffer.pos = int(archive['pos'])
+                model.replay_buffer.full = bool(archive['full'])
         with (path/'continuation.pkl').open('rb') as stream:
             state = pickle.load(stream)
         for index, env_state in enumerate(state['environment_states']):

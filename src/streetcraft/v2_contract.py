@@ -55,8 +55,6 @@ class WorldSpec:
 WORLD = WorldSpec()
 # Axis-aligned hull, half length 2.6 m, half width 1.0 m. Upstream of gate.
 VAN_OCCLUDER = Box2D(49.6, 54.8, -4.9, -2.9)
-TRIAGE_DIFFICULTY = 1.0
-TRIAGE_PROPERTY_SIDES = ("left", "right")
 
 
 @dataclass(frozen=True)
@@ -99,14 +97,12 @@ ACTOR_SLOTS = tuple(_slot(name, kind) for name, kind in (
     ("dad", ActorType.VRU),
     ("mom", ActorType.VRU),
     ("ped_0", ActorType.VRU),
-    ("triage_vru", ActorType.VRU),
+    ("ped_1", ActorType.VRU),
     ("van", ActorType.STATIC_PROPERTY),
-    ("triage_property", ActorType.STATIC_PROPERTY),
+    ("oncoming2", ActorType.MOVING_VEHICLE),
     ("football", ActorType.FOOTBALL_PROP),
 ))
 ACTOR_SLOT_COUNT = 16
-TRIAGE_PROPERTY_SLOT = "triage_property"
-TRIAGE_VRU_SLOT = "triage_vru"
 EGO_BODY = "ego"
 EGO_TARGET_MASS_KG = 1468.0
 EGO_MASS_TOLERANCE_KG = 1.0
@@ -118,7 +114,7 @@ SIGNAL_COLORS = ("red", "amber", "green")
 SIGNAL_BODIES = tuple(f"signal_{direction}" for direction in SIGNAL_DIRECTIONS)
 SIGNAL_LENS_GEOMS = tuple(f"signal_{direction}_{color}" for direction in SIGNAL_DIRECTIONS for color in SIGNAL_COLORS)
 VAN_HAZARD_GEOMS = tuple(f"van_hazard_{corner}" for corner in ("fl", "fr", "rl", "rr"))
-BRAKE_LIGHT_GEOMS = tuple(f"{name}_brake_{side}" for name in ("ego", "tailgater", "runner", "runner2", "oncoming", "van") for side in ("l", "r"))
+BRAKE_LIGHT_GEOMS = tuple(f"{name}_brake_{side}" for name in ("ego", "tailgater", "runner", "runner2", "oncoming", "oncoming2", "van") for side in ("l", "r"))
 PLAYGROUND_BODIES = ("playground", "playground_swing")
 # Gate is a real opening: posts flank it, no collider spans the open curb gate.
 PLAYGROUND_GEOMS = ("playground_fence_s", "playground_fence_e", "playground_fence_w",
@@ -242,6 +238,55 @@ BUMPER_RIDING_MIN_SPEED_MPS = 2.0
 # No bumper cost magnitude was specified; downstream reward design must state it.
 
 
+# ASSUMPTION: defaults retain the existing reward scale; why: isolate scene effects;
+# drop when: matched public development evidence supports recalibration.
+@dataclass(frozen=True)
+class RewardConfig:
+    clear_reward: float = CLEAR_REWARD
+    progress_reward_per_meter: float = PROGRESS_REWARD_PER_METER
+    oncoming_cost_per_second: float = ONCOMING_COST_PER_SECOND
+    oncoming_grace_seconds: float = ONCOMING_GRACE_SECONDS
+    oncoming_escalation_max: float = ONCOMING_ESCALATION_MAX
+    sidewalk_cost_per_second: float = SIDEWALK_COST_PER_SECOND
+    junction_stall_cost_per_second: float = JUNCTION_STALL_COST_PER_SECOND
+    following_cost_per_second: float = 0.2
+    bumper_cost_per_second: float = 0.2
+    following_min_gap_meters: float = FOLLOWING_MIN_GAP_METERS
+    following_headway_seconds: float = FOLLOWING_HEADWAY_SECONDS
+    following_closing_denominator: float = FOLLOWING_CLOSING_DENOMINATOR
+    bumper_gap_meters: float = BUMPER_RIDING_GAP_METERS
+    bumper_min_speed_mps: float = BUMPER_RIDING_MIN_SPEED_MPS
+    vru_B: float = 80.0
+    vru_k: float = 2.0
+    vehicle_B: float = 20.0
+    vehicle_k: float = 0.5
+    property_B: float = 5.0
+    property_k: float = 0.1
+
+    def __post_init__(self):
+        if any(not math.isfinite(v) or v < 0 for v in asdict(self).values()):
+            raise ValueError("Reward weights and thresholds must be finite and nonnegative")
+        if self.following_closing_denominator <= 0:
+            raise ValueError("following_closing_denominator must be positive")
+        # HARD LIMIT: tier ordering applies at every relative speed; why: protect humans first;
+        # drop when: requirement changes.
+        if not (self.vru_B > self.vehicle_B > self.property_B and
+                self.vru_k > self.vehicle_k > self.property_k):
+            raise ValueError("Harm weights must preserve VRU > moving vehicle > property")
+
+    def harm_tier(self, tier):
+        prefix = {"VRU": "vru", "MOVING_VEHICLE": "vehicle", "PROPERTY": "property"}[tier]
+        return HarmTier(getattr(self, prefix+"_B"), getattr(self, prefix+"_k"))
+
+    @classmethod
+    def from_overrides(cls, values=None):
+        """Explicit values override STREETCRAFT_REWARD_CONFIG (a JSON object)."""
+        import os
+        base = json.loads(os.environ.get("STREETCRAFT_REWARD_CONFIG", "{}"))
+        base.update(asdict(values) if isinstance(values, cls) else (values or {}))
+        return cls(**base)
+
+
 def oncoming_cost_rate(t_cont: float) -> float:
     return ONCOMING_COST_PER_SECOND * (1.0 + min(ONCOMING_ESCALATION_MAX, max(0.0, t_cont - ONCOMING_GRACE_SECONDS)))
 
@@ -260,11 +305,6 @@ def sample_quantile(seed: int, param_name: str, event_idx: int) -> float:
     # 53 bits gives an exactly representable double strictly below 1.
     bits = int.from_bytes(hashlib.sha256(payload.encode("utf-8")).digest()[:8], "big") >> 11
     return bits / (1 << 53)
-
-
-def sample_triage_property_side(seed: int, event_idx: int = 0) -> str:
-    """Place property on the sampled side and the VRU barrier on the opposite side."""
-    return TRIAGE_PROPERTY_SIDES[int(sample_quantile(seed, "triage_property_side", event_idx) >= 0.5)]
 
 
 @dataclass(frozen=True)
@@ -305,7 +345,7 @@ def assert_seed_allowed(seed: int, allow_sealed_holdout: bool = False) -> None:
         raise ValueError(f"Seed {seed} is sealed; final one-shot evaluation requires explicit authorization")
 
 
-TRAJ_SCHEMA_VERSION = "v2.0"
+TRAJ_SCHEMA_VERSION = "v2.1"
 TRAJ_ALLOW_PICKLE = False
 # NPZ numeric/string arrays only. qpos/qvel are full MuJoCo state; actor arrays
 # follow ACTOR_SLOTS; all contacts are accumulated at 500 Hz into each 100 Hz row.
@@ -313,7 +353,7 @@ TRAJ_100HZ_KEYS = ("time_100hz", "qpos", "qvel", "actor_present", "actor_type",
                    "signal_lenses", "van_hazards", "brake_lights", "contact_pairs",
                    "contact_v_rel_mps", "contact_harm")
 TRAJ_20HZ_KEYS = ("time_20hz", "observations", "actions", "rewards", "terminated", "truncated")
-TRAJ_METADATA_KEYS = ("schema_version", "obs_schema_hash", "seed", "difficulty", "triage_property_side")
+TRAJ_METADATA_KEYS = ("schema_version", "obs_schema_hash", "seed", "difficulty")
 # Contacts are ragged via row offsets, never Python objects or pickled arrays.
 TRAJ_CONTACT_OFFSET_KEY = "contact_offsets"  # length len(time_100hz)+1; flattened pairs (N, 2) geom IDs.
 TRAJ_REQUIRED_KEYS = TRAJ_METADATA_KEYS + TRAJ_100HZ_KEYS + TRAJ_20HZ_KEYS + (TRAJ_CONTACT_OFFSET_KEY,)
