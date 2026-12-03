@@ -206,12 +206,11 @@ def train(store, key, device):
             env.close()
 
 
-def dump_rollouts(checkpoint_path, store, output, seeds, bands, device, render=False):
-    if not seeds or any(not 7000 <= s < 8000 for s in seeds):
-        raise ValueError('Rollout seeds must be in 7000..7999')
-    if not bands or any(not np.isfinite(d) or not 0 <= d <= 1 for d in bands):
-        raise ValueError('Rollout difficulties must be finite and in [0,1]')
-    path = checkpoint_path.resolve()
+def load_inference_checkpoint(checkpoint_path, device="cpu"):
+    """Load verified v2 inference weights without allocating the training buffer."""
+    path = Path(checkpoint_path).resolve()
+    if path.name == "model.zip":
+        path = path.parent
     meta = json.loads((path / 'metadata.json').read_text())
     weights = path / 'model.zip'
     if (meta['obs_schema_hash'] != OBS_SCHEMA_HASH or meta['inference_hash'] != inference(meta['config'])
@@ -219,6 +218,30 @@ def dump_rollouts(checkpoint_path, store, output, seeds, bands, device, render=F
         raise ValueError('Checkpoint checksum or inference fingerprint mismatch')
     # SB3 allocates an empty replay ring on inference load. One slot suffices for prediction.
     model = CachedTimedSAC.load(weights, device=device, custom_objects={'buffer_size': 1})
+    return model, meta
+
+
+def record_rollout(model, meta, env, seed, d, trajectory):
+    """Collect and atomically freeze one episode before any replay processing."""
+    obs, _ = env.reset(seed=seed, options=dict(difficulty=d, record_trajectory=True))
+    while True:
+        action, _ = model.predict(obs, deterministic=True)
+        obs, _, term, trunc, _ = env.step(action)
+        if term or trunc:
+            break
+    with tempfile.TemporaryDirectory(dir=trajectory.parent) as tmp:
+        archive = env.save_trajectory(Path(tmp)/'episode.npz', dict(policy='rlpd', **{
+            k: meta[k] for k in ('node_id','inference_hash','model_sha256','timesteps')}))
+        os.replace(archive, trajectory)
+    return trajectory
+
+
+def dump_rollouts(checkpoint_path, store, output, seeds, bands, device, render=False):
+    if not seeds or any(not 7000 <= s < 8000 for s in seeds):
+        raise ValueError('Rollout seeds must be in 7000..7999')
+    if not bands or any(not np.isfinite(d) or not 0 <= d <= 1 for d in bands):
+        raise ValueError('Rollout difficulties must be finite and in [0,1]')
+    model, meta = load_inference_checkpoint(checkpoint_path, device)
     env = UrbanStreetEnv(reward_config=meta['config']['reward_config'])
     output.mkdir(parents=True, exist_ok=True)
     try:
@@ -226,20 +249,11 @@ def dump_rollouts(checkpoint_path, store, output, seeds, bands, device, render=F
             for d in bands:
                 stem = f'{meta["node_id"]}_{meta["timesteps"]}_{seed}_d{d}'
                 trajectory = output / (stem+'.npz')
-                obs, _ = env.reset(seed=seed, options=dict(difficulty=d, record_trajectory=True))
-                while True:
-                    action, _ = model.predict(obs, deterministic=True)
-                    obs, _, term, trunc, _ = env.step(action)
-                    if term or trunc:
-                        break
-                with tempfile.TemporaryDirectory(dir=output) as tmp:
-                    archive = env.save_trajectory(Path(tmp)/'episode.npz', dict(policy='rlpd', **{
-                        k: meta[k] for k in ('node_id','inference_hash','model_sha256','timesteps')}))
-                    os.replace(archive, trajectory)
+                record_rollout(model, meta, env, seed, d, trajectory)
                 videos = []
                 if render:
                     from streetcraft.video import render_archive
-                    videos = render_archive(trajectory, output/stem)['mp4s']
+                    videos = render_archive(trajectory, output/stem, checkpoint=(model, meta))['mp4s']
                 key = meta['node_id']
                 step = MILESTONES.get(meta['timesteps'], str(meta['timesteps']))
                 if key in read_graph(store):
