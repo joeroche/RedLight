@@ -264,21 +264,27 @@ class ReplayScene:
 
         dad, kid = xyz("dad"), xyz("kid_0")
         states = trajectory.dad_state_names[trajectory.flags["dad_state"].astype(int)]
+        # Aim slightly above kid's torso so sprint/escort keeps the street horizon and approaching cars in frame,
+        # while look_back locks onto ego's hood/windshield.
         target = np.where(
-            (states == "look_back")[:, None], self.pose[:, :3] + [0, 0, 0.5], kid + [0, 0, 0.95]
+            (states == "look_back")[:, None], self.pose[:, :3] + [0, 0, 0.85], kid + [0, 0, 1.28]
         )
-        delta = target - (dad + [0, 0, 1.64])
+        delta = target - (dad + [0, 0, 1.66])
+        raw_elev = np.arctan2(delta[:, 2], np.linalg.norm(delta[:, :2], axis=1))
+        # Clamp downward pitch in non-look_back states so Dad POV never stares straight into asphalt.
+        clamped_elev = np.where(states == "look_back", np.clip(raw_elev, -0.22, 0.25), np.clip(raw_elev, -0.14, 0.20))
         angles = np.stack(
             [
                 np.unwrap(np.arctan2(delta[:, 1], delta[:, 0])),
-                np.arctan2(delta[:, 2], np.linalg.norm(delta[:, :2], axis=1)),
+                clamped_elev,
             ],
             axis=1,
         )
         self.gaze = angles.copy()
         for j, dt in enumerate(np.diff(trajectory.times), 1):
             # ASSUMPTION: why: brief head turn avoids cutting on phase boundaries; drop when: recorded head pose.
-            self.gaze[j] = self.gaze[j - 1] + (-np.expm1(-dt / 0.065)) * (angles[j] - self.gaze[j - 1])
+            self.gaze[j] = self.gaze[j - 1] + (-np.expm1(-dt / 0.08)) * (angles[j] - self.gaze[j - 1])
+        self.dad_vel = trajectory.qvel[:, m.joint("dad_free").dofadr[0] : m.joint("dad_free").dofadr[0] + 2]
         self.shell = np.flatnonzero((m.geom_bodyid == self.ego) & (m.geom_contype == 0))
         # MuJoCo normally skips rotation for body-aligned static visuals. The replay
         # shells change orientation after compilation, so use their actual transforms.
@@ -309,13 +315,13 @@ class ReplayScene:
 
     def effects(self, i):
         tr, d = self.tr, self.data
-        # ASSUMPTION: why: four seconds of tire residue reads in moving views; drop when: calibrated asphalt decay.
+        # ASSUMPTION: why: six seconds of tire residue reads in moving views; drop when: calibrated asphalt decay.
         t = tr.times[i]
-        start = tr.times.searchsorted(t - 4)
+        start = tr.times.searchsorted(t - 6.0)
         # Fixed archive-relative sampling makes seeks and different render rates identical.
         for a in range(((start + 4) // 5) * 5, i, 5):
             b = min(a + 5, i)
-            strength = tr.flags["skid_intensity"][a:b].max() * (1 - (t - tr.times[a]) / 4)
+            strength = tr.flags["skid_intensity"][a:b].max() * (1.0 - (t - tr.times[a]) / 6.0)
             if strength <= 0.005:
                 continue
             for p, q in zip(self.wheels[a], self.wheels[b]):
@@ -327,8 +333,8 @@ class ReplayScene:
                 axes = np.column_stack((x, [-x[1], x[0], 0], [0, 0, 1]))
                 self.lamp(
                     (p + q) / 2,
-                    [length * 0.55, 0.105, 0.007],
-                    [0.035, 0.032, 0.03, min(0.85, strength)],
+                    [length * 0.58, 0.135, 0.008],
+                    [0.014, 0.014, 0.018, min(0.92, strength * 1.45)],
                     axes,
                 )
         if tr.flags["van_hazard_on"][i]:
@@ -362,13 +368,16 @@ class ReplayScene:
             dad = d.body("dad").xpos
             yaw, elevation = self.gaze[i]
             direction = np.array([math.cos(yaw), math.sin(yaw)])
-            eye = dad + np.r_[direction * 0.31, 1.64]
+            dad_spd = float(np.linalg.norm(self.dad_vel[i]))
+            # Subtle stride bob during sprint/escort, grounded purely on recorded time/speed.
+            bob = min(0.035, 0.007 * dad_spd) * math.sin(self.tr.times[i] * 11.0)
+            eye = dad + np.r_[direction * 0.24, 1.66 + bob]
             forward = np.r_[direction * math.cos(elevation), math.sin(elevation)]
             up = np.array([0, 0, 1.0])
         else:
             axes = d.xmat[self.ego].reshape(3, 3)
-            eye = ego + axes @ [1.02, 0.22, 0.91]
-            forward = unit(axes @ [1.0, 0.0, -0.15 - pitch])
+            eye = ego + axes @ [0.98, 0.22, 0.95]
+            forward = unit(axes @ [1.0, 0.0, -0.115 - pitch])
             up = axes @ [0.0, -math.sin(roll), math.cos(roll)]
         right = unit(np.cross(forward, up))
         for cam in self.renderer.scene.camera:
@@ -389,8 +398,8 @@ class ReplayScene:
         speed = np.linalg.norm(self.vel[i, :2])
         # A held brake has little load transfer once the recorded car has stopped.
         load = accel if accel >= 0 else accel * math.tanh(speed)
-        pitch = -0.065 * math.tanh(load / 5)
-        roll = 0.075 * math.tanh((speed * self.vel[i, 5] + speed * steer) / 5)
+        pitch = -0.085 * math.tanh(load / 4.5)
+        roll = 0.095 * math.tanh((speed * self.vel[i, 5] + speed * steer) / 4.5)
         tilt = np.empty(4)
         mujoco.mju_euler2Quat(tilt, np.array([roll, pitch, 0.0]), "xyz")
         m.geom_pos[self.shell] = rotate(tilt, self.gait.base_pos[self.shell])
@@ -406,15 +415,28 @@ class ReplayScene:
         if view == "birdseye":
             self.technical(draw, i)
         if view == "driver_pov":
-            # Low instrument binnacle and hood share the replay chassis load.
+            # Sleek dashboard cowl + live telemetry pill aligned with post-hoc pitch/roll.
             h, w = self.height, self.width
-            rise = int(0.12 * w * math.sin(roll))
-            lip = h - 17 + int(pitch * h * 0.2)
+            rise = int(0.08 * w * math.sin(roll))
+            lip = h - 22 + int(pitch * h * 0.22)
             draw.polygon(
-                [(0, lip + rise), (w * 0.14, lip - 4), (w * 0.52, lip - 4 - rise), (w * 0.61, h), (0, h)],
-                fill=(26, 34, 42, 255),
+                [(0, lip + rise), (w * 0.24, lip - 5), (w * 0.56, lip - 2 - rise), (w * 0.64, h), (0, h)],
+                fill=(18, 25, 32, 232),
             )
-            draw.text((10, h - 18), f"{speed * 3.6:04.1f} km/h", font=self.small, fill="#bfe8df")
+            draw.line(
+                [(0, lip + rise), (w * 0.24, lip - 5), (w * 0.56, lip - 2 - rise), (w * 0.64, h)],
+                fill=(66, 86, 102, 210),
+                width=2,
+            )
+            brake_f = max(0.0, min(1.0, -accel / 8.0))
+            throt_f = max(0.0, min(1.0, accel / 3.0))
+            draw.text((12, h - 20), f"{speed * 3.6:04.1f} km/h", font=self.small, fill="#bfe8df")
+            draw.rectangle((86, h - 15, 136, h - 10), fill="#36454f")
+            if brake_f > 0:
+                draw.rectangle((86, h - 15, 86 + int(50 * brake_f), h - 10), fill="#ff7b54")
+            elif throt_f > 0:
+                draw.rectangle((86, h - 15, 86 + int(50 * throt_f), h - 10), fill="#4ed9b4")
+            draw.text((144, h - 20), "BRK" if brake_f > 0.05 else "THR" if throt_f > 0.05 else "CST", font=self.small, fill="#ffd0bf" if brake_f > 0.05 else "#b8efe2")
         self.header(draw, i, view)
         return frame
 
@@ -444,24 +466,29 @@ class ReplayScene:
                     bool(hidden),
                 )
         h = self.height
+        steer, accel = tr.action(tr.times[i])
+        chosen_s = int(np.argmin(np.abs(FAN_STEER - np.clip(steer / 0.45, -1.0, 1.0))))
+        drive_norm = accel / 3.0 if accel >= 0.0 else accel / 8.0
+        chosen_d = int(np.argmin(np.abs(np.array(FAN_DRIVE) - np.clip(drive_norm, -1.0, 1.0))))
+        chosen_k = chosen_d * len(FAN_STEER) + chosen_s
         if self.scores is None:
             label = "Q FAN: NO CHECKPOINT"
         else:
             scores = self.scores[tr.policy_index(tr.times[i])]
             low, high = self.q_range
             # Numeric key uses the same colors as the projected candidate cells.
-            cell = 35
-            x0 = self.width - 7 * cell - 47
-            draw.rectangle((x0 - 6, 45, self.width, 116), fill=(12, 21, 29, 222))
+            cell = 37
+            x0 = self.width - 7 * cell - 49
+            draw.rectangle((x0 - 6, 45, self.width, 116), fill=(12, 21, 29, 224))
             draw.text(
                 (x0, 46), "Q(s,a)    steer right (-1)  to  left (+1)", font=self.small, fill="#dceae9"
             )
             for row, name in enumerate(("Brake", "Coast", "Drive")):
                 draw.text((x0, 63 + 17 * row), name, font=self.small, fill="#cbdce0")
-            for k, (steer, drive) in enumerate(FAN_ACTIONS):
+            for k, (s_val, drive) in enumerate(FAN_ACTIONS):
                 # Concentric bands encode brake / coast / drive. Positive steer points left.
                 radius = 3.5 + 2.4 * (drive + 1)
-                angle = steer * 0.58
+                angle = s_val * 0.58
                 xy = [
                     ground(sensor + r * (math.cos(a) * forward + math.sin(a) * side))
                     for r, a in (
@@ -472,18 +499,18 @@ class ReplayScene:
                     )
                 ]
                 value = (scores[k] - low) / (high - low) if high > low else 0.5
-                color = (int(236 - 186 * value), int(84 + 132 * value), int(70 + 100 * value), 230)
+                color = (int(236 - 186 * value), int(84 + 132 * value), int(70 + 100 * value), 215)
                 row, column = divmod(k, len(FAN_STEER))
+                txt = f"{scores[k]:.2f}" if abs(scores[k]) < 100 else f"{scores[k]:.1f}"
                 draw.text(
-                    (x0 + 41 + column * cell, 63 + 17 * row),
-                    f"{scores[k]:.3g}",
+                    (x0 + 42 + column * cell, 63 + 17 * row),
+                    txt,
                     font=self.small,
-                    fill=(*color[:3], 255),
+                    fill=(255, 255, 255, 255) if k == chosen_k else (*color[:3], 255),
                 )
                 if all(p is not None for p in xy):
-                    draw.polygon(xy, fill=color)
+                    draw.polygon(xy, fill=color, outline=(255, 255, 255, 240) if k == chosen_k else (12, 21, 29, 130))
             label = f"Critic Q  {scores.min():+.2f} to {scores.max():+.2f}    |    brake / coast / drive (outward)"
-        steer, accel = tr.action(tr.times[i])
         draw.rectangle((0, h - 45, self.width, h), fill=(12, 21, 29, 224))
         draw.text((8, h - 44), label, font=self.small, fill="white")
         for k, (name, fraction, color) in enumerate(
@@ -495,6 +522,17 @@ class ReplayScene:
             if fraction > 0:
                 draw.rectangle((x, h - 10, x + 82 * min(1, fraction), h - 6), fill=color)
         draw.text((211, h - 26), "70 m rays   visible / dashed hidden", font=self.small, fill="#9ce4d8")
+        badges = []
+        if tr.flags["horn_active"][i] > 0.5:
+            badges.append(("HORN", "#ffcf56"))
+        if tr.flags["high_beam_active"][i] > 0.5:
+            badges.append(("BEAM", "#fff2a6"))
+        if tr.flags["skid_intensity"][i] > 0.15:
+            badges.append(("SKID", "#ff8a65"))
+        bx = 445
+        for tag, col in badges:
+            draw.text((bx, h - 26), tag, font=self.small, fill=col)
+            bx += 46
 
     def header(self, draw, i, view):
         tr = self.tr
