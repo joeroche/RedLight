@@ -10,7 +10,7 @@ from streetcraft import ilab
 from streetcraft.exp_graph import edit, node, read_graph
 from streetcraft.sac_rlpd import reprice
 from streetcraft.sweep import ARMS, BASE, branch, inference
-from streetcraft.train_v2 import dump_rollouts
+from streetcraft.train_v2 import checkpoint, dump_rollouts, pointer
 from streetcraft.v2_contract import RewardConfig
 from streetcraft.vector_env import make_v2_vec
 
@@ -68,6 +68,33 @@ class Stage3Tests(unittest.TestCase):
                  - .002*cfg.oncoming_cost_per_second*(1+min(cfg.oncoming_escalation_max,max(0,3.-cfg.oncoming_grace_seconds))))
         second = cfg.progress_reward_per_meter + cfg.clear_reward - 4. - .002*cfg.oncoming_cost_per_second
         np.testing.assert_allclose(result,[first,second],rtol=1e-6)
+
+    def test_interrupted_checkpoint_preserves_published_milestones(self):
+        class Writer:
+            fail = False
+
+            def save(self, path):
+                path.write_bytes(b'weights')
+                if self.fail:
+                    raise OSError('interrupted model save')
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            model = Writer()
+            first = checkpoint(model, out, '400k', {})
+            pointer(out, 'latest', first)
+            pointer(out, 'best_val', first)
+            model.fail = True
+            with self.assertRaisesRegex(OSError, 'interrupted model save'):
+                checkpoint(model, out, '750k', {})
+            self.assertFalse((out/'750k').exists())
+            self.assertEqual((out/'latest').resolve(), first.resolve())
+            model.fail = False
+            for step in ('750k', '1M'):
+                pointer(out, 'latest', checkpoint(model, out, step, {}))
+            self.assertEqual((out/'latest').resolve(), (out/'1M').resolve())
+            self.assertEqual((out/'best_val').resolve(), first.resolve())
+            self.assertEqual(len(list(out.rglob('model.zip'))), 3)
 
     def test_quota_and_sbatch_transport_with_temporary_graph(self):
         path = Path(__file__).resolve().parents[1]/'scripts/launch_ilab_sweep.py'

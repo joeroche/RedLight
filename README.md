@@ -146,3 +146,5 @@ The v2 learner uses fixed-scale observations and a three-band witness bank. The 
 ```
 
 Add `--render-mp4s` to the rollout command for post-hoc bird's-eye and driver views. The graph records each archive and video on its run, checkpoint and evaluation receipt. A public smoke checks execution and file compatibility. Use the matched 400k, 750k and 1M receipts to assess recovery and late collapse.
+
+**December 3, 2026 local receipt.** Source `c6a7716593fe6df05ae4e5b01c4e485dbc9dd42e` produced the verified Stage 3 run. The frozen bank SHA-256 is `3b043f0b5d67bbe99f694cffa10a4553af765417aff20e7d73d79fba275a9004`. Two independent collections matched on all transition arrays. The witness cleared 74 of 96 episodes. The CPU reference smoke made 48 optimizer updates in 32 online transitions. It collided in all six public evaluation cases. Its three reloaded development trajectories reproduced the recorded returns. See `runs/exp_graph/GRAPH.md`, `runs/exp_graph/checkpoints/A_ref_s0_local_smoke/32/metadata.json`, and `runs/exp_graph/rollouts/`. Batch SSH denied login. The eight 1M-step runs await iLab submission.
