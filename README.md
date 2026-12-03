@@ -1,6 +1,8 @@
-# RedLight
+# RedLight (streetcraft)
 
-A Python urban driving simulator built with MuJoCo and Gymnasium. The scene contains a red-light runner, a rear follower, a crosswalk crowd, oncoming traffic, and a cyclist/shoulder encounter.
+A Python urban driving simulator built with MuJoCo and Gymnasium. Read [VISION.md](VISION.md) for the defensive-recovery vision and [PRD.md](PRD.md) for the three-tier Sim v2 target and behavioral evaluations. [IDEAS_BACKLOG.md](IDEAS_BACKLOG.md) is optional creative scope. Notion owns durable vision, human tasks, ideas, and dated receipts; this repo owns technical specs and raw evidence.
+
+The technical notes below describe the existing Streetcraft baseline, not completed Sim v2 features. The baseline scene contains a red-light runner, a rear follower, a crosswalk crowd, oncoming traffic, and a cyclist/shoulder encounter. Run `./scripts/brief.sh` for recent commits, working-tree status, the PRD, and the newest results-table summary.
 
 The Python package is `streetcraft`. Both `redlight-*` and `streetcraft-*` command names are available after installation.
 
