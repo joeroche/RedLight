@@ -1,0 +1,97 @@
+"""Stage 3 public seed, lineage, reward repricing and scheduler regression checks."""
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+from streetcraft import ilab
+from streetcraft.exp_graph import edit, node, read_graph
+from streetcraft.sac_rlpd import reprice
+from streetcraft.sweep import ARMS, BASE, branch, inference
+from streetcraft.train_v2 import dump_rollouts
+from streetcraft.v2_contract import RewardConfig
+from streetcraft.vector_env import make_v2_vec
+
+
+class Stage3Tests(unittest.TestCase):
+    def test_sb3_algorithm_seed_and_auto_reset_cannot_escape_train_split(self):
+        env = make_v2_vec(RewardConfig(), run_seed=1)
+        self.addCleanup(env.close)
+        env.seed(0)
+        first = env.reset().copy()
+        first_seed = env.get_attr('episode_seed')[0]
+        self.assertGreaterEqual(first_seed, 10000)
+        self.assertEqual(first.shape, (1, 496))
+        env.env_method('__setattr__', 'steps', 1199)
+        _, _, done, _ = env.step(np.array([[0, 0]]))
+        self.assertTrue(done[0])
+        self.assertGreaterEqual(env.get_attr('episode_seed')[0], 10000)
+        self.assertNotEqual(first_seed, env.get_attr('episode_seed')[0])
+        self.assertIsNone(env.get_attr('recorder')[0])
+        fixed = make_v2_vec(RewardConfig(), cases=[(6000,.2),(6001,.7)])
+        self.addCleanup(fixed.close)
+        fixed.seed(1)
+        fixed.reset()
+        self.assertEqual(fixed.get_attr('episode_seed'), [6000,6001])
+        with self.assertRaisesRegex(ValueError, '7000'):
+            dump_rollouts(None,None,None,[8000],[.2],'cpu')
+
+    def test_swaps_branch_from_reference_and_preserve_bank(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with edit(tmp) as nodes:
+                node(nodes,'ref',None,'baseline_run','architecture','Reference',BASE,bank_hash='frozen')
+                for key,(axis,hyp,delta) in ARMS.items():
+                    child = branch(nodes,key,'ref',axis,hyp,delta)
+                    self.assertEqual(child['bank_hash'],'frozen')
+                    self.assertEqual(child['parent_id'],'ref')
+                    self.assertEqual(set(child['delta_from_parent']),set(delta))
+                    self.assertEqual(child['eval_metrics'],{})
+                    if axis in ('legality','harm'):
+                        self.assertNotEqual(child['inference_hash'], inference(BASE))
+            before = read_graph(tmp)
+            with self.assertRaisesRegex(ValueError, 'Cycle'):
+                with edit(tmp) as nodes:
+                    nodes['ref']['parent_id'] = 'ref'
+            self.assertEqual(before, read_graph(tmp))
+            self.assertIn('flowchart LR',(Path(tmp)/'GRAPH.md').read_text())
+
+    def test_reward_repricing_counts_substeps_and_first_contacts(self):
+        z = dict(features=np.array([[10., 0, .2, .4],[1.,1,0,0]]),
+                 follow=np.array([[0,1.,10.,2.],[1,50.,10.,11.]]),
+                 oncoming=np.array([[0,3.],[1,.1]]), impacts=np.array([[0,0,1,4.],[1,0,0,1.]]), physics_dt=.002)
+        cfg = RewardConfig(vru_k=4.,bumper_cost_per_second=.5)
+        result = reprice(z,cfg).ravel()
+        first = (10*cfg.progress_reward_per_meter - .2*cfg.sidewalk_cost_per_second - .4*cfg.junction_stall_cost_per_second
+                 - .002*(cfg.following_cost_per_second+.5) - cfg.vru_B - 16.
+                 - .002*cfg.oncoming_cost_per_second*(1+min(cfg.oncoming_escalation_max,max(0,3.-cfg.oncoming_grace_seconds))))
+        second = cfg.progress_reward_per_meter + cfg.clear_reward - 4. - .002*cfg.oncoming_cost_per_second
+        np.testing.assert_allclose(result,[first,second],rtol=1e-6)
+
+    def test_quota_and_sbatch_transport_with_temporary_graph(self):
+        path = Path(__file__).resolve().parents[1]/'scripts/launch_ilab_sweep.py'
+        spec = importlib.util.spec_from_file_location('launch',path)
+        launch = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(launch)
+        self.assertEqual(launch.capacity('fs 20 100 120 0 0 0','fs'),(20480,102400))
+        with self.assertRaises(ValueError):
+            launch.capacity('fs 20 0 0 0 0 0','fs')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            graph = root/'graph'
+            graph.mkdir()
+            (root/'source.tar').write_bytes(b'source')
+            (graph/'demo_bank.npz').write_bytes(b'test bank')
+            with edit(graph) as nodes:
+                node(nodes,'test_arm',None,'baseline_run','architecture','test',BASE,status='ready_for_ilab',
+                     bank_hash=ilab.file_hash(graph/'demo_bank.npz'))
+            opts = dict(arms=['test_arm'],partition='test',gpu='test_A6000',memory='16G',walltime='24:00:00',python='python')
+            with patch.object(ilab,'command',side_effect=['','12345']) as mock:
+                self.assertEqual(ilab.submit(root,opts),{'test_arm':'12345'})
+                self.assertEqual(ilab.submit(root,opts),{'test_arm':'12345'})
+                self.assertEqual(mock.call_count,2)
+                args=mock.call_args.args
+                self.assertNotIn('-c',args)
+                self.assertFalse(any('--cpus-per-task' in a for a in args))
+                self.assertIn('--parsable',args)

@@ -121,6 +121,7 @@ def render_archive(archive, output_prefix, duration_s=60., fps=10, width=640, he
             raise ValueError('Archive observation schema mismatch')
         import json
         metadata=json.loads(str(z['metadata_json']))
+        policy_label = 'RLPD / STRUCTURED OBS' if metadata.get('policy') == 'rlpd' else 'SCRIPTED / PRIVILEGED STATE'
         model=mujoco.MjModel.from_xml_string(build_v2_scene_xml(metadata.get('enable_potholes',False)))
         data=mujoco.MjData(model)
         gait=ReplayGait(model)
@@ -152,7 +153,7 @@ def render_archive(archive, output_prefix, duration_s=60., fps=10, width=640, he
                         frame=renderer.render()
                         label=Image.fromarray(frame)
                         ImageDraw.Draw(label).text((10,10),
-                            f"SCRIPTED / PRIVILEGED STATE   seed={int(z['seed'])}   difficulty={float(z['difficulty']):.2f}   t={times[i]:.2f}s",
+                            f"{policy_label}   seed={int(z['seed'])}   difficulty={float(z['difficulty']):.2f}   t={times[i]:.2f}s",
                             fill='white',stroke_width=1,stroke_fill='black')
                         frame=np.asarray(label)
                         proc.stdin.write(frame.tobytes())

@@ -87,12 +87,15 @@ class StratifiedDemoBank:
         object.__setattr__(self, "bank_hash", digest.hexdigest())
 
     @classmethod
-    def build(cls, env, controller_factory, seed=6000):
+    def build(cls, env, controller_factory, seed=1000):
         """Collect 96 complete episodes: 32 in each equal difficulty band.
 
         The caller supplies a state-feedback controller factory, resets its state
         per episode, and owns the environment. No replay pickle is written.
         """
+        # HARD LIMIT: why: reserve validation and development for evaluation; drop when: requirement changes.
+        if not 1000 <= seed <= 5000 - 3 * DEMO_EPISODES_PER_BAND:
+            raise ValueError("Demo seeds must fit in 1000..4999")
         rows = {k: [] for k in ("observations", "actions", "rewards", "next_observations", "bootstrap_masks")}
         lengths, difficulties = [], []
         for band in range(3):
@@ -114,6 +117,29 @@ class StratifiedDemoBank:
                 difficulties.append(difficulty)
         return cls(**rows, episode_lengths=lengths, difficulties=difficulties)
 
+    @classmethod
+    def load(cls, path, reward_config=None):
+        """Load the frozen archive. Reprice identical transitions for each reward MDP."""
+        from streetcraft.exp_graph import physics_hash
+        config = RewardConfig.from_overrides(reward_config)
+        with np.load(path, allow_pickle=False) as z:
+            if str(z["physics_hash"]) != physics_hash():
+                raise ValueError("Frozen demo physics source mismatch")
+            lengths, seeds, difficulties = z["episode_lengths"], z["seeds"], z["difficulties"]
+            # HARD LIMIT: why: every arm uses the same public 32/32/32 split; drop when: requirement changes.
+            if (str(z["obs_schema_hash"]) != OBS_SCHEMA_HASH or seeds.shape != (96,)
+                    or len(set(seeds)) != 96 or seeds.dtype.kind not in "iu"
+                    or seeds.min() < 1000 or seeds.max() >= 5000 or len(lengths) != 96
+                    or [_stratum(d) for d in difficulties].count("low") != 32
+                    or [_stratum(d) for d in difficulties].count("medium") != 32
+                    or len(difficulties) != 96):
+                raise ValueError("Invalid frozen v2 demo split or observation schema")
+            original = RewardConfig(**json.loads(str(z["reward_config"])))
+            rewards = z["rewards"] if config == original else reprice(z, config)
+            return cls(observations=z["observations"], next_observations=z["next_observations"],
+                       actions=z["actions"], rewards=rewards, bootstrap_masks=z["bootstrap_masks"],
+                       episode_lengths=lengths, difficulties=difficulties)
+
     def sample_indices(self) -> np.ndarray:
         """Choose episodes uniformly with replacement, then a uniform row in each."""
         rows = []
@@ -121,6 +147,28 @@ class StratifiedDemoBank:
             starts, lengths = table[np.random.randint(len(table), size=quota)].T
             rows.append(starts + np.random.randint(lengths))
         return np.concatenate(rows)
+
+
+def reprice(archive, cfg):
+    """Evaluate the simulator's reward equation on recorded physical substeps."""
+    progress, clear, sidewalk_s, stall_s = archive["features"].T
+    rewards = (progress * cfg.progress_reward_per_meter + clear * cfg.clear_reward
+               - sidewalk_s * cfg.sidewalk_cost_per_second - stall_s * cfg.junction_stall_cost_per_second)
+    dt = float(archive["physics_dt"])
+    row, time = archive["oncoming"].T
+    escalation = np.clip(time - cfg.oncoming_grace_seconds, 0, cfg.oncoming_escalation_max)
+    np.add.at(rewards, row.astype(int), -cfg.oncoming_cost_per_second * (1 + escalation) * dt)
+    row, gap, vx, speed = archive["follow"].T
+    safe = np.maximum(cfg.following_min_gap_meters, cfg.following_headway_seconds * np.maximum(0, vx)
+                      + np.maximum(0, vx - speed)**2 / cfg.following_closing_denominator)
+    cost = cfg.following_cost_per_second * (gap < safe)
+    cost += cfg.bumper_cost_per_second * ((gap < cfg.bumper_gap_meters) & (vx > cfg.bumper_min_speed_mps))
+    np.add.at(rewards, row.astype(int), -cost * dt)
+    row, tier, first, speed2 = archive["impacts"].T
+    base = np.array([cfg.vru_B, cfg.vehicle_B, cfg.property_B])
+    coeff = np.array([cfg.vru_k, cfg.vehicle_k, cfg.property_k])
+    np.add.at(rewards, row.astype(int), -(first * base[tier.astype(int)] + speed2 * coeff[tier.astype(int)]))
+    return rewards.astype(np.float32)[:, None]
 
 
 class MixedReplayBuffer(ReplayBuffer):

@@ -26,6 +26,7 @@ from streetcraft.legacy.actors import projected_geom_extent
 from streetcraft.config import ScenarioConfig
 from streetcraft.legacy.env import UrbanStreetEnv
 from streetcraft.vector_env import ReplayVecNormalize
+from streetcraft.sac_rlpd import CachedEntropyFloorMixin
 from streetcraft.legacy.video import make_yield_policy, policy_reactive_gauntlet, record_scenario
 
 CASES = tuple((p, c, d, b) for p in ("ns", "sn") for c, d in ((True, 1), (True, -1), (False, 0)) for b in ((False, True) if p == "sn" else (False,)))  # HARD LIMIT: explicit mode matrix, no obsolete runner labels.
@@ -82,6 +83,10 @@ class TimedSAC(SAC):
         self.gradient_seconds = getattr(self, "gradient_seconds", 0.0) + time.perf_counter() - started
         if hasattr(self, "runtime_callback"):
             self.runtime_callback.maybe_evaluate()
+
+
+class CachedTimedSAC(CachedEntropyFloorMixin, TimedSAC):
+    """Native v2 learner with cached entropy floor and post-update timing."""
 
 
 def case_options(index):
@@ -699,8 +704,14 @@ def build_parser():
 
 
 def main():
+    route = argparse.ArgumentParser(add_help=False)
+    route.add_argument('--sim', choices=('v2', 'legacy'), default='legacy')
+    selection, remaining = route.parse_known_args()
+    if selection.sim == 'v2':
+        from streetcraft.train_v2 import main as v2_main
+        return v2_main(remaining)
     parser = build_parser()
-    args=parser.parse_args()
+    args=parser.parse_args(remaining)
     if args.eval_dev_suite and not args.eval_checkpoint:
         parser.error('--eval-dev-suite requires --eval-checkpoint')
     nonnegative = (args.lr, args.lr_end, args.ent_coef_min, args.ent_coef_min_end, args.off_lane_cost,

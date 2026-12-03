@@ -116,3 +116,33 @@ weights are incompatible.
 `runs/`, `checkpoints/`, and `.viz/` stay ignored. Keep failed attempts as evidence.
 Notion holds short dated receipts; raw test logs, trajectories, MP4s, and contact
 sheets remain in the repository workspace.
+
+## Stage 3 experiment graph and native SAC
+
+Run the following commands from the repository root. The graph, bank, checkpoint weights and Cinema archives live under the ignored `runs/exp_graph/` directory. On a new checkout, build the bank once with `.venv/bin/python scripts/build_v2_bank.py`, then initialize the graph with `.venv/bin/python scripts/exp_graph.py init`. An existing bank is immutable. The initial graph contains the four architecture arms and four fresh-training swaps.
+
+```sh
+.venv/bin/python scripts/exp_graph.py tree
+.venv/bin/python scripts/exp_graph.py show A_ref_s0
+.venv/bin/python scripts/exp_graph.py diff A_ref_s0 swap_legality_strict --config-only
+.venv/bin/python scripts/exp_graph.py spawn my_swap --parent A_ref_s0 --axis legality \
+  --hypothesis 'Longer oncoming grace permits a short evasive swerve.' \
+  --set '{"reward_config":{"oncoming_grace_seconds":3.5}}'
+.venv/bin/python scripts/launch_ilab_sweep.py --dry-run
+.venv/bin/python scripts/launch_ilab_sweep.py
+.venv/bin/python scripts/launch_ilab_sweep.py --refresh
+```
+
+The launcher checks home storage quota, node resources, typed A6000 GRES, existing jobs and the Python runtime before upload. It accepts an existing cluster interpreter via `--python /absolute/venv/bin/python`. It freezes a checksummed source archive and bank under `~/streetcraft-stage3/`. Each allocation unpacks private source into scratch and writes its own checkpoints. Use `--nodes my_swap` to launch a prepared child. Refresh with the same node selection to pull scheduler states, metrics and remote artifact paths. A job ID with an empty metric table means the evaluation is still pending. The remote preflight receipt records measured quota and scheduler inventory. An ambiguous submission stays marked `submitting` for reconciliation with Slurm.
+
+The v2 learner uses fixed-scale observations and a three-band witness bank. The bank records physical reward inputs so swaps can recompute demo labels without changing transitions. Each checkpoint stores model weights, optimizers, a SHA-256 checksum, resolved reward settings, per-seed validation and development results, timing, and the minimum twin-critic Q over fixed state/action pairs. Fresh runs use the full learning schedule across all three milestones. The `best_val` and `latest` links share the retained milestone files. The v2 checkpoints support inference and post-hoc evaluation. Exact continuation of the online replay ring is available only in the legacy training path.
+
+```sh
+.venv/bin/streetcraft-train --sim v2 --node A_ref_s0 --child local_example \
+  --timesteps 32 --learning-starts 8 --buffer-size 256 --n-envs 1 --eval-seeds-per-band 1
+.venv/bin/streetcraft-train --sim v2 \
+  --eval-checkpoint runs/exp_graph/checkpoints/local_example/latest \
+  --dump-rollouts runs/exp_graph/rollouts --dev-seeds 7000 --difficulties .2 .7 1
+```
+
+Add `--render-mp4s` to the rollout command for post-hoc bird's-eye and driver views. The graph records each archive and video on its run, checkpoint and evaluation receipt. A public smoke checks execution and file compatibility. Use the matched 400k, 750k and 1M receipts to assess recovery and late collapse.
