@@ -7,7 +7,7 @@ import torch
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
 from streetcraft.config import ScenarioConfig
-from streetcraft.env import UrbanStreetEnv
+from streetcraft.legacy.env import UrbanStreetEnv
 from streetcraft.train_ppo import (
     DEMO_SEEDS, ONLINE_SEEDS, STATS_SEEDS, TimedSAC, make_env_fn, seed_replay,
 )

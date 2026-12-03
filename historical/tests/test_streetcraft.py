@@ -8,8 +8,8 @@ import numpy as np
 
 from streetcraft import ScenarioConfig, UrbanStreetEnv
 from streetcraft.config import EpisodeParams
-from streetcraft.env import is_kinematically_solvable
-from streetcraft.video import (
+from streetcraft.legacy.env import is_kinematically_solvable
+from streetcraft.legacy.video import (
     make_hold_speed_policy,
     policy_brake_in_lane,
     make_yield_policy,

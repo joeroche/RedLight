@@ -5,9 +5,9 @@ import unittest
 from unittest.mock import patch
 import mujoco
 import numpy as np
-from streetcraft.actors import body_world_vel, projected_geom_extent
+from streetcraft.legacy.actors import body_world_vel, projected_geom_extent
 from streetcraft.config import EpisodeParams, ScenarioConfig
-from streetcraft.env import UrbanStreetEnv, is_kinematically_solvable
+from streetcraft.legacy.env import UrbanStreetEnv, is_kinematically_solvable
 
 
 class TrafficRegimeTests(unittest.TestCase):

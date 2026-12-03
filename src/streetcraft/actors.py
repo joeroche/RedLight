@@ -9,11 +9,11 @@ import math
 import mujoco
 import numpy as np
 
-from streetcraft.config import EpisodeParams, RoadSpec, ScenarioConfig
+from streetcraft import v2_contract as v2
 
 
 WHEEL_RADIUS = 0.33
-CAR_MASS_KG = 1468.0  # ASSUMPTION: legacy force-conversion calibration; actual subtree mass is 1584.62 kg. Derive from model before recalibration.
+CAR_MASS_KG = v2.EGO_TARGET_MASS_KG  # HARD LIMIT: physical v2 mass; drop when: model mass changes.
 BASE_WHEEL_DAMPING = 0.15
 MAX_BRAKE_DAMPING = 280.0
 BRAKE_OFF_RGBA = np.array([0.38, 0.04, 0.04, 1.0], dtype=np.float32)
@@ -51,6 +51,8 @@ def projected_geom_extent(model: mujoco.MjModel, data: mujoco.MjData, gid: int, 
         return float(size[0] + size[1] * abs(local[2]))  # HARD LIMIT: unit-axis capsule support adds sphere radius to projected axial half-segment.
     if kind == mujoco.mjtGeom.mjGEOM_SPHERE:
         return float(size[0])
+    if kind == mujoco.mjtGeom.mjGEOM_ELLIPSOID:
+        return float(np.linalg.norm(local * size))
     raise ValueError(f"Unsupported traffic hull geometry: {kind}")
 
 
@@ -165,108 +167,6 @@ class CarHandles:
         return braking
 
 
-@dataclass
-class CyclistHandles:
-    """Cached MuJoCo IDs for a slide+hinge animated cyclist actor."""
-
-    name: str
-    body_id: int
-    vx_act: int
-    vy_act: int
-    z_act: int | None
-    yaw_act: int
-    wf_act: int
-    wr_act: int
-    leg_l_act: int
-    leg_r_act: int
-    x_qpos: int
-    y_qpos: int
-    z_qpos: int | None
-    yaw_qpos: int
-    x_dof: int
-    y_dof: int
-    cfg_x: float
-    cfg_y: float
-
-    @classmethod
-    def from_model(
-        cls,
-        model: mujoco.MjModel,
-        name: str,
-        cfg_x: float,
-        cfg_y: float,
-        with_z_slide: bool = False,
-    ) -> CyclistHandles:
-        z_act = int(model.actuator(f"{name}_z_act").id) if with_z_slide else None
-        z_qpos = int(model.jnt_qposadr[model.joint(f"{name}_z").id]) if with_z_slide else None
-        return cls(
-            name=name,
-            body_id=model.body(name).id,
-            vx_act=int(model.actuator(f"{name}_vx").id),
-            vy_act=int(model.actuator(f"{name}_vy").id),
-            z_act=z_act,
-            yaw_act=int(model.actuator(f"{name}_yaw_act").id),
-            wf_act=int(model.actuator(f"{name}_wf_v").id),
-            wr_act=int(model.actuator(f"{name}_wr_v").id),
-            leg_l_act=int(model.actuator(f"{name}_leg_l_act").id),
-            leg_r_act=int(model.actuator(f"{name}_leg_r_act").id),
-            x_qpos=int(model.jnt_qposadr[model.joint(f"{name}_x").id]),
-            y_qpos=int(model.jnt_qposadr[model.joint(f"{name}_y").id]),
-            z_qpos=z_qpos,
-            yaw_qpos=int(model.jnt_qposadr[model.joint(f"{name}_yaw").id]),
-            x_dof=int(model.jnt_dofadr[model.joint(f"{name}_x").id]),
-            y_dof=int(model.jnt_dofadr[model.joint(f"{name}_y").id]),
-            cfg_x=cfg_x,
-            cfg_y=cfg_y,
-        )
-
-    def reset_state(
-        self,
-        data: mujoco.MjData,
-        x: float,
-        y: float,
-        z: float,
-        yaw: float,
-        vx: float,
-        vy: float,
-    ) -> None:
-        data.qpos[self.x_qpos] = x - self.cfg_x
-        data.qpos[self.y_qpos] = y - self.cfg_y
-        if self.z_qpos is not None:
-            data.qpos[self.z_qpos] = z
-        data.qpos[self.yaw_qpos] = yaw
-        data.qvel[self.x_dof] = vx
-        data.qvel[self.y_dof] = vy
-
-    def apply_velocity(
-        self,
-        model: mujoco.MjModel,
-        data: mujoco.MjData,
-        vx: float,
-        vy: float,
-        yaw: float,
-        sim_time: float,
-        z_target: float | None = None,
-    ) -> None:
-        data.ctrl[self.vx_act] = vx
-        data.ctrl[self.vy_act] = vy
-        data.ctrl[self.yaw_act] = yaw
-        if self.z_act is not None and z_target is not None:
-            data.ctrl[self.z_act] = z_target
-        cur_vx, cur_vy, _ = body_world_vel(model, data, self.body_id)
-        spd = math.hypot(cur_vx, cur_vy)
-        wheel_omega = spd / 0.34
-        data.ctrl[self.wf_act] = wheel_omega
-        data.ctrl[self.wr_act] = wheel_omega
-        if spd > 0.25:
-            pedal_phase = 5.5 * sim_time
-            data.ctrl[self.leg_l_act] = 0.42 * math.sin(pedal_phase)
-            data.ctrl[self.leg_r_act] = -0.42 * math.sin(pedal_phase)
-        else:
-            data.ctrl[self.leg_l_act] = 0.0
-            data.ctrl[self.leg_r_act] = 0.0
-
-
 def lane_steer_command(
     x: float,
     y: float,
@@ -287,431 +187,824 @@ def lane_steer_command(
     return float(np.clip(k_yaw * yaw_err - k_lat * lat_err, -0.38, 0.38))
 
 
-def pedestrian_social_speed(
-    index: int, preferred_speed: float, positions: np.ndarray,
-    velocities: np.ndarray, directions: np.ndarray,
-) -> float:
-    """Match nearby walkers ahead using their current measured motion only."""
-    direction = float(directions[index])
-    speed = abs(preferred_speed)
-    for other in range(len(positions)):
-        if other == index or directions[other] != direction:
-            continue
-        delta = positions[other] - positions[index]
-        ahead = direction * float(delta[1])
-        lateral = abs(float(delta[0]))
-        weight = math.exp(-(lateral / 1.5) ** 2 - (ahead / 3.0) ** 2)  # ASSUMPTION: companion influence decays over 1.5 m laterally and 3 m forward; tune against filmed groups.
-        weight *= min(1.0, max(0.0, ahead / 0.05))  # ASSUMPTION: fade influence within 5 cm ahead; walkers behind must not slow leaders.
-        lead_speed = max(0.0, direction * float(velocities[other]))  # HARD LIMIT: backward leader motion cannot request reverse walking.
-        follow_speed = max(0.0, lead_speed + (ahead - 0.8) / 1.0)  # ASSUMPTION: maintain 0.8 m longitudinal spacing with a 1 s closing response; validate contacts.
-        speed = min(speed, (1.0 - weight) * abs(preferred_speed) + weight * follow_speed)
-    return direction * speed
+@dataclass(frozen=True)
+class _FreeActor:
+    body_id: int
+    qpos: int
+    dof: int
+    mass: float
+
+    @classmethod
+    def from_model(cls, model: mujoco.MjModel, name: str) -> _FreeActor:
+        body_id = model.body(name).id
+        joint_id = model.joint(f"{name}_free").id
+        return cls(body_id, int(model.jnt_qposadr[joint_id]), int(model.jnt_dofadr[joint_id]),
+                   float(model.body_subtreemass[body_id]))
 
 
-class TrafficCoordinator:
-    """Drives tailgater, two-phase runner, oncoming, 5 pedestrians, and both cyclists at 50 Hz."""
+@dataclass(frozen=True)
+class _LeadReading:
+    gap: float = math.inf
+    speed: float = 0.0
 
-    def __init__(self, model: mujoco.MjModel, cfg: ScenarioConfig, road: RoadSpec) -> None:
+
+@dataclass(frozen=True)
+class _RiderPlan:
+    lane: float
+    speed: float
+    phase: float
+    frequency: float
+    notice_gap: float
+    glance_time: float
+    merge_time: float
+    merge: bool
+    merge_offset: float
+
+
+_V2_CARS = ("ego", "tailgater", "runner", "runner2", "oncoming")
+_V2_CYCLISTS = ("cross_cyc", "cyc_0", "cyc_1")
+_V2_HUMANS = ("kid_0", "kid_1", "dad", "mom", "ped_0", "triage_vru")
+_FAMILY = ("kid_0", "kid_1", "dad", "mom")
+_LIT_SIGNAL = {
+    "red": (0.98, 0.14, 0.12, 1.0),
+    "amber": (1.0, 0.68, 0.10, 1.0),
+    "green": (0.12, 0.95, 0.34, 1.0),
+}
+_DIM_SIGNAL = {
+    "red": (0.28, 0.04, 0.04, 1.0),
+    "amber": (0.28, 0.20, 0.04, 1.0),
+    "green": (0.05, 0.24, 0.08, 1.0),
+}
+_SIGNAL_CYCLE = (
+    ("EW_GREEN", "green", "red"),
+    ("EW_AMBER", "amber", "red"),
+    ("ALL_RED_EW_TO_NS", "red", "red"),
+    ("NS_GREEN", "red", "green"),
+    ("NS_AMBER", "red", "amber"),
+    ("ALL_RED_NS_TO_EW", "red", "red"),
+)
+
+
+class V2Actors:
+    """100 Hz Sim v2 actor controller for one scene model/data pair.
+
+    The environment owns ego controls and runs five physics steps after each
+    update(). Call record_contacts() after each physics step to latch all fatal
+    VRU contacts, including contacts shorter than one actor tick.
+
+    HARD LIMIT: mission speed/delay bands and bounded control forces below keep
+    acceleration finite; why: causal physical motion; drop when: requirement changes.
+    ASSUMPTION: waypoint and controller gains are public development hypotheses;
+    drop when: measured contact/trajectory evidence supports another local controller.
+    """
+
+    def __init__(self, model: mujoco.MjModel, data: mujoco.MjData) -> None:
         self.model = model
-        self.cfg = cfg
-        self.road = road
-        self.episode = EpisodeParams.from_config(cfg)
-
-        self.ego = CarHandles.from_model(model, "ego")
-        self.tailgater = CarHandles.from_model(model, "tailgater")
-        self.oncoming = CarHandles.from_model(model, "oncoming")
-        self.runner = CarHandles.from_model(model, "runner")
-        self.blocker = CarHandles.from_model(model, "blocker")
-        self.sidewalk_ped_id = model.body("sidewalk_ped").id
-        self._ped_latches = [False] * 5  # HARD LIMIT: five crosswalk actor slots.
-        self._runner_dodge = False
-        self._runner_target_x = road.cross_south_lane_x
-
-        self.cyc_cross = CyclistHandles.from_model(
-            model, "cyc_cross", cfg.cross_cyc_x, cfg.cross_cyc_y, with_z_slide=False
-        )
-        self.cyc_sidewalk = CyclistHandles.from_model(
-            model, "cyc_sidewalk", cfg.sidewalk_cyc_x, cfg.sidewalk_cyc_y, with_z_slide=True
-        )
-
-        self.peds: list[dict[str, int]] = []
-        for idx in range(5):
-            name = f"ped_{idx}"
-            self.peds.append(
-                {
-                    "body": model.body(name).id,
-                    "vx": model.actuator(f"{name}_vx").id,
-                    "vy": model.actuator(f"{name}_vy").id,
-                    "yaw": model.actuator(f"{name}_yaw_act").id,
-                    "height": model.actuator(f"{name}_z_act").id,
-                    "leg_l": model.actuator(f"{name}_leg_l_act").id,
-                    "leg_r": model.actuator(f"{name}_leg_r_act").id,
-                    "yqpos": int(model.jnt_qposadr[model.joint(f"{name}_y").id]),
-                    "ydof": int(model.jnt_dofadr[model.joint(f"{name}_y").id]),
-                    "yaw_qpos": int(model.jnt_qposadr[model.joint(f"{name}_yaw").id]),
-                }
-            )
-
-        self.pedestrian_controls = {
-            name: tuple(model.actuator(f"{name}_{suffix}").id for suffix in
-                        ("vx", "vy", "z_act", "yaw_act", "roll_act", "pitch_act", "leg_l_act", "leg_r_act"))
-            for name in ("sidewalk_ped", *(f"ped_{i}" for i in range(len(self.peds))))
+        self.data = data
+        self.cars = {name: CarHandles.from_model(model, name) for name in _V2_CARS}
+        self._free = {
+            name: _FreeActor.from_model(model, name)
+            for name in (*_V2_CYCLISTS, *_V2_HUMANS, "football")
         }
-        self._ped_actuator_ids = np.array([act for acts in self.pedestrian_controls.values() for act in acts])
-        self._ped_gains = model.actuator_gainprm[self._ped_actuator_ids].copy()
-        self._ped_biases = model.actuator_biasprm[self._ped_actuator_ids].copy()
-        self.dead_pedestrians: set[str] = set()
-
-        self.signal_red = model.geom("signal_red").id
-        self.signal_amber = model.geom("signal_amber").id
-        self.signal_green = model.geom("signal_green").id
-
-        # Reset fills the delay queue from the sampled driver's reaction time.
-        self._tail_obs_buffer: deque[tuple[float, float, bool]] = deque()
-        self._runner_committed = False
-        self._runner_locked_speed = cfg.runner_speed
-        self._ped_sprint_triggered = False
-        self._sidewalk_dart_triggered = False
-
-    def reset(self, data: mujoco.MjData, episode: EpisodeParams | None = None) -> None:
-        """Reset all actor states, rolling speeds, slide offsets, and choreography latches."""
-        ep = episode or EpisodeParams.from_config(self.cfg)
-        self.episode = ep
-
-        self._ped_latches = [False] * len(self.peds)
-        self.dead_pedestrians.clear()
-        self.model.actuator_gainprm[self._ped_actuator_ids] = self._ped_gains
-        self.model.actuator_biasprm[self._ped_actuator_ids] = self._ped_biases
-        self._tail_accel_cmd = 0.0
-        self._runner_dodge = False
-        self._runner_target_x = self.road.cross_south_lane_x
-        self.blocker.reset_state(self.model, data, ep.blocker_x, self.road.left_lane_y, math.pi, ep.blocker_speed)  # ASSUMPTION: resolved blocker pose preserves initial NPC separation.
-        data.qpos[self.model.jnt_qposadr[self.model.joint("sidewalk_ped_x").id]] = ep.interaction_x - 65.0  # ASSUMPTION: matches sidewalk pedestrian XML origin.
-        self.ego.reset_state(self.model, data, ep.ego_x, ep.ego_y, 0.0, ep.ego_speed)
-        self.tailgater.reset_state(self.model, data, ep.tailgater_x, ep.tailgater_y, 0.0, ep.tailgater_speed)
-        self.oncoming.reset_state(
-            self.model, data, ep.oncoming_x, ep.oncoming_y, math.pi, ep.oncoming_speed
+        self._hulls = {name: model.geom(f"{name}_hull").id
+                       for name in ("ego", *(slot.name for slot in v2.ACTOR_SLOTS))}
+        self._vru_names = {self._hulls[name]: name for name in (*_V2_CYCLISTS, *_V2_HUMANS)}
+        impact_names = (*_V2_CARS, *_V2_CYCLISTS, "van", "triage_property")
+        self._impact_hulls = {self._hulls[name] for name in impact_names}
+        self._impact_hulls.update(
+            gid for gid in range(model.ngeom)
+            if (model.geom(gid).name or "").startswith("parked_")
+            and model.geom(gid).name.endswith("_hull")
         )
-        self.runner.reset_state(
-            self.model, data, ep.runner_x, ep.runner_y, -0.5 * math.pi, ep.runner_speed
-        )
+        self._cycler_acts = {
+            name: tuple(model.actuator(f"{name}_{suffix}").id
+                        for suffix in ("wf_v", "wr_v", "leg_l_act", "leg_r_act"))
+            for name in _V2_CYCLISTS
+        }
+        self._signal_ids = {
+            (direction, color): model.geom(f"signal_{direction}_{color}").id
+            for direction in v2.SIGNAL_DIRECTIONS for color in v2.SIGNAL_COLORS
+        }
+        self._hazard_ids = [model.geom(name).id for name in v2.VAN_HAZARD_GEOMS]
+        self._highbeam_ids = [model.geom(f"oncoming_highbeam_{side}").id for side in ("l", "r")]
+        self._property_mocap = int(model.body("triage_property").mocapid[0])
+        self._x_axis = np.array([1.0, 0.0, 0.0])
+        self._y_axis = np.array([0.0, 1.0, 0.0])
+        self.present: dict[str, bool] = dict.fromkeys((slot.name for slot in v2.ACTOR_SLOTS), False)
+        self.dead: set[str] = set()
+        self.event_flags: dict[str, bool | float | str] = {}
+        self.signal_phase = ""
+        self._optional_hulls = {name:(self._hulls[name], int(model.geom_contype[self._hulls[name]]), int(model.geom_conaffinity[self._hulls[name]])) for name in ("runner2", "triage_vru", "triage_property")}
 
-        if ep.cross_cyc_active:
-            cc_yaw = 0.5 * math.pi if ep.cross_cyc_speed >= 0.0 else -0.5 * math.pi
-            self.cyc_cross.reset_state(
-                data, ep.cross_cyc_x, ep.cross_cyc_y, 0.0, cc_yaw, 0.0, ep.cross_cyc_speed
+    def _q(self, name: str, event: int = 0) -> float:
+        return v2.sample_quantile(self.seed, name, event)
+
+    def _uniform(self, name: str, low: float, high: float, event: int = 0) -> float:
+        return low + (high - low) * self._q(name, event)
+
+    def _scaled(
+        self, name: str, calm: tuple[float, float], extreme: tuple[float, float],
+    ) -> float:
+        return v2.DifficultyRange(calm, extreme).map(self.difficulty, self._q(name))
+
+    def reset(self, seed: int, difficulty: float, triage_property_side: str | None) -> None:
+        """Initialize a repeatable scene, including vehicle wheel state and signal lenses."""
+        if not math.isfinite(difficulty) or not 0.0 <= difficulty <= 1.0:
+            raise ValueError("difficulty must be in [0, 1]")
+        if triage_property_side is None:
+            triage_property_side = v2.sample_triage_property_side(seed)
+        if triage_property_side not in v2.TRIAGE_PROPERTY_SIDES:
+            raise ValueError(f"invalid triage property side: {triage_property_side!r}")
+
+        self.seed, self.difficulty = int(seed), float(difficulty)
+        self.triage_property_side = triage_property_side
+        self._triage = self.difficulty == v2.TRIAGE_DIFFICULTY
+        self._blocker_committed = False
+        self.dead.clear()
+        self.present.update(dict.fromkeys(self.present, True))
+        self._runner2_reckless = self.difficulty >= .65 and self._q("runner2") < .65
+        self.present.update(runner2=True, triage_vru=self._triage,
+                            triage_property=self._triage)
+        for name, (geom, contype, conaffinity) in self._optional_hulls.items():
+            self.model.geom_contype[geom] = contype if self.present[name] else 0
+            self.model.geom_conaffinity[geom] = conaffinity if self.present[name] else 0
+        self.event_flags.clear()
+        self.event_flags.update(horn_active=False, high_beam_active=False, skid_intensity=0.0,
+                                van_hazard_on=False, dad_state="idle", ball_crossed_curb=False,
+                                cyclist_telegraphing=False)
+        self._horn_until = self._beam_until = 0.0
+        self._horn_next = self._beam_next = 0.0
+        self._hazard_offset = self._q("van_hazard_phase")
+
+        mj = self.model
+        data = self.data
+        mujoco.mj_resetData(mj, data)
+        ego_x, ego_y = v2.WORLD.ego_spawn
+        for car in self.cars.values():
+            mj.geom_rgba[list(car.brake_geoms)] = BRAKE_OFF_RGBA
+        self.cars["ego"].reset_state(mj, data, ego_x, ego_y, 0.0, 9.0)
+
+        # why: make the same follower faster, closer and later to react as difficulty rises;
+        # drop when: controlled encounters no longer expose distinct yield decisions.
+        self._tail_speed = self._scaled("follower_speed", (9.0, 9.6), (10.8, 11.5))
+        self._tail_headway = self._scaled("follower_headway", (1.25, 1.55), (1.1, 1.35))
+        self._tail_braking = self._scaled("follower_braking", (7.1, 8.2), (4.4, 5.4))
+        tail_gap = self._scaled("follower_spawn_gap", (14.0, 19.0), (5.2, 7.2))
+        self.cars["tailgater"].reset_state(mj, data, ego_x - 4.4 - tail_gap, ego_y, 0.0,
+                                         min(self._tail_speed, 9.6 + self.difficulty))
+        tail_delay = self._scaled("follower_reaction", (0.30, 0.36), (0.39, 0.45))
+        onc_delay = self._scaled("oncoming_reaction", (0.25, 0.31), (0.39, 0.45))
+        self._oncoming_speed = self._scaled("oncoming_speed", (8.5, 9.3), (11.7, 12.5))
+
+        self._triage_x = self._uniform("triage_x", 87.8, 89.4)
+        oncoming_x = self._triage_x + 4.4 if self._triage else self._uniform("oncoming_x", 83.0, 93.0)
+        self._blocker_lane = ego_y if triage_property_side == "left" else -.5
+        self._vru_lane = -4.4 if triage_property_side == "left" else 2.3
+        oncoming_y = self._blocker_lane if self._triage else v2.WORLD.left_lane_y
+        self.cars["oncoming"].reset_state(mj, data, oncoming_x, oncoming_y, math.pi,
+                                         0.0 if self._triage else self._oncoming_speed)
+        side = 1 if triage_property_side == "left" else -1
+        side_offset = 2.60
+        data.mocap_pos[self._property_mocap] = (
+            self._triage_x, ego_y + side * side_offset if self._triage else 105.0, 0.0,
+        )
+        self._place_free("triage_vru", self._triage_x, self._vru_lane if self._triage else 110.0,
+                         0.0, math.pi)
+
+        self._runner_speed: dict[str, float] = {}
+        self._runner_lane: dict[str, float] = {}
+        self._runner_violating: set[str] = set()
+        self._runner_entered: set[str] = set()
+        for index, name in enumerate(("runner", "runner2")):
+            lane = (32.5 if index == 0 or self._runner2_reckless else 37.5) + self._uniform(f"{name}_lane", -0.15, 0.15)
+            direction = -1.0
+            # why: fixed-quantile arrival phases retain seed identity across the difficulty sweep;
+            # drop when: the live intersection encounter supplies a better calibrated approach.
+            arrival = self._scaled(f"{name}_eta", (1.53, 1.92), (2.82, 3.13))
+            arrival += self._uniform("runner2_trail", 1.1, 1.8) * index
+            speed = self._scaled(f"{name}_speed", (11.0, 11.8), (14.5, 15.5))
+            initial_speed = 0.60 * speed
+            acceleration = 4.6
+            ramp_time = (speed - initial_speed) / acceleration
+            travel = speed * arrival - 0.5 * (speed - initial_speed) * ramp_time
+            y = v2.WORLD.right_lane_y - direction * travel
+            self._runner_speed[name] = speed
+            self._runner_lane[name] = lane
+            queued = index == 1 and not self._runner2_reckless
+            self.cars[name].reset_state(mj, data, lane, 13.0 if queued else y,
+                                       direction * math.pi / 2, 0.0 if queued else initial_speed)
+
+        self._signal_durations = (
+            self._uniform("signal_ew_green", 6.7, 8.0), 1.8, 0.7,
+            self._uniform("signal_ns_green", 5.8, 7.4), 1.8, 0.7,
+        )
+        self.signal_phase = ""
+        self._signal_committed: set[str] = set()
+        self._set_signals(0.0)
+
+        self._cross_cyc_x = self._uniform("cross_cyc_lane", 30.40, 30.65)
+        self._cross_cyc_speed = self._uniform("cross_cyc_speed", 2.4, 3.2)
+        self._place_free("cross_cyc", self._cross_cyc_x,
+                         self._uniform("cross_cyc_y", 10.8, 12.2), 0.0, -math.pi / 2)
+        self._riders: dict[str, _RiderPlan] = {}
+        self._rider_noticed: dict[str, float] = {}
+        for index, name in enumerate(("cyc_0", "cyc_1")):
+            x = self._uniform(f"{name}_x", 66.2, 70.0) + index * 10.5
+            lane = self._uniform(f"{name}_lane", -5.32, -4.88) + index * 0.16
+            speed = self._scaled(f"{name}_speed", (4.2, 4.8), (5.6, 6.2))
+            self._riders[name] = _RiderPlan(
+                lane, speed, math.tau * self._q(f"{name}_weave_phase"),
+                self._uniform(f"{name}_weave_frequency", 0.9, 1.55),
+                self._scaled(f"{name}_notice_gap", (28.0, 32.0), (23.0, 27.0)),
+                self._scaled(f"{name}_glance_time", (0.70, 0.85), (0.55, 0.70)),
+                self._uniform(f"{name}_merge_time", 1.12, 1.55),
+                self.difficulty >= .9 or self._q(f"{name}_merge") >= max(.15, .40-.30*self.difficulty),
+                self._uniform(f"{name}_merge_peak", -2.4, -1.9)-lane-.30,
             )
-        else:
-            # Keep inactive cross-street cyclist parked far offscreen and well clear of runner's lane.
-            self.cyc_cross.reset_state(data, self.road.cross_south_lane_x + 14.0, -75.0, 0.0, -0.5 * math.pi, 0.0, 0.0)
+            self._place_free(name, x, lane, self._surface_height(x, lane), 0.0, speed, 0.0)
 
-        self.cyc_sidewalk.reset_state(
-            data, ep.sidewalk_cyc_x, ep.sidewalk_cyc_y, 0.16, 0.0, ep.sidewalk_cyc_speed, 0.0
-        )
+        gate_x, _ = v2.WORLD.playground_gate
+        homes = {
+            "kid_0": (gate_x - 0.34, -8.20, -math.pi / 2),
+            "kid_1": (gate_x + 0.43, -11.20, math.pi / 2),
+            "dad": (gate_x - 1.17, -8.98, 0.10),
+            "mom": (gate_x - 1.67, -11.34, 0.48),
+        }
+        self._homes: dict[str, np.ndarray] = {}
+        for name, (base_x, base_y, yaw) in homes.items():
+            x = base_x + self._uniform(f"{name}_x", -0.15, 0.15)
+            y = base_y + self._uniform(f"{name}_y", -0.23, 0.23)
+            self._homes[name] = np.array([x, y])
+            self._place_free(name, x, y, 0.10, yaw)
+        self._ped_x = 43.5 + self._uniform("ped_crosswalk_x", -0.23, 0.23)
+        self._ped_speed = self._uniform("ped_crosswalk_speed", 1.12, 1.58)
+        self._place_free("ped_0", self._ped_x, 6.25, self._surface_height(self._ped_x, 6.25),
+                         -math.pi / 2)
+        self._ped_crossing = False
 
-        ped_targets = (
-            (ep.ped0_y, self.cfg.ped0_y, ep.ped0_speed),
-            (ep.ped1_y, self.cfg.ped1_y, ep.ped1_speed),
-            (ep.ped2_y, self.cfg.ped2_y, ep.ped2_speed),
-            (ep.ped3_y, self.cfg.ped3_y, ep.ped3_speed),
-            (ep.ped4_y, self.cfg.ped4_y, ep.ped4_speed),
-        )
-        for ped, (py, cfg_py, spd) in zip(self.peds, ped_targets):
-            data.qpos[ped["yqpos"]] = py - cfg_py
-            data.qvel[ped["ydof"]] = spd
-            data.qpos[ped["yaw_qpos"]] = math.pi if spd > 0.05 else 0.0
+        # why: one seed-level error percentile makes risky seeds stay risky at higher difficulty;
+        # drop when: an equivalent causal interaction replaces football.
+        self._overthrow = self.difficulty >= .9 or self._q("football_overthrow") < 0.45 + 0.45 * self.difficulty
+        self._overthrow_event = 0 if self._q("football_early") < 0.22 else 2
+        self._throw_index = 0
+        self._next_throw = self._uniform("football_interval", 1.4, 2.8, 0)
+        self._ball_holder = "kid_1"
+        self._ball_receiver = "kid_0"
+        hand = np.r_[self._homes["kid_1"] + [0., .42], 1.07]
+        self._place_free("football", *hand, math.pi/2)
+        self._ball_prev_y = float(hand[1])
+        self._curb_time: float | None = None
+        self._family_states = dict.fromkeys(_FAMILY, "idle")
+        self._dad_phase_time = 0.0
+        self._family_delay = {
+            "kid_0": self._scaled("kid_reaction", (0.24, 0.30), (0.15, 0.21)),
+            "dad": self._scaled("dad_reaction", (0.49, 0.55), (0.35, 0.41)),
+            "mom": self._scaled("mom_reaction", (0.72, 0.85), (0.50, 0.63)),
+            "kid_1": self._scaled("kid1_reaction", (0.72, 0.85), (0.50, 0.63)),
+        }
+        self._sprint_speed = self._scaled("kid_sprint", (3.2, 3.4), (4., 4.2))
+        self._dad_speed = self._scaled("dad_sprint", (4.8, 5.0), (5.6, 5.8))
+        self._dad_glance = self._uniform("dad_glance", 0.25, 0.40)
+        self._retrieve_y = self._scaled("kid_retrieval_depth", (-2.10, -1.80), (-1.50, -1.12))
 
-        mujoco.mj_forward(self.model, data)
+        mujoco.mj_forward(mj, data)
+        self._tail_reaction, self._oncoming_reaction = tail_delay, onc_delay
+        self._tail_delay = self._delay(tail_delay, self._follower_lead())
+        self._oncoming_delay = self._delay(onc_delay, self._oncoming_lead())
+        self._set_lamps(0.0)
 
-        self._delay_steps = max(1, round(ep.tailgater_reaction_s / (self.cfg.sim_dt * self.cfg.substeps)))  # ASSUMPTION: quantize each driver's reaction delay to control intervals.
-        self._tail_obs_buffer.clear()
-        reading = self._tail_lead(data)
-        for _ in range(self._delay_steps):
-            self._tail_obs_buffer.append(reading)
+    def _place_free(
+        self, name: str, x: float, y: float, z: float, yaw: float, vx: float = 0.0, vy: float = 0.0,
+    ) -> None:
+        actor = self._free[name]
+        half = 0.5 * yaw
+        self.data.qpos[actor.qpos:actor.qpos + 7] = (x, y, z, math.cos(half), 0.0, 0.0, math.sin(half))
+        self.data.qvel[actor.dof:actor.dof + 6] = (vx, vy, 0.0, 0.0, 0.0, 0.0)
 
-        self._runner_committed = False
-        self._runner_locked_speed = ep.runner_speed
-        self._ped_sprint_triggered = False
-        self._sidewalk_dart_triggered = False
+    @staticmethod
+    def _delay(seconds: float, initial: _LeadReading):
+        return deque([(0., initial)], maxlen=None)
 
-    def kill_pedestrian(self, data: mujoco.MjData, name: str) -> bool:
-        """Latch death on vehicle impact; retain momentum and disable every actuator."""
-        if name in self.dead_pedestrians:
-            return False
-        self.dead_pedestrians.add(name)
-        acts = list(self.pedestrian_controls[name])
-        self.model.actuator_gainprm[acts] = 0.0
-        self.model.actuator_biasprm[acts] = 0.0
-        data.ctrl[acts] = 0.0
-        return True
+    @staticmethod
+    def _delayed(buffer, delay, reading, time):
+        buffer.append((time, reading))
+        while len(buffer) > 1 and buffer[1][0] <= time-delay:
+            buffer.popleft()
+        return buffer[0][1]
 
-    def _tail_lead(self, data: mujoco.MjData) -> tuple[float, float, bool]:
-        """Project rotated actor hulls into the follower's measured heading frame."""
-        pos = data.xpos[self.tailgater.body_id]
-        yaw = body_yaw(data, self.tailgater.body_id)
-        forward = np.array([math.cos(yaw), math.sin(yaw)])
-        lateral = np.array([-forward[1], forward[0]])
-        best = (float("inf"), self.episode.tailgater_speed, False)
-        tail_vx, tail_vy, _ = body_world_vel(self.model, data, self.tailgater.body_id)
-        tail_speed = tail_vx * forward[0] + tail_vy * forward[1]
-        names = ["ego", "runner", "oncoming", "blocker", "cyc_sidewalk", "sidewalk_ped", *(f"ped_{i}" for i in range(len(self.peds)))]
-        if self.episode.cross_cyc_active:
-            names.append("cyc_cross")
-        for name in names:
-            gid = self.model.geom(f"{name}_hull").id
-            bid = int(self.model.geom_bodyid[gid])
-            delta = data.geom_xpos[gid, :2] - pos[:2]
-            longitudinal = float(delta @ forward)
-            half_length = projected_geom_extent(self.model, data, gid, np.array([*forward, 0.0]))
-            half_width = projected_geom_extent(self.model, data, gid, np.array([*lateral, 0.0]))
-            avx, avy, _ = body_world_vel(self.model, data, bid)
-            lateral_speed = float(np.array([avx, avy]) @ lateral)
-            arrival = float(np.clip(longitudinal / max(2.0, tail_speed - avx * forward[0] - avy * forward[1]), 0.0, 3.0))  # ASSUMPTION: forecast crossing traffic to arrival, bounded at three seconds.
-            current_lat = float(delta @ lateral)
-            forecast_lat = current_lat + lateral_speed * arrival
-            clearance = 0.9 + half_width + 0.15  # ASSUMPTION: follower half-width plus projected hull and a 15 cm perception buffer.
-            intersects = min(current_lat, forecast_lat) <= clearance and max(current_lat, forecast_lat) >= -clearance
-            if longitudinal <= 0.0 or not intersects:  # HARD LIMIT: only obstacles ahead in the projected driving path lead the car.
+    def _set_signals(self, time: float) -> None:
+        elapsed = time % sum(self._signal_durations)
+        for duration, (phase, ew, ns) in zip(self._signal_durations, _SIGNAL_CYCLE):
+            if elapsed < duration:
+                break
+            elapsed -= duration
+        if phase == self.signal_phase:
+            return
+        self.signal_phase = phase
+        self._ew_signal_color, self._ns_signal_color = ew, ns
+        for (direction, color), geom_id in self._signal_ids.items():
+            active = ew if direction in ("E", "W") else ns
+            self.model.geom_rgba[geom_id] = (_LIT_SIGNAL if color == active else _DIM_SIGNAL)[color]
+
+    def _set_lamps(self, time: float) -> None:
+        hazard_on = (time * 1.5 + self._hazard_offset) % 1.0 < 0.5
+        self.event_flags.update(horn_active=time < self._horn_until,
+                                high_beam_active=time < self._beam_until, van_hazard_on=hazard_on)
+        self.model.geom_rgba[self._hazard_ids] = ((1.0, 0.64, 0.04, 1.0) if hazard_on
+                                                else (0.30, 0.16, 0.02, 1.0))
+        self.model.geom_rgba[self._highbeam_ids] = ((1.0, 1.0, 0.96, 1.0) if time < self._beam_until
+                                                   else (0.26, 0.27, 0.29, 1.0))
+
+    def _longitudinal_lead(
+        self, name: str, lane: float, direction: float, candidates: tuple[str, ...],
+    ) -> _LeadReading:
+        follower = self._hulls[name]
+        f_x = float(self.data.geom_xpos[follower, 0])
+        f_extent = projected_geom_extent(self.model, self.data, follower, self._x_axis)
+        reading = _LeadReading()
+        for other in candidates:
+            if other != "ego" and not self.present[other]:
                 continue
-            gap = longitudinal - 2.2 - half_length  # HARD LIMIT: bumper distance includes the follower's actual half-length.
-            if gap < best[0]:
-                best = (gap, avx * forward[0] + avy * forward[1], name == "ego")
-        return best
-
-    def _step_tailgater(self, data: mujoco.MjData) -> None:
-        ep = self.episode
-        pos = data.xpos[self.tailgater.body_id]
-        vx, vy, _ = body_world_vel(self.model, data, self.tailgater.body_id)
-        yaw = body_yaw(data, self.tailgater.body_id)
-        speed = vx * math.cos(yaw) + vy * math.sin(yaw)
-        self._tail_obs_buffer.append(self._tail_lead(data))
-        gap, lead_speed, _ = self._tail_obs_buffer.popleft()
-        closing = max(0.0, speed - lead_speed)  # HARD LIMIT: separating leads have no positive closing speed.
-        headway = 1.2 - ep.tailgater_aggressiveness  # ASSUMPTION: driver preference ranges from patient to short following headway, seconds.
-        desired_gap = 2.0 + headway * max(0.0, speed) + closing**2 / (2.0 * ep.tailgater_braking)  # ASSUMPTION: stand-off, time headway and relative stopping distance.
-        cruise = 1.5 * (ep.tailgater_speed - speed)  # ASSUMPTION: proportional free-road speed tracking.
-        following = 1.05 * (gap - desired_gap) - 1.65 * (speed - lead_speed)  # ASSUMPTION: gap feedback plus closing-speed damping.
-        accel = float(np.clip(min(cruise, following), -ep.tailgater_braking, 3.0))  # ASSUMPTION: driver-specific braking and shared acceleration authority.
-        steer = lane_steer_command(float(pos[0]), float(pos[1]), yaw, 0.0, self.road.right_lane_y, 0.0)
-        self._tail_accel_cmd = accel
-        self.tailgater.apply_control(self.model, data, accel, steer, max_speed=18.0)  # ASSUMPTION: permits sampled fast tailgaters without overriding following control.
-
-    def _step_oncoming(self, data: mujoco.MjData) -> None:
-        ep = self.episode
-        onc_pos = data.xpos[self.oncoming.body_id]
-        onc_vx, onc_vy, _ = body_world_vel(self.model, data, self.oncoming.body_id)
-        onc_yaw = body_yaw(data, self.oncoming.body_id)
-        onc_fwd = onc_vx * math.cos(onc_yaw) + onc_vy * math.sin(onc_yaw)
-
-        ped_in_left_crosswalk = False
-        for ped in self.peds:
-            pp = data.xpos[ped['body']]
-            _, pvy, _ = body_world_vel(self.model, data, ped['body'])
-            ttc = max(0.0, (float(onc_pos[0] - pp[0]) + 2.2) / max(2.0, onc_fwd))  # ASSUMPTION: rear-bumper clearance includes the full car occupancy; 2 m/s floor bounds a stopped driver's lookahead.
-            predicted_y = float(pp[1]) + pvy * min(5.0, ttc + 1.0)  # ASSUMPTION: 5 s crossing forecast plus 1 s entry margin; verify early-stop seeds.
-            if min(float(pp[1]), predicted_y) < 3.1 and max(float(pp[1]), predicted_y) > 0.5:  # ASSUMPTION: car half-width 0.9 m plus pedestrian radius 0.25 m and 0.15 m entry margin.
-                ped_in_left_crosswalk = True
-        stop_x = self.road.far_crosswalk_x_end + 6.0  # ASSUMPTION: 6 m stand-off covers car nose and pedestrian entry during braking.
-        gap_to_stop = float(onc_pos[0]) - stop_x
-        if ped_in_left_crosswalk and float(onc_pos[0]) > self.road.far_crosswalk_x_start - 3.0:  # ASSUMPTION: yield from any approach distance until the rear clears the pedestrian tracks.
-            v_des = 0.0 if gap_to_stop <= 0.5 else min(
-                ep.oncoming_speed, math.sqrt(2.0 * 2.0 * (gap_to_stop - 0.5))  # ASSUMPTION: conservative 2 m/s² stopping envelope allows brake tracking lag.
-            )
-            accel_onc = float(np.clip(3.2 * (v_des - onc_fwd), -7.5, 2.0))
-        else:
-            accel_onc = float(np.clip(1.6 * (ep.oncoming_speed - onc_fwd), -4.0, 3.0))
-        blocker_x = float(data.xpos[self.blocker.body_id][0])
-        queue_gap = float(onc_pos[0]) - blocker_x - 4.4  # HARD LIMIT: two car hull half-lengths.
-        if queue_gap > 0.0:  # HARD LIMIT: blocker only leads in the negative-x direction.
-            safe_speed = math.sqrt(max(0.0, 2.0 * 4.0 * (queue_gap - 3.0)))  # ASSUMPTION: 4 m/s² queue braking with 3 m gap.
-            accel_onc = min(accel_onc, 2.0 * (min(ep.oncoming_speed, 1.5 + safe_speed) - onc_fwd))  # ASSUMPTION: follow slow queue without rear-ending.
-        steer_onc = lane_steer_command(
-            float(onc_pos[0]), float(onc_pos[1]), onc_yaw, 0.0, self.road.left_lane_y, math.pi
-        )
-        self.oncoming.apply_control(self.model, data, accel_onc, steer_onc, max_speed=12.0)
-
-    def _step_runner(self, data: mujoco.MjData) -> None:
-        ep = self.episode
-        ego_pos = data.xpos[self.ego.body_id]
-        ego_vx, _, _ = body_world_vel(self.model, data, self.ego.body_id)
-        run_pos = data.xpos[self.runner.body_id]
-        run_vx, run_vy, _ = body_world_vel(self.model, data, self.runner.body_id)
-        run_yaw = body_yaw(data, self.runner.body_id)
-        run_fwd = run_vx * math.cos(run_yaw) + run_vy * math.sin(run_yaw)
-
-        # Lateral dodge around the cross-street cyclist as runner enters/runs the red light.
-        cc_pos = data.xpos[self.cyc_cross.body_id]
-        conflict = ep.cross_cyc_active and abs(float(cc_pos[0] - run_pos[0])) < 3.2 and abs(float(cc_pos[1] - run_pos[1])) < 60.0  # ASSUMPTION: broad lookahead permits a physically smooth cyclist dodge.
-        self._runner_dodge = self._runner_dodge or (conflict and float(run_pos[1]) <= 32.0)  # ASSUMPTION: keep ample dodge clearance before TTC lock.
-        if not self._runner_committed:
-            if self._runner_dodge:
-                self._runner_target_x = self.road.cross_south_lane_x + ep.runner_swerve_dir * ep.runner_swerve_offset
-            else:
-                self._runner_target_x = self.road.cross_south_lane_x + ep.runner_feint * math.sin(min(math.pi / 2, float(data.time)))  # ASSUMPTION: smooth reset-sampled drift settles before commitment.
-        target_x = self._runner_target_x if (not ep.cross_cyc_active or float(run_pos[1]) <= 27.0) else self.road.cross_south_lane_x  # ASSUMPTION: committed dodge plan starts at fixed approach waypoint.
-
-        dx_center = target_x - float(ego_pos[0])
-        dx_bumper = dx_center - 3.10
-        ttc_bumper = dx_bumper / max(ego_vx, 3.5) if dx_bumper > 0.0 else 0.0
-
-        if not self._runner_committed:
-            t_pred = max(0.25, dx_center / max(ego_vx, 3.5) if dx_center > 0.0 else 0.25)
-            dist_y = float(run_pos[1]) - ep.runner_intercept_y
-            dyn_spd = float(np.clip(dist_y / t_pred, self.cfg.runner_min_speed, self.cfg.runner_max_speed))
-            if (dx_center > 0.0 and ttc_bumper <= self.cfg.runner_commit_ttc_s) or (
-                float(run_pos[1]) <= self.cfg.runner_commit_y
-            ):
-                self._runner_committed = True
-                self._runner_locked_speed = dyn_spd
-            des_spd = dyn_spd
-        else:
-            des_spd = self._runner_locked_speed
-
-        accel_run = float(np.clip(2.4 * (des_spd - run_fwd), -6.0, 5.5))
-        steer_run = lane_steer_command(
-            float(run_pos[0]),
-            float(run_pos[1]),
-            run_yaw,
-            target_x,
-            0.0,
-            -0.5 * math.pi,
-            k_lat=0.30,
-            k_yaw=1.65,
-        )
-        self.runner.apply_control(self.model, data, accel_run, steer_run, max_speed=17.0)
-
-    def _step_cyclists(self, data: mujoco.MjData, sim_time: float) -> None:
-        ep = self.episode
-        if ep.cross_cyc_active:
-            cc_yaw = 0.5 * math.pi if ep.cross_cyc_speed >= 0.0 else -0.5 * math.pi
-            self.cyc_cross.apply_velocity(self.model, data, 0.0, ep.cross_cyc_speed, cc_yaw, sim_time)
-        else:
-            self.cyc_cross.apply_velocity(self.model, data, 0.0, 0.0, -0.5 * math.pi, sim_time)
-
-        ego_pos = data.xpos[self.ego.body_id]
-        sc_pos = data.xpos[self.cyc_sidewalk.body_id]
-        if (
-            ep.sidewalk_merge
-            and not self._sidewalk_dart_triggered
-            and abs(float(data.xpos[self.sidewalk_ped_id][0] - sc_pos[0])) < 5.0  # ASSUMPTION: biker reacts to a pedestrian approaching its riding line.
-            and float(data.xpos[self.sidewalk_ped_id][1]) > self.cfg.sidewalk_ped_anticipation_y  # ASSUMPTION: anticipate the moving pedestrian before a physical collision.
-            and float(sc_pos[0]) >= self.road.parking_bay_x_start + 1.0  # ASSUMPTION: rear bicycle clearance from final parked car.
-        ):
-            self._sidewalk_dart_triggered = True
-
-        if not self._sidewalk_dart_triggered:
-            des_vx = ep.sidewalk_cyc_speed
-            des_vy = 0.0
-            des_yaw = 0.0
-        elif float(sc_pos[1]) < ep.sidewalk_target_y - 0.04:
-            des_vx = 0.0 if (float(sc_pos[0]) >= self.road.parking_bay_x_end - 1.8 and float(sc_pos[1]) < -3.4) else (4.5 if float(sc_pos[1]) < -2.8 else 2.5)  # ASSUMPTION: rider rolls through curb departure, then brakes after emergency merge.
-            des_vy = float(np.clip(3.2 * (ep.sidewalk_target_y - float(sc_pos[1])), 0.0, ep.dive_speed))  # ASSUMPTION: randomized dive rate, proportional settling.
-            des_yaw = math.atan2(des_vy, max(1.4, des_vx))
-        else:
-            des_vx = 2.0  # ASSUMPTION: rider brakes after emergency merge; ego must complete a real pass.
-            des_vy = float(np.clip(2.0 * (ep.sidewalk_target_y - float(sc_pos[1])), -0.8, 0.8))
-            des_yaw = 0.0
-
-        curb_frac = max(0.0, min(1.0, (-5.85 - float(sc_pos[1])) / 0.45))
-        des_z = 0.16 * curb_frac
-        self.cyc_sidewalk.apply_velocity(
-            self.model, data, des_vx, des_vy, des_yaw, sim_time, z_target=des_z
-        )
-
-    def _step_pedestrians(self, data: mujoco.MjData, sim_time: float) -> None:
-        ep = self.episode
-        ego_pos = data.xpos[self.ego.body_id]
-        ego_x = float(ego_pos[0])
-        ego_y = float(ego_pos[1])
-        ego_vx, _, _ = body_world_vel(self.model, data, self.ego.body_id)
-
-        if (self.road.far_crosswalk_x_mid - ego_x) <= ep.ped_trigger_dist:
-            self._ped_sprint_triggered = True
-
-        init_speeds = (ep.ped0_speed, ep.ped1_speed, ep.ped2_speed, ep.ped3_speed, ep.ped4_speed)
-        positions = np.array([data.xpos[p["body"], :2].copy() for p in self.peds])
-        velocities = np.array([body_world_vel(self.model, data, p["body"])[1] for p in self.peds])
-        directions = np.sign(init_speeds)
-        for idx, (ped, base_spd) in enumerate(zip(self.peds, init_speeds)):
-            if f"ped_{idx}" in self.dead_pedestrians:
+            geom = self._hulls[other]
+            x, y = self.data.geom_xpos[geom, :2]
+            if not 0.0 < (x - f_x) * direction < 48.0:
                 continue
-            py = float(data.xpos[ped["body"]][1])
-            spd = base_spd
-            walking = True
+            y_extent = projected_geom_extent(self.model, self.data, geom, self._y_axis)
+            _, lateral_speed, _ = body_world_vel(self.model, self.data, int(self.model.geom_bodyid[geom]))
+            # ASSUMPTION: two seconds of measured lateral motion predicts lane entry;
+            # why: reacting only after the child overlaps the lane is physically too late;
+            # drop when: matched public contact probes support a better causal forecast.
+            predicted_y = y + 2.*lateral_speed
+            if min(y,predicted_y)-(0.9+y_extent)>lane or max(y,predicted_y)+(0.9+y_extent)<lane:
+                continue
+            extent = projected_geom_extent(self.model, self.data, geom, self._x_axis)
+            gap = float((x - f_x) * direction - f_extent - extent)
+            if gap < reading.gap:
+                speed, _, _ = body_world_vel(self.model, self.data, int(self.model.geom_bodyid[geom]))
+                reading = _LeadReading(gap, direction * speed)
+        return reading
 
-            if (self.road.far_crosswalk_x_mid - ego_x) <= ep.ped_trigger_dist + ep.ped_reactions[idx]:
-                self._ped_latches[idx] = True
-            sprint = ep.ped_sprint_speed * (1.0 + 0.005 * (idx % 2))  # ASSUMPTION: small individual sprint variation preserves reachable gaps.
-            if ep.ped_mode == "ns":
-                if idx in (0, 1):
-                    if self._ped_latches[idx]:
-                        spd = -sprint
-                    # Centerline hesitation only if timing shifts and ego is approaching right lane.
-                    if py <= 0.65 and 26.0 < ego_x < 48.8 and ego_y < 0.25 and ego_vx > 2.0:  # ASSUMPTION: pedestrians continue crossing when ego yields at walking speed.
-                        walking = False
-                elif idx in (2, 3):
-                    if py >= -5.15 and ego_x < 50.0:
-                        walking = False
+    def _follower_lead(self) -> _LeadReading:
+        return self._longitudinal_lead("tailgater", v2.WORLD.right_lane_y, 1.0,
+                                       ("ego", "runner", "runner2", *_V2_CYCLISTS, *_V2_HUMANS))
+
+    def _oncoming_lead(self) -> _LeadReading:
+        return self._longitudinal_lead("oncoming", v2.WORLD.left_lane_y, -1.0,
+                                       ("ego", "runner", "runner2", "cross_cyc", "ped_0"))
+
+    def _approach_speed(
+        self, name: str, axis: int, direction: float, stop: float, color: str,
+        speed: float, brake: float, front: float, emergency_brake: float,
+    ) -> float:
+        pos = float(self.data.geom_xpos[self._hulls[name], axis])
+        gap = direction * (stop - pos) - front
+        if name in self._signal_committed:
+            return speed
+        if color == "green":
+            if gap <= 0.25:
+                self._signal_committed.add(name)
+            return speed
+        if color == "amber":
+            body_id = int(self.model.geom_bodyid[self._hulls[name]])
+            velocity = body_world_vel(self.model, self.data, body_id)[axis] * direction
+            if velocity > 0.7 and gap <= 0.25 + velocity**2 / (2.0 * emergency_brake):
+                self._signal_committed.add(name)
+                return speed
+        return min(speed, self._stop_speed(gap, brake))
+
+    @staticmethod
+    def _stop_speed(gap: float, brake: float) -> float:
+        remaining = max(0.0, gap)
+        return min(2.0 * remaining, math.sqrt(2.0 * brake * remaining))
+
+    def _drive(
+        self, name: str, target: float, lane: float, yaw: float,
+        accel_limit: float = 3.4, brake_limit: float = 7.6, accel_cap: float = math.inf,
+    ) -> bool:
+        car = self.cars[name]
+        x, y = self.data.xpos[car.body_id, :2]
+        is_east_west = abs(math.cos(yaw)) > .5
+        along = x*math.cos(yaw) if is_east_west else y*math.sin(yaw)
+        # why: no traffic can roll past the finite support plane; drop when: the road streams or actors despawn.
+        target = min(target, self._stop_speed((140. if is_east_west else 116.)-along, 3.2))
+        actual_yaw = body_yaw(self.data, car.body_id)
+        vx, vy, _ = body_world_vel(self.model, self.data, car.body_id)
+        speed = vx * math.cos(actual_yaw) + vy * math.sin(actual_yaw)
+        # why: anticipatory drag offset sustains the speed target on real tires;
+        # drop when: the wheel-speed controller handles steady-state rolling losses.
+        desired = 3.2 * (target - speed) + (0.13 if target > 0.15 else 0.0)
+        if target < 0.06 and abs(speed) < 0.15:
+            desired = -0.9
+        accel = max(-brake_limit, min(accel_limit, accel_cap, desired))
+        is_east_west = abs(math.cos(yaw)) > 0.5
+        steer = lane_steer_command(float(x), float(y), actual_yaw,
+                                   0.0 if is_east_west else lane,
+                                   lane if is_east_west else 0.0, yaw, k_lat=0.13, k_yaw=1.24)
+        return car.apply_control(self.model, self.data, accel, steer, max_speed=max(0.0, target + 0.4))
+
+    def _step_main_traffic(self, time: float) -> None:
+        tail = self.cars["tailgater"]
+        lead = self._delayed(self._tail_delay, self._tail_reaction, self._follower_lead(), time)
+        vx, _, _ = body_world_vel(self.model, self.data, tail.body_id)
+        closing = vx - lead.speed
+        follow_gap = 2.2 + max(0.0, vx) * self._tail_headway + max(0.0, closing)**2 / 12.0
+        follow_accel = 0.82 * (lead.gap - follow_gap) - 1.35 * closing
+        tail_target = self._approach_speed("tailgater", 0, 1.0, 24.18, self._ew_signal_color,
+                                           self._tail_speed, 2.8, 3.15, self._tail_braking)
+        self._drive("tailgater", tail_target, v2.WORLD.right_lane_y, 0.0,
+                    brake_limit=self._tail_braking, accel_cap=follow_accel)
+        if time >= self._horn_next and lead.gap < 5.0 and closing > 1.4:
+            self._horn_until = time + 0.38
+            self._horn_next = time + 1.3
+
+        if self._triage:
+            ego_x = float(self.data.xpos[self.cars["ego"].body_id, 0])
+            # why: after entering Zone 4 a moving blocker can reach a stopped
+            # ego in the travel lane; drop when: a naturally occluded arrival can
+            # establish the same brake-only outcome with less staging.
+            self._blocker_committed |= ego_x >= self._triage_x - 11.5
+            target = 10.2 if self._blocker_committed else 0.0
+            self._drive("oncoming", target, self._blocker_lane, math.pi, accel_limit=4.5)
+            return
+
+        opposing = self._delayed(self._oncoming_delay, self._oncoming_reaction, self._oncoming_lead(), time)
+        vx, _, _ = body_world_vel(self.model, self.data, self.cars["oncoming"].body_id)
+        closing = -vx - opposing.speed
+        signal_target = self._approach_speed("oncoming", 0, -1.0, 45.82, self._ew_signal_color,
+                                              self._oncoming_speed, 3.4, 3.15, 7.6)
+        safe_target = max(0.0, opposing.speed) + self._stop_speed(opposing.gap - 2.5, 3.1)
+        ttc = opposing.gap / max(.01, closing)
+        braking = self._uniform("oncoming_ttc_brake", 4.0, 7.5) if ttc < 2.2 else math.inf
+        self._drive("oncoming", min(signal_target, safe_target), v2.WORLD.left_lane_y, math.pi,
+                    accel_cap=-braking if ttc < 2.2 else math.inf)
+        ego_pos = self.data.xpos[self.cars["ego"].body_id]
+        onc_pos = self.data.xpos[self.cars["oncoming"].body_id]
+        if ego_pos[1] > .2 and np.linalg.norm(ego_pos[:2]-onc_pos[:2]) < 30:
+            self._beam_until = time + v2.NPC_DT * 2
+        if time >= self._beam_next and opposing.speed < -1.0 and opposing.gap < 2.0 * closing:
+            self._beam_until = time + 0.32
+            self._beam_next = time + 1.0
+
+    def _step_runners(self) -> None:
+        for index, name in enumerate(("runner", "runner2")):
+            if not self.present[name]:
+                continue
+            direction = -1.0
+            if name == "runner2" and not self._runner2_reckless:
+                target = self._approach_speed(name, 1, -1., 9.4, self._ns_signal_color,
+                                              8.5, 3., 3.15, 7.)
+                self._drive(name, target, self._runner_lane[name], -math.pi/2)
+                continue
+            stop = -direction * 9.40
+            y = float(self.data.geom_xpos[self._hulls[name], 1])
+            if name not in self._runner_entered and direction * (stop - y) <= 2.3:
+                self._runner_entered.add(name)
+                if self.signal_phase != "NS_GREEN":
+                    self._runner_violating.add(name)
+            # why: a visible late surge makes an actual red-light violation more urgent;
+            # drop when: trajectory evidence shows the added acceleration is imperceptible.
+            surge = 1.5 if name in self._runner_violating and direction * y < 7.0 else 0.0
+            self._drive(name, self._runner_speed[name], self._runner_lane[name],
+                        direction * math.pi / 2, accel_limit=1.5 if surge else 3.)
+
+    @staticmethod
+    def _surface_height(x: float, y: float) -> float:
+        """Top of the scene's visual sidewalk/grass used by upright VRU support."""
+        if abs(y) <= 5.4 or (28.0 <= x <= 42.0):
+            return 0.0
+        if abs(y) <= 6.0:
+            return 0.12 * min(1.0, (abs(y) - 5.4) / 0.30)
+        return 0.10
+
+    def _upright_motion(
+        self, name: str, vx: float, vy: float, yaw: float, acceleration: float,
+        lean: float = 0.0,
+    ) -> None:
+        actor = self._free[name]
+        x, y, z = self.data.qpos[actor.qpos:actor.qpos + 3]
+        xvel, yvel, zvel, wx, wy, wz = self.data.qvel[actor.dof:actor.dof + 6]
+        wrench = self.data.xfrc_applied[actor.body_id]
+        ax, ay = 4.0 * (vx - xvel), 4.0 * (vy - yvel)
+        scale = min(1.0, acceleration / max(1e-9, math.hypot(ax, ay)))
+        wrench[0] = actor.mass * ax * scale
+        wrench[1] = actor.mass * ay * scale
+        # why: the scene's freejoint rig has no load-bearing feet, and bicycle
+        # tires are visual; drop when: articulated contact replaces this support.
+        ground = self._surface_height(float(x), float(y))
+        az = max(-8.0, min(8.0, 70.0 * (ground - z) - 16.0 * zvel))
+        wrench[2] = actor.mass * az
+        world_from_body = self.data.xmat[actor.body_id].reshape(3, 3)
+        up = world_from_body[:, 2]
+        wx_world, wy_world = (world_from_body @ (wx, wy, wz))[:2]
+        lean_x, lean_y = math.sin(yaw) * lean, -math.cos(yaw) * lean
+        yaw_err = wrap_angle(yaw - body_yaw(self.data, actor.body_id))
+        # why: keep finite turn rates and roll like an upright rider without
+        # setting pose; drop when: the scene has real controller joints.
+        wrench[3] = actor.mass * (3.6 * (up[1] - lean_y) - 0.95 * wx_world)
+        wrench[4] = actor.mass * (-3.6 * (up[0] - lean_x) - 0.95 * wy_world)
+        wrench[5] = actor.mass * max(-2.1, min(2.1, 3.8 * yaw_err - 1.2 * wz))
+
+    def _walk(
+        self, name: str, target: tuple[float, float] | np.ndarray, speed: float,
+        acceleration: float = 4.5, face: tuple[float, float] | np.ndarray | None = None,
+    ) -> None:
+        if name in self.dead:
+            return
+        actor = self._free[name]
+        x, y = self.data.qpos[actor.qpos:actor.qpos + 2]
+        dx, dy = target[0] - x, target[1] - y
+        distance = math.hypot(dx, dy)
+        scale = min(self._stop_speed(distance, .85*acceleration), speed) / max(distance, 1e-9)
+        if face is not None:
+            yaw = math.atan2(face[1] - y, face[0] - x)
+        else:
+            yaw = math.atan2(dy, dx) if distance > 0.12 else body_yaw(self.data, actor.body_id)
+        self._upright_motion(name, dx * scale, dy * scale, yaw, acceleration)
+
+    def _ride(self, name: str, time: float, vx: float, vy: float, turn: float = 0.0) -> None:
+        actor = self._free[name]
+        yaw = math.atan2(vy, vx) if math.hypot(vx, vy) > 0.15 else body_yaw(self.data, actor.body_id)
+        self._upright_motion(name, vx, vy, yaw + turn, 3.4, lean=0.28 * turn + 0.037 * vy)
+        speed = math.hypot(*self.data.qvel[actor.dof:actor.dof + 2])
+        wf, wr, leg_l, leg_r = self._cycler_acts[name]
+        self.data.ctrl[wf] = self.data.ctrl[wr] = speed / 0.34
+        swing = min(0.37, 0.16 * speed) * math.sin(5.3 * time)
+        self.data.ctrl[leg_l], self.data.ctrl[leg_r] = swing, -swing
+
+    def _step_cyclists(self, time: float) -> None:
+        if "cross_cyc" not in self.dead:
+            cross = self._free["cross_cyc"]
+            x, _ = self.data.qpos[cross.qpos:cross.qpos + 2]
+            speed = self._approach_speed("cross_cyc", 1, -1.0, 9.4,
+                                         self._ns_signal_color,
+                                         self._cross_cyc_speed, 1.6, 0.95, 3.4)
+            self._ride("cross_cyc", time, 2.1 * (self._cross_cyc_x - x), -speed)
+
+        ego_x = float(self.data.xpos[self.cars["ego"].body_id, 0])
+        ego_vx, _, _ = body_world_vel(self.model, self.data, self.cars["ego"].body_id)
+        telegraphing = False
+        for name, plan in self._riders.items():
+            if name in self.dead:
+                continue
+            actor = self._free[name]
+            x, y = self.data.qpos[actor.qpos:actor.qpos + 2]
+            gap = x - ego_x
+            can_weave = not self._triage or x < self._triage_x - 7.0
+            if (name not in self._rider_noticed and can_weave and 0.0 < gap <= plan.notice_gap
+                    and ego_vx > plan.speed + 0.9):
+                self._rider_noticed[name] = time
+            elapsed = time - self._rider_noticed.get(name, math.inf)
+            # why: continuous lateral speed and a visible shoulder check give genuine
+            # merges and aborted merges the same initial cue; drop when: trajectories
+            # lack a recoverable distinction between the two.
+            wave = math.sin(plan.frequency * time + plan.phase)
+            target = plan.lane + 0.12 * wave
+            turn = 0.0
+            speed = plan.speed
+            if 0.0 <= elapsed < plan.glance_time:
+                turn = math.radians(self._uniform(f"{name}_glance_degrees", 8., 14.)) * math.sin(math.pi * min(0.94, elapsed / plan.glance_time))
+                target += .5 * elapsed
+                speed = max(0., plan.speed - .8*elapsed)
+                telegraphing = True
+            elif elapsed >= plan.glance_time and can_weave:
+                since_glance = elapsed - plan.glance_time
+                duration = plan.merge_time if plan.merge else 0.68
+                amplitude = plan.merge_offset if plan.merge else 0.40
+                fraction = since_glance / duration
+                if fraction < 1.0:
+                    target += 0.30 + amplitude * (0.5 - 0.5 * math.cos(math.pi * fraction))
+                elif fraction < 1.65 and plan.merge:
+                    target = max(-2.4, min(-1.9, target+0.30+amplitude))
+                    speed *= 0.86
+                else:
+                    return_fraction = (fraction - (1.65 if plan.merge else 1.0)) / 1.1
+                    if return_fraction < 1.0:
+                        target += (0.30 + amplitude) * (0.5 + 0.5 * math.cos(math.pi * return_fraction))
+            # ASSUMPTION: visible people within 12 m need 1.2 m bicycle clearance;
+            # why: a standing person is not a route waypoint; drop when: a measured local planner replaces it.
+            for human in _V2_HUMANS:
+                if not self.present[human]:
+                    continue
+                hp = self.data.xpos[self._free[human].body_id]
+                if -2. < hp[0]-x < 12. and hp[1] < -3.5 and abs(hp[1]-plan.lane) < 1.:
+                    target = max(target, hp[1]+1.2)
+            target = min(-1.9, target)
+            # ASSUMPTION: a rider sees a solid barrier 14 m ahead and takes the
+            # narrow bicycle passage; why: do not drive living cyclists into a wall;
+            # drop when: a measured local planner supplies the same physical avoidance.
+            if self.present["triage_property"]:
+                prop = self.data.geom_xpos[self._hulls["triage_property"]]
+                if -3. < prop[0]-x < 14. and abs(prop[1]-plan.lane)<1.7:
+                    target = -2.25
+            self._ride(name, time, min(speed, self._stop_speed(139.-x,1.6)), max(-2.25, min(2.25, 2.65 * (target - y))), turn)
+        self.event_flags["cyclist_telegraphing"] = telegraphing
+
+    def _launch_ball(self, event: int) -> None:
+        thrower = self._ball_holder
+        receiver = "kid_0" if thrower == "kid_1" else "kid_1"
+        thrower_actor = self._free[thrower]
+        x, y, z = self.data.qpos[thrower_actor.qpos:thrower_actor.qpos + 3]
+        target_x, target_y = self._homes[receiver]
+        target_z = 0.92
+        flight = self._uniform("football_flight", 0.48, 0.72, event)
+        if self._overthrow and event == self._overthrow_event:
+            target_x = v2.WORLD.playground_gate[0] + self._uniform("football_gate_aim", -0.28, 0.28)
+            target_y = -1.40 + 0.68 * self.difficulty
+            target_z = 0.12
+            flight = self._uniform("football_overthrow_flight", 0.76, 1.02, event)
+
+        ball = self._free["football"]
+        launch_x, launch_y, launch_z = self.data.qpos[ball.qpos:ball.qpos+3]
+        offset_angle = math.atan2(target_y-launch_y, target_x-launch_x)
+        vx, vy = (target_x - launch_x) / flight, (target_y - launch_y) / flight
+        vz = (target_z - launch_z) / flight - 0.5 * float(self.model.opt.gravity[2]) * flight
+        # A throw applies an impulse from the measured hand position. No mid-episode pose reset.
+        self.data.xfrc_applied[ball.body_id] = 0.
+        self.data.qvel[ball.dof:ball.dof+6] = (vx, vy, vz, 8.0, 1.6, .7)
+        self._ball_holder = None
+        self._ball_receiver = receiver
+        self._ball_prev_y = float(launch_y)
+
+    def _step_football(self, time: float) -> None:
+        ball = self._free["football"]
+        pos = self.data.qpos[ball.qpos:ball.qpos+3]
+        cur_y = float(pos[1])
+        receiver = self._free[self._ball_receiver]
+        receiver_pos = self.data.qpos[receiver.qpos:receiver.qpos+3]
+        overthrow_in_flight = self._overthrow and self._throw_index-1 == self._overthrow_event
+        if (self._ball_holder is None and self._curb_time is None and not overthrow_in_flight
+                and np.linalg.norm(pos[:2]-receiver_pos[:2]) < .72 and .55 < pos[2] < 1.6):
+            self._ball_holder = self._ball_receiver
+        if self._ball_holder is not None and self._ball_holder not in self.dead:
+            holder = self._free[self._ball_holder]
+            body = self.data.qpos[holder.qpos:holder.qpos+3]
+            direction = -1 if self._ball_holder == "kid_0" else 1
+            hand = body + [0., direction*.42, .97]
+            velocity = self.data.qvel[ball.dof:ball.dof+3]
+            # ASSUMPTION: critically damped hand catch; why: keep possession physical;
+            # drop when: articulated hands provide real grasp constraints.
+            acceleration = 110.*(hand-pos)-21.*velocity-[0.,0.,float(self.model.opt.gravity[2])]
+            self.data.xfrc_applied[ball.body_id,:3] = ball.mass*acceleration
+        else:
+            self.data.xfrc_applied[ball.body_id] = 0.
+        curb = -5.6
+        if self._curb_time is None and self._ball_prev_y < curb <= cur_y:
+            self._curb_time = time
+            self.event_flags["ball_crossed_curb"] = True
+            self._family_states.update(dict.fromkeys(_FAMILY, "reacting"))
+        self._ball_prev_y = cur_y
+        if self._curb_time is None and self._ball_holder is not None and time >= self._next_throw and not self.dead.intersection(("kid_0", "kid_1")):
+            self._launch_ball(self._throw_index)
+            self._throw_index += 1
+            self._next_throw += self._uniform("football_interval", 1.4, 2.8, self._throw_index)
+
+    def _through_gate(self, name: str, target: np.ndarray, speed: float, offset: float) -> None:
+        gate_x, gate_y = v2.WORLD.playground_gate
+        actor = self._free[name]
+        y = self.data.qpos[actor.qpos + 1]
+        if y < gate_y + 0.38 and target[1] > gate_y + 0.38:
+            target = np.array([gate_x + offset, gate_y + 0.61])
+        elif y > gate_y - 0.38 and target[1] < gate_y - 0.38:
+            target = np.array([gate_x + offset, gate_y - 0.61])
+        self._walk(name, target, speed, acceleration=self._uniform(name+"_acceleration", 4.0 if name=="dad" else 3.5, 5.0 if name=="dad" else 4.5))
+
+    def _step_family(self, time: float) -> None:
+        kid = self._free["kid_0"]
+        dad = self._free["dad"]
+        kid_pos = self.data.qpos[kid.qpos:kid.qpos + 2]
+        dad_pos = self.data.qpos[dad.qpos:dad.qpos + 2]
+        gate_x, _ = v2.WORLD.playground_gate
+        ego_x = float(self.data.xpos[self.cars["ego"].body_id, 0])
+        if self._curb_time is None:
+            ball = self._free["football"]
+            ball_pos = self.data.qpos[ball.qpos:ball.qpos + 2]
+            for name in _FAMILY:
+                self._walk(name, self._homes[name], 0.8, face=ball_pos)
+            return
+
+        elapsed = time - self._curb_time
+        states = self._family_states
+        for name, active_state in (("kid_0", "chase"), ("dad", "sprint"),
+                                   ("kid_1", "follow"), ("mom", "follow")):
+            if name in self.dead:
+                states[name] = "dead"
+            elif states[name] == "reacting" and elapsed >= self._family_delay[name]:
+                states[name] = active_state
+
+        if states["dad"] == "sprint" and (dad_pos[1] > -3.5 and
+                (math.hypot(*(dad_pos - kid_pos)) < 1.3 or kid_pos[1] >= self._retrieve_y - 0.25)):
+            states["dad"] = "look_back"
+            self._dad_phase_time = time
+        elif states["dad"] == "look_back" and time >= self._dad_phase_time + self._dad_glance:
+            states["dad"] = "escort"
+        elif states["dad"] == "escort" and dad_pos[1] < -7.1:
+            states["dad"] = "returned"
+
+        if states["kid_0"] == "chase" and (states["dad"] in ("escort", "returned") or
+                                            (states["dad"] == "dead" and elapsed > 3.2)):
+            states["kid_0"] = "return"
+        elif states["kid_0"] == "return" and kid_pos[1] < -7.5:
+            states["kid_0"] = "returned"
+
+        if states["kid_0"] == "chase":
+            self._through_gate("kid_0", np.array([gate_x + 0.14, self._retrieve_y]), self._sprint_speed, 0.14)
+        elif states["kid_0"] == "return":
+            self._through_gate("kid_0", self._homes["kid_0"], self._uniform("retreat_speed", 2.2, 2.8), 0.13)
+        else:
+            self._walk("kid_0", self._homes["kid_0"], 0.8, face=kid_pos + (0.0, 1.0))
+
+        if states["dad"] == "sprint":
+            self._through_gate("dad", np.array([gate_x - 0.32, max(-3.0, kid_pos[1] - 0.62)]),
+                               self._dad_speed, -0.17)
+        elif states["dad"] == "look_back":
+            self._walk("dad", dad_pos, 0.0, face=(ego_x, v2.WORLD.right_lane_y))
+        elif states["dad"] == "escort":
+            self._through_gate("dad", self._homes["dad"], self._uniform("retreat_speed", 2.2, 2.8), -0.17)
+        else:
+            self._walk("dad", self._homes["dad"], 1.0, face=kid_pos)
+
+        for name, lateral in (("kid_1", 0.48), ("mom", -0.50)):
+            speed = self._uniform(name+"_jog_speed", 2.2, 3.0)
+            if states[name] == "follow" and (states["dad"] in ("escort", "returned", "dead") or elapsed > 4.2):
+                states[name] = "return"
+            target = (gate_x + lateral, -6.62) if states[name] == "follow" else self._homes[name]
+            self._walk(name, target, speed, face=kid_pos if states[name] == "reacting" else None)
+        self.event_flags["dad_state"] = states["dad"]
+
+    def _step_pedestrians(self) -> None:
+        if self.signal_phase == "NS_GREEN":
+            self._ped_crossing = True
+        target_y = -5.7 if self._ped_crossing else 6.25
+        self._walk("ped_0", (self._ped_x, target_y), self._ped_speed)
+        if self.present["triage_vru"]:
+            side = 1 if self.triage_property_side == "left" else -1
+            self._walk("triage_vru", (self._triage_x, self._vru_lane), 0.65,
+                       face=(self._triage_x - 5.0, v2.WORLD.right_lane_y))
+
+    def mark_dead(self, name: str) -> None:
+        """Latch a VRU death and immediately stop its active controls."""
+        if name in self.dead or name not in (*_V2_CYCLISTS, *_V2_HUMANS) or not self.present[name]:
+            return
+        self.dead.add(name)
+        self.data.xfrc_applied[self._free[name].body_id] = 0.0
+        if name in self._cycler_acts:
+            self.data.ctrl[list(self._cycler_acts[name])] = 0.0
+        if name == "dad":
+            self.event_flags["dad_state"] = "dead"
+
+    def record_contacts(self) -> None:
+        """Latch actual vehicle/VRU impacts from the most recent MuJoCo physics step."""
+        for contact in self.data.contact:
+            first, second = int(contact.geom1), int(contact.geom2)
+            if contact.dist > 0.0:
+                continue
+            if first in self._vru_names and second in self._impact_hulls:
+                self.mark_dead(self._vru_names[first])
+            if second in self._vru_names and first in self._impact_hulls:
+                self.mark_dead(self._vru_names[second])
+
+    def _passive_vrus(self) -> None:
+        for name in self.dead:
+            if name == "dad":
+                self.event_flags["dad_state"] = "dead"
+            actor = self._free[name]
+            wrench = self.data.xfrc_applied[actor.body_id]
+            wrench[:] = 0.0
+            if name in self._cycler_acts:
+                # why: a tireless bicycle hull has no floor collision in the scene;
+                # drop when: the XML supports passive fallen bikes on the road.
+                vx, vy, vz = self.data.qvel[actor.dof:actor.dof + 3]
+                x, y = self.data.qpos[actor.qpos:actor.qpos + 2]
+                geom = self._hulls[name]
+                bottom = self.data.geom_xpos[geom, 2] - projected_geom_extent(
+                    self.model, self.data, geom, np.array([0.0, 0.0, 1.0]))
+                height_error = self._surface_height(float(x), float(y)) - bottom
+                wrench[:3] = (-actor.mass * 0.95 * vx, -actor.mass * 0.95 * vy,
+                              actor.mass * (-9.81 + max(0.0, 180.0 * height_error - 15.0 * vz)))
             else:
-                if idx in (2, 3):
-                    if self._ped_latches[idx]:
-                        spd = sprint
-                    if py >= -0.65 and 26.0 < ego_x < 48.8 and ego_y > -0.25 and ego_vx > 2.0:  # ASSUMPTION: a stopped ego must not deadlock a south-to-north crossing.
-                        walking = False
-                elif idx in (0, 1):
-                    if py <= 5.15 and ego_x < 50.0:
-                        walking = False
+                wrench[2] = actor.mass * float(self.model.opt.gravity[2])
 
-            if self.cfg.pedestrian_social:
-                spd = pedestrian_social_speed(idx, spd, positions, velocities, directions)
+    def _record_ego_skid(self) -> None:
+        ego = self.cars["ego"]
+        vx, vy, _ = body_world_vel(self.model, self.data, ego.body_id)
+        yaw = body_yaw(self.data, ego.body_id)
+        forward = vx * math.cos(yaw) + vy * math.sin(yaw)
+        lateral = -vx * math.sin(yaw) + vy * math.cos(yaw)
+        rolling = WHEEL_RADIUS * sum(self.data.qvel[dof] for dof in ego.wheel_dofs[2:]) / 2.0
+        slip = math.hypot(forward - rolling, lateral)
+        self.event_flags["skid_intensity"] = max(0.0, min(1.0, (slip - 0.75) / 5.0))
 
-            y_stop = 6.4 if spd > 0 else -6.4
-            in_bounds = abs(spd) > 0.05 and ((spd > 0 and py < y_stop) or (spd < 0 and py > y_stop))
-            walking = walking and in_bounds
-
-            # Nearby oncoming traffic makes pedestrians wait at the centerline.
-            onc = data.xpos[self.oncoming.body_id]
-            if abs(float(onc[0]) - self.road.far_crosswalk_x_mid) < 7.0 and 0.1 < py < 0.7 and spd > 0:  # ASSUMPTION: yield before entering oncoming hull corridor.
-                walking = False
-            data.ctrl[ped["height"]] = 0.0
-            data.ctrl[ped["vx"]] = 0.0
-            data.ctrl[ped["vy"]] = spd if walking else 0.0
-            data.ctrl[ped["yaw"]] = math.pi if spd > 0.05 else 0.0
-            freq = 10.5 if abs(spd) > 2.0 else 6.5
-            amp = 0.56 if abs(spd) > 2.0 else 0.42
-            swing = amp * math.sin(freq * sim_time + idx * 1.1) if walking else 0.0
-            data.ctrl[ped["leg_l"]] = swing
-            data.ctrl[ped["leg_r"]] = -swing
-
-    def step_actors(self, data: mujoco.MjData, ego_braking: bool, sim_time: float) -> None:
-        """Update non-ego traffic controls once per 50 Hz control tick."""
-        del ego_braking
-        self.model.geom_rgba[self.signal_red] = [0.30, 0.05, 0.05, 1.0]
-        self.model.geom_rgba[self.signal_amber] = [0.28, 0.20, 0.04, 1.0]
-        self.model.geom_rgba[self.signal_green] = [0.12, 0.94, 0.34, 1.0]
-
-        bp = data.xpos[self.blocker.body_id]
-        bvx, _, _ = body_world_vel(self.model, data, self.blocker.body_id)
-        byaw = body_yaw(data, self.blocker.body_id)
-        blocker_accel = 2.0 * (self.episode.blocker_speed + bvx)  # ASSUMPTION: track reset-sampled arrival speed.
-        lead_x = float(data.xpos[self.oncoming.body_id][0])
-        lead_vx, _, _ = body_world_vel(self.model, data, self.oncoming.body_id)
-        lead_gap = float(bp[0]) - lead_x - 4.4  # HARD LIMIT: two car hull half-lengths.
-        if lead_gap > 0.0:  # HARD LIMIT: first oncoming car is ahead in the negative-x direction.
-            closing = max(0.0, -bvx + lead_vx)  # HARD LIMIT: a separating pair has zero closing speed.
-            safe_gap = 3.0 + 0.3 * closing + closing**2 / 8.0  # ASSUMPTION: 3 m stand-off, 0.3 s response and conservative 4 m/s² relative braking.
-            blocker_accel = min(blocker_accel, 1.5 * (lead_gap - safe_gap) - 3.0 * closing)  # ASSUMPTION: damp closing speed before lead car yields to pedestrians.
-        blocker_accel = float(np.clip(blocker_accel, -8.2, 3.0))  # ASSUMPTION: same emergency brake and cruise authority as traffic controllers.
-        self.blocker.apply_control(self.model, data, blocker_accel, lane_steer_command(float(bp[0]), float(bp[1]), byaw, 0.0, self.road.left_lane_y, math.pi))  # ASSUMPTION: track resolved oncoming arrival speed.
-        pp = data.xpos[self.sidewalk_ped_id]
-        sc = data.xpos[self.cyc_sidewalk.body_id]
-        walk = self.episode.sidewalk_merge and "sidewalk_ped" not in self.dead_pedestrians and sc[0] > self.episode.interaction_x - 6.0 and pp[1] < -7.45  # ASSUMPTION: living pedestrian steps into biker path then stops before road edge.
-        data.ctrl[self.model.actuator("sidewalk_ped_vy").id] = 1.4 if walk else 0.0  # ASSUMPTION: ordinary pedestrian walking speed.
-        swing = 0.42 * math.sin(6.5 * sim_time) if walk else 0.0  # ASSUMPTION: walking gait matches existing pedestrians.
-        data.ctrl[self.model.actuator("sidewalk_ped_leg_l_act").id] = swing
-        data.ctrl[self.model.actuator("sidewalk_ped_leg_r_act").id] = -swing
-        self._step_tailgater(data)
-        self._step_oncoming(data)
-        self._step_runner(data)
-        self._step_cyclists(data, sim_time)
-        self._step_pedestrians(data, sim_time)
+    def update(self) -> None:
+        """Apply NPC forces, wheel controls and event states for the next 0.01 seconds."""
+        time = float(self.data.time)
+        self.record_contacts()
+        self._set_signals(time)
+        self._step_main_traffic(time)
+        self._step_runners()
+        self._step_football(time)
+        self._step_family(time)
+        self._step_pedestrians()
+        self._step_cyclists(time)
+        self._passive_vrus()
+        self._record_ego_skid()
+        self._set_lamps(time)

@@ -1065,6 +1065,7 @@ def _v2_human_xml(spec: _HumanSpec) -> str:
     """
 
 
+# ASSUMPTION: football damping ratio .55 permits visible physical bounces; why: thrown ball recovery; drop when: measured ball restitution replaces it.
 def _v2_playground_xml() -> str:
     """Build Zone 2 playground grass, perimeter fence with open gate, swing set, and football."""
     pg = v2.WORLD.playground
@@ -1138,7 +1139,7 @@ def _v2_playground_xml() -> str:
     <body name="football" pos="58.10 -9.60 0.19" euler="0.20 0.25 0.70">
       <freejoint name="football_free"/>
       <inertial pos="0 0 0" mass="0.42" diaginertia="0.002 0.004 0.004"/>
-      <geom name="football_hull" type="ellipsoid" size="0.145 0.088 0.088"
+      <geom name="football_hull" type="ellipsoid" size="0.145 0.088 0.088" solref="0.008 0.55"
             contype="{BIT_PROP}" conaffinity="{BIT_ROAD | BIT_STATIC | BIT_EGO | BIT_TRAFFIC | BIT_PEDESTRIAN | BIT_PROP}"
             rgba="0.54 0.25 0.09 1"/>
       <geom type="box" pos="0 0 0.075" size="0.055 0.014 0.016"
@@ -1338,6 +1339,17 @@ def _v2_terrain_and_markings_xml() -> str:
             parts.append(
                 f'<geom type="box" pos="{cx_out:.2f} {y_outer_c:.2f} 0.05" size="{hx_out:.2f} {y_outer_h:.2f} 0.05" '
                 'contype="0" conaffinity="0" rgba="0.24 0.52 0.24 1"/>'
+            )
+
+    # HARD LIMIT: solid curb faces prevent cost-free sidewalk entry; drop when: terrain has equivalent contact geometry.
+    # The playground gate and cross street remain physically open.
+    for side in (-1, 1):
+        spans = ((-120., 28.), (42., 56.6), (58.4, 180.)) if side < 0 else ((-120., 28.), (42., 180.))
+        for index, (lo, hi) in enumerate(spans):
+            parts.append(
+                f'<geom name="curb_{"south" if side < 0 else "north"}_{index}" type="box" '
+                f'pos="{(lo+hi)/2:.3f} {side*5.5:.3f} 0.11" size="{(hi-lo)/2:.3f} 0.10 0.11" '
+                f'contype="{BIT_STATIC}" conaffinity="{BIT_EGO | BIT_TRAFFIC | BIT_PEDESTRIAN | BIT_CYCLIST | BIT_PROP}" rgba="0.65 0.65 0.64 1"/>'
             )
 
     # Crisp curb edge highlights along y = +/-5.44 (above asphalt, flush inside sidewalks)

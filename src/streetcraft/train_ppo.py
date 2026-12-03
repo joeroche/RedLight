@@ -22,11 +22,11 @@ from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.utils import get_linear_fn
 from collections import Counter
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
-from streetcraft.actors import projected_geom_extent
+from streetcraft.legacy.actors import projected_geom_extent
 from streetcraft.config import ScenarioConfig
-from streetcraft.env import UrbanStreetEnv
+from streetcraft.legacy.env import UrbanStreetEnv
 from streetcraft.vector_env import ReplayVecNormalize
-from streetcraft.video import make_yield_policy, policy_reactive_gauntlet, record_scenario
+from streetcraft.legacy.video import make_yield_policy, policy_reactive_gauntlet, record_scenario
 
 CASES = tuple((p, c, d, b) for p in ("ns", "sn") for c, d in ((True, 1), (True, -1), (False, 0)) for b in ((False, True) if p == "sn" else (False,)))  # HARD LIMIT: explicit mode matrix, no obsolete runner labels.
 REWARD_VERSION = "interval-v11-60s-trunc-low-speed-off-road"

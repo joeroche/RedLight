@@ -2,7 +2,7 @@
 import unittest
 import numpy as np
 from streetcraft import ScenarioConfig, UrbanStreetEnv
-from streetcraft.actors import pedestrian_social_speed
+from streetcraft.legacy.actors import pedestrian_social_speed
 
 
 def rollout(social, leader_speed, seconds=2.0):

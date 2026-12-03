@@ -24,7 +24,7 @@ The Sim v2 contract below is a target; historical Streetcraft behavior is docume
 
 If training data or rendered video shows a simpler/stronger mechanism achieves Tier 2 better while obeying Tier 1, pivot and log a 2-line entry in the Decision Log—never defend a failing Tier 3 hypothesis.
 
-- [PIVOTABLE] Freeze `obs_rms` after representative calibration; combine RLPD demo-mix with a LayerNorm critic. why: reduce normalization drift and demo forgetting; drop when: matched ablations show a simpler learner is at least as stable and effective.
+- [PIVOTABLE] Use native physically scaled Sim v2 observations without VecNormalize; compare RLPD demo-mix and LayerNorm critics in fresh training. why: the frozen causal schema retires the old normalization hypothesis; drop when: matched new-schema evidence supports another learner.
 - [PIVOTABLE] Clip structured perception to approximately `70 m`, model occlusion, and drop `time_remaining`. why: prevent distant-coordinate and clock shortcuts; drop when: bounded, causal sensor alternatives improve Tier 2 without hidden-state leaks.
 - [PIVOTABLE] Sample difficulty by quantiles over the continuous knob. why: cover calm, conditional, and extreme encounters; drop when: measured coverage and generalization favor a simpler distribution.
 - [PIVOTABLE] Use an emergent football state machine with two kids, randomized overthrow, and reacting parents. why: vary causal fake-outs and genuine hazards; drop when: a simpler interaction provides equally credible diversity.
@@ -41,3 +41,6 @@ Keep each entry to two lines: evidence, then decision and falsifier. Preserve ol
   Decision: test frozen normalization with demo retention and critic stability; reject the bundle if matched ablations fail Tier 2.
 - Pass 5 finding 2: development seed `5005` exposed unbounded offscreen coordinates and a `time_remaining` stall wake-up; the follower stayed trapped behind `2.0 m/s` `cyc_sidewalk` (Pass 5 diagnostics).
   Decision: test bounded causal perception and credible traffic interaction in Sim v2; reject mechanisms that preserve shortcuts or force every encounter to swerve.
+
+- Sim v2 runtime: visual-only curb edges could not produce a real curb-tap settling test; a narrow right triage barrier also trapped bicycles.
+  Decision: use solid curb faces with the gate open and local bicycle barrier avoidance; reject if matched physical witnesses lose clear/property-only recovery.
