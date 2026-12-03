@@ -9,10 +9,10 @@ The Python package is `streetcraft`. Both `redlight-*` and `streetcraft-*` comma
 ## Run
 
 ```sh
-python -m pip install -e '.[rl]'
-python -m unittest discover -s tests -v
-python -m streetcraft.video --help
-python -m streetcraft.train_ppo --help
+.venv/bin/pip install -e '.[rl,viz]'
+.venv/bin/python -m unittest discover -s tests -v
+.venv/bin/streetcraft-render --help  # alias: .venv/bin/redlight-render --help
+.venv/bin/streetcraft-train --help   # alias: .venv/bin/redlight-train --help
 ```
 
 Use a fresh output directory for training. Checkpoints save the reward version, source digest, observation normalization, and continuation state. Old checkpoints must not resume after scene, reward, or observation changes.
@@ -42,8 +42,8 @@ The original observation slots 0–85 keep their order. Slots 86–109 append `(
 Run the development maneuver and reward audit with optional ten-fps videos and contact sheets:
 
 ```sh
-uv pip install --python .venv/bin/python -e '.[viz]'
-.venv/bin/python -m streetcraft.verify_regimes --out-dir .viz/pass2 --videos
+.venv/bin/pip install -e '.[rl,viz]'
+.venv/bin/python -m streetcraft.verify_regimes --out-dir .viz/dev-audit --videos
 ```
 
 This uses public seeds 4000 (A), 4003 (B), and 4005 (C). It saves JSON metrics, compressed 50 Hz traces, three MP4s, and three contact sheets. It also checks matched straight-braking controls and longer waits. No confirmatory holdout cases are used. The older `streetcraft.verify` scene-audit CLI enforces the former forced-swerve gates; do not use its all-baselines-fail gate for this multi-regime benchmark.
