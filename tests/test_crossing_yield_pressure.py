@@ -4,6 +4,14 @@ from streetcraft.crossing_yield_pressure import CrossingYieldPressureEnv
 from streetcraft.actors import V2Actors
 
 class CrossingYieldPressureTests(unittest.TestCase):
+    def test_later_pressure_start_is_reset_only(self):
+        e=CrossingYieldPressureEnv(ego_x=18.,cross_speed=1.)
+        try:
+            obs,_=e.reset(seed=6002,options={'difficulty':.85})
+            self.assertAlmostEqual(float(e.data.xpos[e.ego_id,0]),18.)
+            self.assertAlmostEqual(float(e.data.time),0.)
+            self.assertEqual(obs.shape,(776,));self.assertEqual(len(e.contacts),0)
+        finally:e.close()
     def test_target_never_accelerates_npc_and_non_tail_is_unchanged(self):
         e=CrossingYieldPressureEnv()
         try:
