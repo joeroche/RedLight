@@ -1,0 +1,474 @@
+{
+  "mujoco_version": "4.0.1",
+  "assets": [
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/props/awning.obj",
+      "triangles": 212,
+      "vertices": 636,
+      "mujoco_aabb": [
+        [
+          -0.5,
+          -1.0,
+          -0.0
+        ],
+        [
+          0.5,
+          0.0,
+          0.51
+        ]
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/props/barricade_orange.obj",
+      "triangles": 72,
+      "vertices": 216,
+      "mujoco_aabb": [
+        [
+          -0.14,
+          -0.8,
+          -0.0
+        ],
+        [
+          0.14,
+          0.8,
+          0.84
+        ]
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/props/barricade_stripe.obj",
+      "triangles": 120,
+      "vertices": 360,
+      "mujoco_aabb": [
+        [
+          -0.064,
+          -0.69,
+          0.6
+        ],
+        [
+          0.064,
+          0.77,
+          0.81
+        ]
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/props/caution_post.obj",
+      "triangles": 84,
+      "vertices": 252,
+      "mujoco_aabb": [
+        [
+          -0.15,
+          -0.15,
+          0.0
+        ],
+        [
+          0.15,
+          0.15,
+          0.96
+        ]
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/props/caution_ribbon_long.obj",
+      "triangles": 240,
+      "vertices": 720,
+      "mujoco_aabb": [
+        [
+          -2.75,
+          -0.02,
+          -0.045
+        ],
+        [
+          2.75,
+          0.02,
+          0.045
+        ]
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/props/caution_ribbon_short.obj",
+      "triangles": 240,
+      "vertices": 720,
+      "mujoco_aabb": [
+        [
+          -0.02,
+          -0.82,
+          -0.045
+        ],
+        [
+          0.02,
+          0.82,
+          0.045
+        ]
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/props/caution_ticks_long.obj",
+      "triangles": 480,
+      "vertices": 1440,
+      "mujoco_aabb": [
+        [
+          -2.65,
+          -0.024,
+          -0.041996
+        ],
+        [
+          2.605,
+          0.024,
+          0.038768
+        ]
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/props/caution_ticks_short.obj",
+      "triangles": 144,
+      "vertices": 432,
+      "mujoco_aabb": [
+        [
+          -0.024,
+          -0.72,
+          -0.041855
+        ],
+        [
+          0.024,
+          0.755,
+          0.038173
+        ]
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/props/clipboard_board.obj",
+      "triangles": 28,
+      "vertices": 84,
+      "mujoco_aabb": [
+        [
+          -0.015,
+          -0.14,
+          -0.18
+        ],
+        [
+          0.012,
+          0.14,
+          0.18
+        ]
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/props/clipboard_paper.obj",
+      "triangles": 144,
+      "vertices": 432,
+      "mujoco_aabb": [
+        [
+          0.013,
+          -0.115,
+          -0.155
+        ],
+        [
+          0.022,
+          0.115,
+          0.171
+        ]
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/props/concrete_puddle.obj",
+      "triangles": 256,
+      "vertices": 768,
+      "mujoco_aabb": [
+        [
+          -0.295,
+          -0.31,
+          -0.0
+        ],
+        [
+          0.325,
+          0.31,
+          0.08
+        ]
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/props/cone_orange.obj",
+      "triangles": 56,
+      "vertices": 168,
+      "mujoco_aabb": [
+        [
+          -0.15,
+          -0.15,
+          -0.0
+        ],
+        [
+          0.15,
+          0.15,
+          0.48
+        ]
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/props/cone_stripe.obj",
+      "triangles": 28,
+      "vertices": 84,
+      "mujoco_aabb": [
+        [
+          -0.083976,
+          -0.083976,
+          0.22
+        ],
+        [
+          0.083976,
+          0.083976,
+          0.33
+        ]
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/props/doorway.obj",
+      "triangles": 192,
+      "vertices": 576,
+      "mujoco_aabb": [
+        [
+          -0.8,
+          -0.12,
+          -0.0
+        ],
+        [
+          0.8,
+          0.12,
+          2.3
+        ]
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/props/football.obj",
+      "triangles": 224,
+      "vertices": 672,
+      "mujoco_aabb": [
+        [
+          -0.085,
+          -0.142,
+          -0.085
+        ],
+        [
+          0.085,
+          0.142,
+          0.085
+        ]
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/props/football_laces.obj",
+      "triangles": 160,
+      "vertices": 480,
+      "mujoco_aabb": [
+        [
+          -0.022,
+          -0.056,
+          0.077536
+        ],
+        [
+          0.022,
+          0.056,
+          0.087598
+        ]
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/props/jackhammer_bit.obj",
+      "triangles": 32,
+      "vertices": 96,
+      "mujoco_aabb": [
+        [
+          -0.023,
+          -0.024249,
+          -0.0
+        ],
+        [
+          0.023,
+          0.024249,
+          0.34
+        ]
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/props/jackhammer_body.obj",
+      "triangles": 228,
+      "vertices": 684,
+      "mujoco_aabb": [
+        [
+          -0.079,
+          -0.079,
+          0.34
+        ],
+        [
+          0.079,
+          0.079,
+          0.88
+        ]
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/props/jackhammer_handle.obj",
+      "triangles": 36,
+      "vertices": 108,
+      "mujoco_aabb": [
+        [
+          -0.046,
+          -0.24,
+          0.88
+        ],
+        [
+          0.046,
+          0.24,
+          0.98
+        ]
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/props/rooftop_ac.obj",
+      "triangles": 248,
+      "vertices": 744,
+      "mujoco_aabb": [
+        [
+          -1.0,
+          -0.8,
+          -0.0
+        ],
+        [
+          1.0,
+          0.8,
+          1.0
+        ]
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/props/signal_housing.obj",
+      "triangles": 468,
+      "vertices": 1404,
+      "mujoco_aabb": [
+        [
+          -0.18,
+          -0.17,
+          -0.47
+        ],
+        [
+          0.18,
+          0.17,
+          0.47
+        ]
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/props/signal_pole.obj",
+      "triangles": 88,
+      "vertices": 264,
+      "mujoco_aabb": [
+        [
+          -0.24,
+          -0.24,
+          -0.0
+        ],
+        [
+          0.24,
+          0.24,
+          5.4
+        ]
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/props/tree_canopy.obj",
+      "triangles": 80,
+      "vertices": 240,
+      "mujoco_aabb": [
+        [
+          -1.35,
+          -1.14,
+          2.1
+        ],
+        [
+          1.35,
+          1.33,
+          4.5
+        ]
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/props/tree_trunk.obj",
+      "triangles": 96,
+      "vertices": 288,
+      "mujoco_aabb": [
+        [
+          -0.583111,
+          -0.286087,
+          -0.0
+        ],
+        [
+          0.534269,
+          0.241102,
+          2.6
+        ]
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/props/wet_concrete_slab.obj",
+      "triangles": 96,
+      "vertices": 288,
+      "mujoco_aabb": [
+        [
+          -2.1,
+          -0.56,
+          -0.0
+        ],
+        [
+          2.1,
+          0.56,
+          0.06
+        ]
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/props/window_frame.obj",
+      "triangles": 72,
+      "vertices": 216,
+      "mujoco_aabb": [
+        [
+          -0.6,
+          -0.09,
+          -0.0
+        ],
+        [
+          0.6,
+          0.09,
+          1.3
+        ]
+      ],
+      "verified": true
+    }
+  ],
+  "errors": 0
+}

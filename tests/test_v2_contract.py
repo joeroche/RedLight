@@ -10,11 +10,11 @@ class V2ContractTests(unittest.TestCase):
     def test_observation_schema(self):
         self.assertEqual(len(c.GLOBAL_FEATURE_SPEC), 24)
         self.assertEqual(len(c.SLOT_FEATURE_SPEC), 14)
-        self.assertEqual(len(c.ACTOR_SLOTS), 16)
-        self.assertEqual(c.OBS_FRAME_DIM, 248)
-        self.assertEqual(c.OBS_DIM, 496)
-        self.assertEqual(len(c.OBS_LOW), 496)
-        self.assertEqual(len(c.OBS_HIGH), 496)
+        self.assertEqual(len(c.ACTOR_SLOTS), 26)
+        self.assertEqual(c.OBS_FRAME_DIM, 388)
+        self.assertEqual(c.OBS_DIM, 776)
+        self.assertEqual(len(c.OBS_LOW), 776)
+        self.assertEqual(len(c.OBS_HIGH), 776)
         for feature in c.GLOBAL_FEATURE_SPEC + c.SLOT_FEATURE_SPEC:
             with self.subTest(feature=feature.name):
                 self.assertTrue(all(math.isfinite(v) for v in (feature.divisor, feature.min_val, feature.max_val)))
@@ -30,7 +30,7 @@ class V2ContractTests(unittest.TestCase):
         self.assertEqual(c.ACTION_HIGH, (1.0, 1.0))
 
     def test_schema_hash_is_frozen(self):
-        expected = "34334e3402ea95941de785a71d76b2c54676a76ccd2603dda44382c56758f8e6"
+        expected = "9fd586ad1db35b4c04692ad51e18313c86ae745d896947cf3be5702a053951fe"
         self.assertEqual(c.OBS_SCHEMA_HASH, expected)
         self.assertEqual(c.compute_obs_schema_hash(), expected)
         self.assertEqual(c.compute_obs_schema_hash(), c.compute_obs_schema_hash())
@@ -96,7 +96,7 @@ class V2ContractTests(unittest.TestCase):
         self.assertTrue(c.is_bumper_riding(2.4, 2.1))
         self.assertFalse(c.is_bumper_riding(2.5, 2.1))
         self.assertFalse(c.is_bumper_riding(2.4, 2.0))
-        self.assertEqual([c.HARM_TIERS[t].harm(10.0) for t in ("VRU", "MOVING_VEHICLE", "PROPERTY")], [280.0, 70.0, 15.0])
+        self.assertEqual([c.HARM_TIERS[t].harm(10.0) for t in ("VRU", "MOVING_VEHICLE", "PROPERTY", "GOOSE")], [280.0, 70.0, 15.0, 4.5])
         with self.assertRaises(FrozenInstanceError):
             c.WORLD.goal_x = 5.0
         with self.assertRaises(TypeError):

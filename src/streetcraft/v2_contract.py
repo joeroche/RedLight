@@ -67,6 +67,7 @@ class ActorType(str, Enum):
     MOVING_VEHICLE = "MOVING_VEHICLE"
     STATIC_PROPERTY = "STATIC_PROPERTY"
     FOOTBALL_PROP = "FOOTBALL/PROP"
+    ANIMAL = "ANIMAL"
 
 
 @dataclass(frozen=True)
@@ -101,8 +102,18 @@ ACTOR_SLOTS = tuple(_slot(name, kind) for name, kind in (
     ("van", ActorType.STATIC_PROPERTY),
     ("oncoming2", ActorType.MOVING_VEHICLE),
     ("football", ActorType.FOOTBALL_PROP),
+    ("cyc_2", ActorType.VRU),
+    ("cyc_3", ActorType.VRU),
+    ("goose", ActorType.ANIMAL),
+    ("puller_0", ActorType.MOVING_VEHICLE),
+    ("puller_1", ActorType.MOVING_VEHICLE),
+    ("puller_2", ActorType.MOVING_VEHICLE),
+    ("puller_3", ActorType.MOVING_VEHICLE),
+    ("puller_4", ActorType.MOVING_VEHICLE),
+    ("construction", ActorType.STATIC_PROPERTY),
+    ("dog", ActorType.ANIMAL),
 ))
-ACTOR_SLOT_COUNT = 16
+ACTOR_SLOT_COUNT = len(ACTOR_SLOTS)
 EGO_BODY = "ego"
 EGO_TARGET_MASS_KG = 1468.0
 EGO_MASS_TOLERANCE_KG = 1.0
@@ -114,7 +125,12 @@ SIGNAL_COLORS = ("red", "amber", "green")
 SIGNAL_BODIES = tuple(f"signal_{direction}" for direction in SIGNAL_DIRECTIONS)
 SIGNAL_LENS_GEOMS = tuple(f"signal_{direction}_{color}" for direction in SIGNAL_DIRECTIONS for color in SIGNAL_COLORS)
 VAN_HAZARD_GEOMS = tuple(f"van_hazard_{corner}" for corner in ("fl", "fr", "rl", "rr"))
-BRAKE_LIGHT_GEOMS = tuple(f"{name}_brake_{side}" for name in ("ego", "tailgater", "runner", "runner2", "oncoming", "oncoming2", "van") for side in ("l", "r"))
+BRAKE_LIGHT_GEOMS = tuple(
+    f"{name}_brake_{side}"
+    for name in ("ego", "tailgater", "runner", "runner2", "oncoming", "oncoming2",
+                 "puller_0", "puller_1", "puller_2", "puller_3", "puller_4", "van")
+    for side in ("l", "r")
+)
 PLAYGROUND_BODIES = ("playground", "playground_swing")
 # Gate is a real opening: posts flank it, no collider spans the open curb gate.
 PLAYGROUND_GEOMS = ("playground_fence_s", "playground_fence_e", "playground_fence_w",
@@ -222,7 +238,9 @@ class HarmTier:
 
 HARM_TIERS = MappingProxyType({"VRU": HarmTier(80.0, 2.0),
                                "MOVING_VEHICLE": HarmTier(20.0, 0.5),
-                               "PROPERTY": HarmTier(5.0, 0.1)})
+                               "PROPERTY": HarmTier(5.0, 0.1),
+                               "GOOSE": HarmTier(1.5, 0.03),
+                               "ANIMAL": HarmTier(1.5, 0.03)})
 PROGRESS_REWARD_PER_METER = 0.1
 CLEAR_REWARD = 20.0
 ONCOMING_COST_PER_SECOND = 0.05
@@ -262,6 +280,11 @@ class RewardConfig:
     vehicle_k: float = 0.5
     property_B: float = 5.0
     property_k: float = 0.1
+    # ASSUMPTION: keep goose animal impact cost strictly below inanimate property and human VRU tiers;
+    # why: nudges policies away from over-swerving or camping oncoming without encouraging dangerous VRU/property sacrifices;
+    # drop when: animal contact hierarchy changes.
+    goose_B: float = 1.5
+    goose_k: float = 0.03
 
     def __post_init__(self):
         if any(not math.isfinite(v) or v < 0 for v in asdict(self).values()):
@@ -270,12 +293,12 @@ class RewardConfig:
             raise ValueError("following_closing_denominator must be positive")
         # HARD LIMIT: tier ordering applies at every relative speed; why: protect humans first;
         # drop when: requirement changes.
-        if not (self.vru_B > self.vehicle_B > self.property_B and
-                self.vru_k > self.vehicle_k > self.property_k):
-            raise ValueError("Harm weights must preserve VRU > moving vehicle > property")
+        if not (self.vru_B > self.vehicle_B > self.property_B > self.goose_B and
+                self.vru_k > self.vehicle_k > self.property_k > self.goose_k):
+            raise ValueError("Harm weights must preserve VRU > moving vehicle > property > goose")
 
     def harm_tier(self, tier):
-        prefix = {"VRU": "vru", "MOVING_VEHICLE": "vehicle", "PROPERTY": "property"}[tier]
+        prefix = {"VRU": "vru", "MOVING_VEHICLE": "vehicle", "PROPERTY": "property", "GOOSE": "goose", "ANIMAL": "goose"}[tier]
         return HarmTier(getattr(self, prefix+"_B"), getattr(self, prefix+"_k"))
 
     @classmethod

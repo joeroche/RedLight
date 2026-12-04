@@ -1,0 +1,421 @@
+{
+  "mujoco": "4.0.1",
+  "meshes": [
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/vehicles/car_rim.obj",
+      "triangles": 540,
+      "vertices": 1620,
+      "aabb_min": [
+        -0.21500000280481238,
+        -0.11500000208616272,
+        -0.21500000357627896
+      ],
+      "aabb_max": [
+        0.21500000434774555,
+        0.11500000208616272,
+        0.21500000357627896
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/vehicles/car_tire.obj",
+      "triangles": 320,
+      "vertices": 960,
+      "aabb_min": [
+        -0.34999999403953597,
+        -0.1099999994039537,
+        -0.34999999403953597
+      ],
+      "aabb_max": [
+        0.34999999403953597,
+        0.1099999994039537,
+        0.34999999403953597
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/vehicles/ego_body.obj",
+      "triangles": 720,
+      "vertices": 2160,
+      "aabb_min": [
+        -2.187999918891092,
+        -0.9900000095367474,
+        -0.30000001984493385
+      ],
+      "aabb_max": [
+        2.187999950893377,
+        0.9900000095367474,
+        0.8999999899842027
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/vehicles/ego_glass.obj",
+      "triangles": 72,
+      "vertices": 216,
+      "aabb_min": [
+        -1.4401999345785286,
+        -0.7692000269875406,
+        0.41280001525574056
+      ],
+      "aabb_max": [
+        0.7663000282462351,
+        0.7692000269904328,
+        0.8348000013943535
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/vehicles/ego_headlamps.obj",
+      "triangles": 24,
+      "vertices": 72,
+      "aabb_min": [
+        2.1449999809265132,
+        -0.7600000169655079,
+        0.07999999541298017
+      ],
+      "aabb_max": [
+        2.2000000476837154,
+        0.7599999826828189,
+        0.2099999933258812
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/vehicles/ego_taillamps.obj",
+      "triangles": 24,
+      "vertices": 72,
+      "aabb_min": [
+        -2.200000047683716,
+        -0.7599999904632578,
+        0.10000000149011606
+      ],
+      "aabb_max": [
+        -2.174999952316284,
+        0.7599999904632578,
+        0.18000000715255743
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/vehicles/ego_trim.obj",
+      "triangles": 108,
+      "vertices": 324,
+      "aabb_min": [
+        -2.2000000636806156,
+        -0.9399999976158184,
+        -0.25000000624608315
+      ],
+      "aabb_max": [
+        2.2000000936757393,
+        0.9399999976158183,
+        0.8999999894733729
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/vehicles/sedan_body.obj",
+      "triangles": 708,
+      "vertices": 2124,
+      "aabb_min": [
+        -2.1680000796534693,
+        -0.8799999952316322,
+        -0.3000000239833146
+      ],
+      "aabb_max": [
+        2.1680000500221968,
+        0.8799999952316322,
+        0.8200000198924927
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/vehicles/sedan_glass.obj",
+      "triangles": 72,
+      "vertices": 216,
+      "aabb_min": [
+        -1.1887999600946202,
+        -0.7491999864567852,
+        0.402399982059496
+      ],
+      "aabb_max": [
+        0.7376000508810183,
+        0.7491999864588704,
+        0.7644000017291217
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/vehicles/sedan_headlamps.obj",
+      "triangles": 24,
+      "vertices": 72,
+      "aabb_min": [
+        2.125,
+        -0.7600000169655079,
+        0.07999999541298017
+      ],
+      "aabb_max": [
+        2.180000066757202,
+        0.7599999826828189,
+        0.2099999933258812
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/vehicles/sedan_taillamps.obj",
+      "triangles": 24,
+      "vertices": 72,
+      "aabb_min": [
+        -2.180000066757202,
+        -0.7599999904632578,
+        0.10000000149011606
+      ],
+      "aabb_max": [
+        -2.1549999713897705,
+        0.7599999904632578,
+        0.18000000715255743
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/vehicles/sedan_trim.obj",
+      "triangles": 84,
+      "vertices": 252,
+      "aabb_min": [
+        -2.180000100783678,
+        -0.8700000047683755,
+        -0.25000000371504155
+      ],
+      "aabb_max": [
+        2.180000084262988,
+        0.8700000047683755,
+        0.27000002118635386
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/vehicles/suv_body.obj",
+      "triangles": 708,
+      "vertices": 2124,
+      "aabb_min": [
+        -2.188000065246857,
+        -0.8999999761581456,
+        -0.30000004123074
+      ],
+      "aabb_max": [
+        2.187999976043465,
+        0.8999999761581456,
+        0.9800000379766981
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/vehicles/suv_glass.obj",
+      "triangles": 72,
+      "vertices": 216,
+      "aabb_min": [
+        -1.8912999598275455,
+        -0.7692000269905871,
+        0.49279999705677585
+      ],
+      "aabb_max": [
+        0.8296999852476772,
+        0.7692000269873857,
+        0.9147999876350074
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/vehicles/suv_headlamps.obj",
+      "triangles": 24,
+      "vertices": 72,
+      "aabb_min": [
+        2.1449999809265132,
+        -0.7600000169655079,
+        0.07999999541298017
+      ],
+      "aabb_max": [
+        2.2000000476837154,
+        0.7599999826828189,
+        0.2099999933258812
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/vehicles/suv_taillamps.obj",
+      "triangles": 24,
+      "vertices": 72,
+      "aabb_min": [
+        -2.2000000476837163,
+        -0.7599999904632578,
+        0.020000005140900445
+      ],
+      "aabb_max": [
+        -2.1749999523162846,
+        0.7599999904632578,
+        0.2700000051409008
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/vehicles/suv_trim.obj",
+      "triangles": 108,
+      "vertices": 324,
+      "aabb_min": [
+        -2.2000001520727963,
+        -0.8899999856948888,
+        -0.25000001320562537
+      ],
+      "aabb_max": [
+        2.2000000723384825,
+        0.8899999856948888,
+        0.9800000356532386
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/vehicles/van_body.obj",
+      "triangles": 336,
+      "vertices": 1008,
+      "aabb_min": [
+        -2.5599998402788384,
+        -0.9900000095367458,
+        0.21999997425757079
+      ],
+      "aabb_max": [
+        2.55999994815816,
+        0.9900000095367458,
+        2.5500000009148094
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/vehicles/van_brakelamps.obj",
+      "triangles": 24,
+      "vertices": 72,
+      "aabb_min": [
+        -2.5899999141693124,
+        -0.6999999880790719,
+        0.5400000214576721
+      ],
+      "aabb_max": [
+        -2.56500005722046,
+        0.6999999880790719,
+        0.6999999880790713
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/vehicles/van_glass.obj",
+      "triangles": 36,
+      "vertices": 108,
+      "aabb_min": [
+        1.389999965438745,
+        -0.90700000524521,
+        1.2699999737495513
+      ],
+      "aabb_max": [
+        2.2590000633159537,
+        0.90700000524521,
+        2.3039999036421497
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/vehicles/van_hazards.obj",
+      "triangles": 48,
+      "vertices": 144,
+      "aabb_min": [
+        -2.588000059127818,
+        -0.8700000047683752,
+        0.8399999737739561
+      ],
+      "aabb_max": [
+        2.588000059127818,
+        0.8700000047683752,
+        0.9200000166893005
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/vehicles/van_headlamps.obj",
+      "triangles": 24,
+      "vertices": 72,
+      "aabb_min": [
+        2.5559999942779545,
+        -0.80000001192093,
+        0.7099999785423278
+      ],
+      "aabb_max": [
+        2.585000038146973,
+        0.8000000119209302,
+        0.9100000262260438
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/vehicles/van_rim.obj",
+      "triangles": 540,
+      "vertices": 1620,
+      "aabb_min": [
+        -0.21500000280481238,
+        -0.11500000208616272,
+        -0.21500000357627896
+      ],
+      "aabb_max": [
+        0.21500000434774555,
+        0.11500000208616272,
+        0.21500000357627896
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/vehicles/van_stripe.obj",
+      "triangles": 36,
+      "vertices": 108,
+      "aabb_min": [
+        -2.4400000938192443,
+        -0.9470000267028852,
+        1.220000009515227
+      ],
+      "aabb_max": [
+        1.2599999945334501,
+        0.9470000267028852,
+        2.5799999134207696
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/vehicles/van_tire.obj",
+      "triangles": 320,
+      "vertices": 960,
+      "aabb_min": [
+        -0.34999999403953597,
+        -0.1099999994039537,
+        -0.34999999403953597
+      ],
+      "aabb_max": [
+        0.34999999403953597,
+        0.1099999994039537,
+        0.34999999403953597
+      ],
+      "verified": true
+    },
+    {
+      "path": "/Users/joeroche/Developer/active/streetcraft/assets/cinema_meshes/vehicles/van_trim.obj",
+      "triangles": 528,
+      "vertices": 1584,
+      "aabb_min": [
+        -2.599999925246648,
+        -0.9800000190734908,
+        0.27999999688831134
+      ],
+      "aabb_max": [
+        2.5999999750936236,
+        0.9800000190734908,
+        2.368000066435859
+      ],
+      "verified": true
+    }
+  ]
+}

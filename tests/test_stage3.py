@@ -23,7 +23,7 @@ class Stage3Tests(unittest.TestCase):
         first = env.reset().copy()
         first_seed = env.get_attr('episode_seed')[0]
         self.assertGreaterEqual(first_seed, 10000)
-        self.assertEqual(first.shape, (1, 496))
+        self.assertEqual(first.shape, (1, 776))
         env.env_method('__setattr__', 'steps', 1199)
         _, _, done, _ = env.step(np.array([[0, 0]]))
         self.assertTrue(done[0])

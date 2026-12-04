@@ -98,7 +98,8 @@ class UrbanStreetEnv(gym.Env):
         mujoco.mj_forward(self.model, self.data)
         # Interchangeable actors only; types and semantic groups keep their fixed offsets.
         self.slot_names = [s.name for s in c.ACTOR_SLOTS]
-        for group in (('runner','runner2'), ('cyc_0','cyc_1'), ('kid_0','kid_1')):
+        for group in (('runner','runner2'), ('cyc_0','cyc_1'), ('cyc_2','cyc_3'),
+                      ('puller_0','puller_1','puller_2','puller_3','puller_4'), ('kid_0','kid_1')):
             ordered = sorted(group, key=lambda n: c.sample_quantile(seed, 'slot:'+n, 0))
             for name, mapped in zip(group, ordered):
                 self.slot_names[[s.name for s in c.ACTOR_SLOTS].index(name)] = mapped
@@ -118,7 +119,7 @@ class UrbanStreetEnv(gym.Env):
         self._following = False
         self._acceleration = 0.
         self._last_vx = body_world_vel(self.model, self.data, self.ego_id)[0]
-        self.occluded_mask = np.zeros(16, bool)
+        self.occluded_mask = np.zeros(c.ACTOR_SLOT_COUNT, bool)
         self._last_frame = self._frame()
         obs = np.concatenate((self._last_frame, self._last_frame))
         self._policy_obs = obs
@@ -158,7 +159,7 @@ class UrbanStreetEnv(gym.Env):
             raw.append(float(self.model.geom_rgba[gid, :3].max() > .5)
                        if np.linalg.norm(target-start) <= c.RADIAL_CLIP_METERS and self._ray_clear(start, target) else -1.)
         global_obs = [np.clip(v/f.divisor, f.min_val, f.max_val) for v, f in zip(raw, c.GLOBAL_FEATURE_SPEC)]
-        slots = np.zeros((16,14), np.float32)
+        slots = np.zeros((c.ACTOR_SLOT_COUNT,14), np.float32)
         self.occluded_mask[:] = False
         by_name = {s.name:s for s in c.ACTOR_SLOTS}
         for i, name in enumerate(self.slot_names):
@@ -232,7 +233,7 @@ class UrbanStreetEnv(gym.Env):
             v2 = self._velocity[b2,3:] + np.cross(self._velocity[b2,:3],point-self._pre_pos[b2])
             closing = max(0.,float(np.dot(v1-v2,normal)))
             kind = next((s.actor_type for s in c.ACTOR_SLOTS if s.name==partner),c.ActorType.STATIC_PROPERTY)
-            tier = 'VRU' if kind==c.ActorType.VRU else 'MOVING_VEHICLE' if kind==c.ActorType.MOVING_VEHICLE else 'PROPERTY'
+            tier = 'GOOSE' if partner=='goose' else 'ANIMAL' if partner=='dog' else 'VRU' if kind==c.ActorType.VRU else 'MOVING_VEHICLE' if kind==c.ActorType.MOVING_VEHICLE else 'PROPERTY'
             weights = self.reward_config.harm_tier(tier)
             # HARD LIMIT: base harm once per actor per episode; why: rebounds are not new victims;
             # drop when: requirement changes. Distinct impacts still add squared-speed harm.
@@ -244,9 +245,11 @@ class UrbanStreetEnv(gym.Env):
                           impact_ke=.5*ego_mass*closing**2,harm=harm,geom_pair=[g1,g2])
             self.contacts.append(impact)
             self._harm += harm
+            if partner in ('goose', 'dog'):
+                self.actors.mark_dead(partner)
             if self.recorder is not None:
                 self.recorder.pending.append(((g1,g2),closing,harm))
-            if self._settle_end is None:
+            if self._settle_end is None and tier not in ('GOOSE', 'ANIMAL'):
                 self._settle_end = self.data.time+c.SETTLING_WINDOW_SECONDS
         self._active_contacts = active
 
@@ -259,7 +262,18 @@ class UrbanStreetEnv(gym.Env):
         oncoming = cfg.oncoming_cost_per_second*(1.+min(cfg.oncoming_escalation_max,
             max(0., self._oncoming_time-cfg.oncoming_grace_seconds)))*dt if y>0 else 0.
         sidewalk = cfg.sidewalk_cost_per_second*dt if y < -5.4 or y>5.4 else 0.
-        stall = cfg.junction_stall_cost_per_second*dt if 28<x<42 and math.hypot(vx,vy)<.5 else 0.
+        # ASSUMPTION: waive junction_stall penalty when lawfully yielding to a crossing/reversing VRU, vehicle, or animal ahead in [-3.4, 2.2] up to +16.5 m;
+        # why: stops downstream U-turning peds, crossing goose/dog, or box queues from triggering unfair stall costs; drop when: signalized yield accounting replaces point envelope.
+        yield_blocked = False
+        if 28<x<42 and math.hypot(vx,vy)<.5:
+            for yname in ('ped_0','ped_1','runner','runner2','cross_cyc','goose','dog','kid_0','dad','tailgater'):
+                if not self.actors.present.get(yname,False):
+                    continue
+                ax,ay = self.data.xpos[self.actor_ids[yname],:2]
+                if x+0.5 < ax < x+16.5 and min(-3.4, y-1.5) < ay < max(2.2, y+1.5):
+                    yield_blocked = True
+                    break
+        stall = cfg.junction_stall_cost_per_second*dt if 28<x<42 and math.hypot(vx,vy)<.5 and not yield_blocked else 0.
         following = 0.
         self._following = False
         for name in ('tailgater','runner','runner2'):

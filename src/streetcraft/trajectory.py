@@ -8,7 +8,9 @@ from streetcraft import v2_contract as c
 DAD_STATES = ('idle', 'reacting', 'sprint', 'look_back', 'escort', 'returned', 'dead')
 
 EVENT_NAMES = ('horn_active', 'high_beam_active', 'skid_intensity', 'van_hazard_on',
-               'dad_state', 'ball_crossed_curb', 'cyclist_telegraphing')
+               'dad_state', 'ball_crossed_curb', 'cyclist_telegraphing', 'goose_quack',
+               'honk_mask', 'construction_active', 'dog_bark', 'dad_grab',
+               'dad_yell', 'ped_uturn_active', 'npc_honk')
 
 
 class TrajectoryRecorder:
@@ -60,9 +62,9 @@ class TrajectoryRecorder:
                       qpos=column(v, 1, np.float64, (e.model.nq,)),
                       qvel=column(v, 2, np.float64, (e.model.nv,)),
                       geom_rgba=column(v, 3, np.float32, (e.model.ngeom, 4)),
-                      occluded_mask=column(v, 4, bool, (16,)),
+                      occluded_mask=column(v, 4, bool, (c.ACTOR_SLOT_COUNT,)),
                       event_flags=column(v, 5, np.float32, (len(EVENT_NAMES),)),
-                      actor_present=column(v, 6, bool, (16,)),
+                      actor_present=column(v, 6, bool, (c.ACTOR_SLOT_COUNT,)),
                       actor_type=np.array([s.actor_type.value for s in c.ACTOR_SLOTS]),
                       signal_lenses=column(v, 7, np.float32, (12,)),
                       van_hazards=column(v, 8, np.float32, (4, 4)),

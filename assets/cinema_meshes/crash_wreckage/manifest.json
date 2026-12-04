@@ -1,0 +1,407 @@
+{
+  "schema_version": 1,
+  "mujoco_version": "4.0.1",
+  "units": "meters",
+  "axes": "+X forward, +Y left, +Z up",
+  "cinema_only": true,
+  "car_world_origin_z": 0.5,
+  "validation": "Every OBJ compiled with shell inertia, zero mass, disabled contacts; mj_forward world vertex AABBs compared to source within 2e-6 m.",
+  "contact_sheet": {
+    "path": "assets/cinema_meshes/crash_wreckage/contact_sheet.png",
+    "layout": "2 columns x 5 rows; row-major asset order",
+    "asset_order": [
+      "wreck_car_body",
+      "wreck_car_glass",
+      "wreck_car_trim",
+      "wreck_bike_frame",
+      "wreck_bike_wheels",
+      "debris_bumper_chunk",
+      "debris_wheel_loose",
+      "debris_shards",
+      "wall_impact_crack",
+      "masonry_rubble"
+    ]
+  },
+  "assets": [
+    {
+      "path": "assets/cinema_meshes/crash_wreckage/wreck_car_body.obj",
+      "material_role": "crumpled painted steel",
+      "rgba": [
+        0.76,
+        0.23,
+        0.12,
+        1
+      ],
+      "triangles": 244,
+      "obj_vertices": 732,
+      "origin_world_z": 0.5,
+      "mujoco_world_aabb": [
+        [
+          -2.1199999419375586,
+          -0.8838756540291294,
+          0.2699999884459964
+        ],
+        [
+          2.040000004558899,
+          0.9374664841110432,
+          1.3949999588255553
+        ]
+      ],
+      "local_aabb": [
+        [
+          -2.12,
+          -0.8838756527160465,
+          -0.22999999999999998
+        ],
+        [
+          2.04,
+          0.9374665009709874,
+          0.895
+        ]
+      ],
+      "max_aabb_error_m": 5.806244152140039e-08
+    },
+    {
+      "path": "assets/cinema_meshes/crash_wreckage/wreck_car_glass.obj",
+      "material_role": "opaque pale fractured safety glass",
+      "rgba": [
+        0.37,
+        0.65,
+        0.7,
+        1
+      ],
+      "triangles": 48,
+      "obj_vertices": 144,
+      "origin_world_z": 0.5,
+      "mujoco_world_aabb": [
+        [
+          -1.380000013481296,
+          -0.7699999610219043,
+          0.828000003433822
+        ],
+        [
+          0.3900000054842457,
+          0.8120000032049441,
+          1.2799999717332478
+        ]
+      ],
+      "local_aabb": [
+        [
+          -1.38,
+          -0.77,
+          0.32800000000000007
+        ],
+        [
+          0.39,
+          0.812,
+          0.78
+        ]
+      ],
+      "max_aabb_error_m": 3.897809575104105e-08
+    },
+    {
+      "path": "assets/cinema_meshes/crash_wreckage/wreck_car_trim.obj",
+      "material_role": "charcoal bent bumper and sill",
+      "rgba": [
+        0.12,
+        0.15,
+        0.17,
+        1
+      ],
+      "triangles": 72,
+      "obj_vertices": 216,
+      "origin_world_z": 0.5,
+      "mujoco_world_aabb": [
+        [
+          -1.651318596760723,
+          -0.9479984968225645,
+          0.21844619136731624
+        ],
+        [
+          2.147262795806736,
+          0.7919188814344729,
+          0.640000006884524
+        ]
+      ],
+      "local_aabb": [
+        [
+          -1.6513185120514569,
+          -0.9479985465996484,
+          -0.28155380933834306
+        ],
+        [
+          2.1472627614944773,
+          0.7919188810708485,
+          0.14
+        ]
+      ],
+      "max_aabb_error_m": 8.470926604609019e-08
+    },
+    {
+      "path": "assets/cinema_meshes/crash_wreckage/wreck_bike_frame.obj",
+      "material_role": "bent ochre steel tubing",
+      "rgba": [
+        0.96,
+        0.57,
+        0.1,
+        1
+      ],
+      "triangles": 212,
+      "obj_vertices": 636,
+      "origin_world_z": 0,
+      "mujoco_world_aabb": [
+        [
+          -0.4536225298898767,
+          -0.13668683759928843,
+          0.0758029411717901
+        ],
+        [
+          0.6204241947457573,
+          0.44065762354977955,
+          0.4414691298898118
+        ]
+      ],
+      "local_aabb": [
+        [
+          -0.453622521656499,
+          -0.13668684772263812,
+          0.07580293670007814
+        ],
+        [
+          0.6204241965816191,
+          0.4406576210579312,
+          0.4414691174845605
+        ]
+      ],
+      "max_aabb_error_m": 1.2405251270664053e-08
+    },
+    {
+      "path": "assets/cinema_meshes/crash_wreckage/wreck_bike_wheels.obj",
+      "material_role": "bent dark rubber hoops and spokes",
+      "rgba": [
+        0.075,
+        0.09,
+        0.1,
+        1
+      ],
+      "triangles": 832,
+      "obj_vertices": 2496,
+      "origin_world_z": 0,
+      "mujoco_world_aabb": [
+        [
+          -0.7611255932681854,
+          -0.31171244796964936,
+          0.007778649654504963
+        ],
+        [
+          0.7607078757468027,
+          0.28156924638759534,
+          0.19222134115946105
+        ]
+      ],
+      "local_aabb": [
+        [
+          -0.7611255886797578,
+          -0.3117124260752073,
+          0.007778645449648049
+        ],
+        [
+          0.7607078600386592,
+          0.2815692332486,
+          0.19222135455035197
+        ]
+      ],
+      "max_aabb_error_m": 2.1894442037151407e-08
+    },
+    {
+      "path": "assets/cinema_meshes/crash_wreckage/debris_bumper_chunk.obj",
+      "material_role": "torn charcoal polymer",
+      "rgba": [
+        0.19,
+        0.23,
+        0.25,
+        1
+      ],
+      "triangles": 12,
+      "obj_vertices": 36,
+      "origin_world_z": 0,
+      "mujoco_world_aabb": [
+        [
+          -0.3249999838400292,
+          -0.15000000283616777,
+          2.0183389681793784e-10
+        ],
+        [
+          0.3249999798934609,
+          0.15000000246326656,
+          0.18000000821879464
+        ]
+      ],
+      "local_aabb": [
+        [
+          -0.325,
+          -0.15,
+          0.0
+        ],
+        [
+          0.325,
+          0.15,
+          0.18
+        ]
+      ],
+      "max_aabb_error_m": 2.010653910033966e-08
+    },
+    {
+      "path": "assets/cinema_meshes/crash_wreckage/debris_wheel_loose.obj",
+      "material_role": "dark wheel with integral faceted rim",
+      "rgba": [
+        0.15,
+        0.17,
+        0.18,
+        1
+      ],
+      "triangles": 540,
+      "obj_vertices": 1620,
+      "origin_world_z": 0,
+      "mujoco_world_aabb": [
+        [
+          -0.3381195961400587,
+          -0.3333559036254892,
+          0.012527578836390524
+        ],
+        [
+          0.3381195963457524,
+          0.3333559036254891,
+          0.17747241384358167
+        ]
+      ],
+      "local_aabb": [
+        [
+          -0.3381195934136368,
+          -0.33335589672818333,
+          0.012527581260856277
+        ],
+        [
+          0.3381195934136368,
+          0.3333558967281833,
+          0.1774724187391437
+        ]
+      ],
+      "max_aabb_error_m": 6.897305893094341e-09
+    },
+    {
+      "path": "assets/cinema_meshes/crash_wreckage/debris_shards.obj",
+      "material_role": "pale blue angular plastic and glass scraps",
+      "rgba": [
+        0.48,
+        0.73,
+        0.76,
+        1
+      ],
+      "triangles": 28,
+      "obj_vertices": 84,
+      "origin_world_z": 0,
+      "mujoco_world_aabb": [
+        [
+          -0.40889917340487636,
+          -0.3641686899417481,
+          0.003999999753065612
+        ],
+        [
+          0.36407313594913154,
+          0.3384642015814623,
+          0.05500000124946815
+        ]
+      ],
+      "local_aabb": [
+        [
+          -0.40889917462604897,
+          -0.36416869986689315,
+          0.004
+        ],
+        [
+          0.3640731429364979,
+          0.33846418922104465,
+          0.055
+        ]
+      ],
+      "max_aabb_error_m": 1.2360417633860976e-08
+    },
+    {
+      "path": "assets/cinema_meshes/crash_wreckage/wall_impact_crack.obj",
+      "material_role": "dark wall scar and radiating fractures",
+      "rgba": [
+        0.13,
+        0.115,
+        0.1,
+        1
+      ],
+      "triangles": 132,
+      "obj_vertices": 396,
+      "origin_world_z": 0,
+      "mujoco_world_aabb": [
+        [
+          -0.7484044785361057,
+          -0.09999999896740955,
+          0.01651426342115314
+        ],
+        [
+          0.779999973910744,
+          6.600616928031933e-10,
+          1.2834857796865315
+        ]
+      ],
+      "local_aabb": [
+        [
+          -0.7484045194193081,
+          -0.1,
+          0.01651427719620313
+        ],
+        [
+          0.78,
+          0.0,
+          1.283485722803797
+        ]
+      ],
+      "max_aabb_error_m": 5.688273452264525e-08
+    },
+    {
+      "path": "assets/cinema_meshes/crash_wreckage/masonry_rubble.obj",
+      "material_role": "warm broken concrete and brick",
+      "rgba": [
+        0.55,
+        0.47,
+        0.36,
+        1
+      ],
+      "triangles": 84,
+      "obj_vertices": 252,
+      "origin_world_z": 0,
+      "mujoco_world_aabb": [
+        [
+          -0.5329699618774623,
+          -0.3550850001665579,
+          -6.6144925925382125e-09
+        ],
+        [
+          0.5075475713919715,
+          0.2976742719772394,
+          0.2800000069792239
+        ]
+      ],
+      "local_aabb": [
+        [
+          -0.5329699335204614,
+          -0.35508499746613353,
+          0.0
+        ],
+        [
+          0.507547563435942,
+          0.2976742566420427,
+          0.28
+        ]
+      ],
+      "max_aabb_error_m": 2.8357000858569847e-08
+    }
+  ]
+}

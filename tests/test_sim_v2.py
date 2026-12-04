@@ -31,18 +31,18 @@ class SimV2Tests(unittest.TestCase):
     def test_native_box_hash_and_gym_api(self):
         e=self.env
         obs,info=e.reset(seed=6000)
-        self.assertEqual(obs.shape,(496,));self.assertEqual(obs.dtype,np.float32)
+        self.assertEqual(obs.shape,(776,));self.assertEqual(obs.dtype,np.float32)
         self.assertEqual(info['obs_schema_hash'],c.OBS_SCHEMA_HASH)
-        np.testing.assert_array_equal(obs[:248],obs[248:])
+        np.testing.assert_array_equal(obs[:388],obs[388:])
         self.assertTrue(e.observation_space.contains(obs))
         check_env(e,skip_render_check=True)
 
     def test_frame_stack_and_physical_divisors(self):
         e=self.env;obs,_=e.reset(seed=6000)
         nxt,*_=e.step([0,0])
-        np.testing.assert_array_equal(nxt[:248],obs[248:])
+        np.testing.assert_array_equal(nxt[:388],obs[388:])
         state=e.get_physical_state()['actors']['ego']
-        self.assertAlmostEqual(float(nxt[248]),state['velocity'][0]/25,places=6)
+        self.assertAlmostEqual(float(nxt[388]),state['velocity'][0]/25,places=6)
 
     def test_hidden_variables_do_not_enter_observation(self):
         e=self.env;e.reset(seed=6000)
@@ -59,11 +59,11 @@ class SimV2Tests(unittest.TestCase):
         slot=e.slot_names.index('kid_0')
         for x in (44.,46.,49.):
             self.place('ego',x,-1.8)
-            row=e._frame()[24:].reshape(16,14)[slot]
+            row=e._frame()[24:].reshape(c.ACTOR_SLOT_COUNT,14)[slot]
             self.assertEqual(row[0],1,(x,row));self.assertEqual(row[1],0,(x,row))
             np.testing.assert_array_equal(row[2:],0)
         self.place('ego',55.5,-1.8)
-        self.assertEqual(e._frame()[24:].reshape(16,14)[slot,1],1)
+        self.assertEqual(e._frame()[24:].reshape(c.ACTOR_SLOT_COUNT,14)[slot,1],1)
 
     def test_ray_partial_hull_and_parallel_segment(self):
         self.assertTrue(segment_box([0,0],[0,4],[-1,1],[1,2]))
@@ -79,7 +79,7 @@ class SimV2Tests(unittest.TestCase):
         e=self.env;e.reset(seed=6000)
         e.actors.present['kid_0']=False
         self.place('kid_1',150,-6)
-        frame=e._frame()[24:].reshape(16,14)
+        frame=e._frame()[24:].reshape(c.ACTOR_SLOT_COUNT,14)
         for n in ('kid_0','kid_1'):np.testing.assert_array_equal(frame[e.slot_names.index(n)],0)
 
     def test_seed_reset_bit_identical_and_light_reset(self):
@@ -146,7 +146,7 @@ class SimV2Tests(unittest.TestCase):
             with np.load(path,allow_pickle=False) as z:
                 self.assertTrue(set(c.TRAJ_REQUIRED_KEYS).issubset(z.files))
                 self.assertEqual(str(z['obs_schema_hash']),c.OBS_SCHEMA_HASH)
-                self.assertEqual(z['observations'].shape,(4,496))
+                self.assertEqual(z['observations'].shape,(4,776))
                 self.assertEqual(z['observations'].dtype,np.float32)
                 np.testing.assert_array_equal(z['observations'][0],obs)
                 self.assertEqual(z['qpos'].shape[0],21)

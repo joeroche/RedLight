@@ -15,7 +15,7 @@ from PIL import Image, ImageDraw
 
 from streetcraft import v2_contract as c
 from streetcraft.cinema_audio import write_wav
-from streetcraft.cinema_scene import CAMERAS, ReplayScene, Trajectory, safe_input
+from streetcraft.cinema_scene import CAMERAS, ReplayScene, Trajectory, director_time_map, safe_input
 from streetcraft.exp_graph import DEFAULT_STORE, MILESTONES, read_graph
 from streetcraft.video import hazard_peaks, validate_duration
 
@@ -52,6 +52,7 @@ def render_movie(
     duration_s=60.0,
     audio=True,
     sheet=False,
+    slowmo=False,
 ):
     """Render one, two or three panes on one simulation clock. Publish after encoder success."""
     if not 1 <= len(trajectories) <= 3 or view not in CAMERAS:
@@ -63,17 +64,13 @@ def render_movie(
     checkpoints = [None] * len(trajectories) if checkpoints is None else checkpoints
     rows = list(zip(trajectories, checkpoints, strict=True))
     end = min(duration_s, max(tr.times[-1] for tr in trajectories))
-    count = max(1, math.ceil(round(end * fps, 8)))
-    sample_idx = count // 2
-    sample = path.with_name(path.stem + "_sample.png")
-    contact_sheet = path.with_name(path.stem + "_contact_sheet.jpg")
-    chosen = np.rint(np.linspace(0, count - 1, 9)).astype(int)
     with ExitStack() as stack:
         scenes = []
+        want_scores = view in ("birdseye", "director")
         for tr, cp in rows:
-            if cp is not None and view != "birdseye":
+            if cp is not None and not want_scores:
                 tr.check_checkpoint(cp[1])
-            scores = tr.score(cp) if view == "birdseye" else None
+            scores = tr.score(cp) if want_scores else None
             scene = ReplayScene(tr, width, height, scores)
             stack.callback(scene.close)
             scenes.append(scene)
@@ -82,6 +79,15 @@ def render_movie(
             scale = min(s.q_range[0] for s in scored), max(s.q_range[1] for s in scored)
             for scene in scored:
                 scene.q_range = scale
+        time_map = None
+        if (slowmo or view == "director") and len(scenes) == 1 and end >= 2.5:
+            time_map = director_time_map(scenes[0].tr, fps=fps, duration_s=duration_s, scores=scenes[0].scores)
+        out_duration = float(time_map[0][-1]) if time_map is not None else end
+        count = max(1, math.ceil(round(out_duration * fps, 8)))
+        sample_idx = count // 2
+        sample = path.with_name(path.stem + "_sample.png")
+        contact_sheet = path.with_name(path.stem + "_contact_sheet.jpg")
+        chosen = np.rint(np.linspace(0, count - 1, 9)).astype(int)
         tmp = Path(stack.enter_context(tempfile.TemporaryDirectory(dir=path.parent)))
         cmd = [
             resolve_binary("ffmpeg"),
@@ -101,7 +107,12 @@ def render_movie(
             "pipe:0",
         ]
         if audio:
-            write_wav(tmp / "mix.wav", trajectories, count / fps)
+            audio_view = (
+                (lambda t_arr, s=scenes[0]: np.array([s._director_shot(float(tv)) == "driver_pov" for tv in t_arr[::40]], dtype=bool).repeat(40)[: len(t_arr)])
+                if view == "director" and len(scenes) == 1
+                else view
+            )
+            write_wav(tmp / "mix.wav", trajectories, count / fps, view=audio_view, time_map=time_map)
             cmd += ["-i", str(tmp / "mix.wav"), "-c:a", "aac", "-b:a", "96k"]
         else:
             cmd += ["-an"]
@@ -122,11 +133,12 @@ def render_movie(
         with subprocess.Popen(cmd, stdin=subprocess.PIPE) as proc:
             try:
                 for j in range(count):
-                    t = j / fps
+                    out_t = j / fps
+                    t = float(np.interp(out_t, time_map[0], time_map[1])) if time_map is not None else out_t
                     frame = Image.new("RGB", (width * len(rows), height))
                     for k, scene in enumerate(scenes):
                         pane = scene.frame(t, view)
-                        if t > scene.tr.times[-1]:
+                        if t > scene.tr.times[-1] and len(scenes) > 1:
                             ImageDraw.Draw(pane).text(
                                 (8, 46),
                                 "FINAL FRAME",
@@ -330,6 +342,7 @@ def main(argv=None):
     p.add_argument("--seed", type=int, help="Collect a fresh public rollout before rendering")
     p.add_argument("--difficulty", nargs="+", type=float, help="One or more fresh rollout difficulties")
     p.add_argument("--no-audio", action="store_true")
+    p.add_argument("--slowmo", action="store_true", help="Slow down peak close-calls and collisions")
     p.add_argument("--duration-seconds", type=float, default=60.0)
     p.add_argument("--fps", type=int, default=10)
     p.add_argument("--width", type=int, default=640, help="Width of each pane")
@@ -342,6 +355,7 @@ def main(argv=None):
         "height": args.height,
         "audio": not args.no_audio,
     }
+    movie_opts = {**opts, "slowmo": args.slowmo}
     if (
         args.archive
         and args.out.suffix != ".mp4"
@@ -438,7 +452,7 @@ def main(argv=None):
             else Path(str(base) + suffix + ".mp4")
         )
         print(
-            json.dumps(render_movie(trajectories, path, view, checkpoints=[cp for _, cp in group], **opts)),
+            json.dumps(render_movie(trajectories, path, view, checkpoints=[cp for _, cp in group], **movie_opts)),
             flush=True,
         )
 
