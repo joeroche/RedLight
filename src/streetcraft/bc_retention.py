@@ -9,6 +9,14 @@ def clean_groups(path):
         if len(z['impacts']):clean[np.searchsorted(ends,z['impacts'][:,0].astype(int))]=False
         return [np.array([(starts[i],lengths[i]) for i in range(lo,lo+32) if clean[i]],np.int64).reshape(-1,2) for lo in (0,32,64)]
 
+def clean_groups_many(paths):
+    groups=[[],[],[]];offset=0
+    for path in paths:
+        for band,table in enumerate(clean_groups(path)):
+            shifted=table.copy();shifted[:,0]+=offset;groups[band].append(shifted)
+        with np.load(path,allow_pickle=False) as z:offset+=int(z['episode_lengths'].sum())
+    return [np.concatenate(g) if g else np.empty((0,2),np.int64) for g in groups]
+
 class BCRetention:
     """An optimizer pre-hook combines gradients before one ordinary Adam step.
 

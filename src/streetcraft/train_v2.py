@@ -274,17 +274,19 @@ def train(store, key, device):
         if config.get('prior_checkpoint'):
             model.initialization_provenance=initialize_from_prior(model,config,device)
         if config['demo_batch_size'] or config.get('bc_weight',0.):
-            bank=StratifiedDemoBank.load(bank_path, config['reward_config'])
-            if config.get('steer_rate_cost',0.):
-                with np.load(bank_path,allow_pickle=False) as z:
-                    previous=np.r_[0.,bank.actions[:-1,0]].copy()
-                    previous[np.r_[0,np.cumsum(z['episode_lengths'])[:-1]]]=0.
-                    cost=config['steer_rate_cost']*(bank.actions[:,0]-previous)**2
-                    bank=StratifiedDemoBank(bank.observations,bank.actions,bank.rewards-cost[:,None],bank.next_observations,bank.bootstrap_masks,z['episode_lengths'],z['difficulties'])
+            bank_paths=[bank_path]
+            for shard in config.get('extra_demo_banks',[]):
+                path=Path(shard['path'])
+                if file_hash(path)!=shard['sha256']:
+                    raise ValueError('Additional demonstration shard checksum mismatch')
+                bank_paths.append(path)
+            from streetcraft.multi_bank import load_many
+            bank=load_many(bank_paths,config['reward_config'],config.get('steer_rate_cost',0.))
+            print('VERIFIED_DEMONSTRATION_CORPUS',dict(shards=[dict(path=str(p),sha256=file_hash(p)) for p in bank_paths],transitions=len(bank.actions),content_hash=bank.bank_hash),flush=True)
             if config['demo_batch_size']:model.replay_buffer.attach_demo_bank(bank)
             if config.get('bc_weight',0.):
-                from streetcraft.bc_retention import BCRetention,clean_groups
-                retention=BCRetention(model,bank,clean_groups(bank_path),config['bc_weight'],config['seed'])
+                from streetcraft.bc_retention import BCRetention,clean_groups_many
+                retention=BCRetention(model,bank,clean_groups_many(bank_paths),config['bc_weight'],config['seed'])
         model.runtime_callback = MilestoneEvaluation(model, store, run, out)
         class Progress(BaseCallback):
             def _on_step(self):
