@@ -14,34 +14,42 @@ def command(*args, **kwargs):
 def submit(root, opts):
     store = root/'graph'
     accepted = {}
-    for arm in opts['arms']:
+    width=opts.get('arms_per_gpu',1)
+    for offset in range(0,len(opts['arms']),width):
+        group=opts['arms'][offset:offset+width]
         with edit(store) as nodes:
-            row = nodes[arm]
-            if row['slurm_job_id']:
-                accepted[arm] = row['slurm_job_id']
+            pending=[]
+            for arm in group:
+                row=nodes[arm]
+                if row['slurm_job_id']:
+                    accepted[arm]=row['slurm_job_id']
+                    continue
+                if row['status'] != 'ready_for_ilab':
+                    raise ValueError(f'{arm} status={row["status"]}; reconcile before retry')
+                if row['bank_hash'] != file_hash(store/'demo_bank.npz'):
+                    raise ValueError('Remote bank fingerprint mismatch')
+                pending.append(arm)
+            if not pending:
                 continue
-            if row['status'] != 'ready_for_ilab':
-                raise ValueError(f'{arm} status={row["status"]}; reconcile before retry')
-            if row['bank_hash'] != file_hash(store/'demo_bank.npz'):
-                raise ValueError('Remote bank fingerprint mismatch')
-            # Reserve one task for each environment worker and one for SAC on a single node.
-            args = ['sbatch','--partition',opts['partition'],'--gres',f'gpu:{opts["gpu"]}:1',
-                    '--ntasks',str(row['config']['n_envs']+1),'--mem',opts['memory'],'--time',opts['walltime'],
-                    '--job-name',arm,'--output',str(root/(arm+'-%j.log'))]
-            env = dict(os.environ, STAGE3_ROOT=str(root), STAGE3_PYTHON=opts['python'], STAGE3_REVISION=row['git_sha'] or '')
-            template = [str(root/'rlpd.sbatch'),arm]
+            row=nodes[pending[0]]
+            # HARD LIMIT: why: iLab rejects explicit CPU/task requests; drop when: site policy changes.
+            args=['sbatch','--partition',opts['partition'],'--gres',f'gpu:{opts["gpu"]}:1',
+                  '--mem',opts['memory'],'--time',opts['walltime'],'--job-name',pending[0],
+                  '--output',str(root/(pending[0]+'-%j.log'))]
+            env=dict(os.environ,STAGE3_ROOT=str(root),STAGE3_PYTHON=opts['python'],STAGE3_REVISION=row['git_sha'] or '')
+            template=[str(root/'rlpd.sbatch'),*pending]
             command(*(args+['--test-only']+template),env=env)
-            row.update(status='submitting', resource_request=args, source_sha256=file_hash(root/'source.tar'),
-                       preflight=str(root/'preflight.json'))
-        # Persist intent before talking to Slurm. An ambiguous acknowledgement cannot auto-submit twice.
+            for arm in pending:
+                nodes[arm].update(status='submitting',resource_request=args,source_sha256=file_hash(root/'source.tar'),preflight=str(root/'preflight.json'))
+        # Persist intent before submission; ambiguous acknowledgements require reconciliation.
         with edit(store) as nodes:
-            row = nodes[arm]
-            raw = command(*(args+['--parsable']+template),env=env)
-            job = raw.split(';')[0]
+            raw=command(*(args+['--parsable']+template),env=env)
+            job=raw.split(';')[0]
             if not job.isdecimal():
                 raise RuntimeError(f'Ambiguous sbatch acknowledgement: {raw}')
-            row.update(slurm_job_id=job,status='queued')
-            accepted[arm] = job
+            for slot,arm in enumerate(pending):
+                nodes[arm].update(slurm_job_id=job,status='queued',packed_slot=slot,packed_arms=pending)
+                accepted[arm]=job
     return accepted
 
 

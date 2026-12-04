@@ -14,6 +14,8 @@ import numpy as np
 import torch
 from streetcraft.env import UrbanStreetEnv
 from streetcraft.exp_graph import DEFAULT_STORE, MILESTONES, edit, file_hash, node, read_graph
+from stable_baselines3.common.callbacks import BaseCallback
+MILESTONES = {100_000: '100k', **MILESTONES}
 from streetcraft.sac_rlpd import LayerNormSACPolicy, MixedReplayBuffer, StratifiedDemoBank, score_action_fan
 from streetcraft.sweep import BASE, branch, inference
 from streetcraft.train_ppo import CachedTimedSAC
@@ -182,17 +184,32 @@ def train(store, key, device):
         run = nodes[key]
     env = None
     try:
-        env = make_v2_vec(config['reward_config'], config['seed'], n)
+        env = make_v2_vec(config['reward_config'], config['seed'], n, steer_rate_cost=config.get('steer_rate_cost',0.), hard_band_probability=config.get('hard_band_probability',0.))
         policy = LayerNormSACPolicy if config['policy'] == 'layernorm' else 'MlpPolicy'
-        model = CachedTimedSAC(policy, env, seed=config['seed'], device=device, train_freq=1,
+        model = CachedTimedSAC(policy, env, policy_kwargs={'n_critics':config.get('critic_count',2)}, seed=config['seed'], device=device, train_freq=1,
                 ent_coef='auto', ent_coef_min=config['ent_coef_min'], ent_coef_min_end=config['ent_coef_min_end'],
                 replay_buffer_class=MixedReplayBuffer, replay_buffer_kwargs={'demo_batch_size': config['demo_batch_size']},
                 learning_rate=config['lr'], **{k: config[k] for k in ('buffer_size', 'batch_size',
                     'learning_starts', 'gradient_steps', 'gamma')})
         if config['demo_batch_size']:
-            model.replay_buffer.attach_demo_bank(StratifiedDemoBank.load(bank_path, config['reward_config']))
+            bank=StratifiedDemoBank.load(bank_path, config['reward_config'])
+            if config.get('steer_rate_cost',0.):
+                with np.load(bank_path,allow_pickle=False) as z:
+                    previous=np.r_[0.,bank.actions[:-1,0]].copy()
+                    previous[np.r_[0,np.cumsum(z['episode_lengths'])[:-1]]]=0.
+                    cost=config['steer_rate_cost']*(bank.actions[:,0]-previous)**2
+                    bank=StratifiedDemoBank(bank.observations,bank.actions,bank.rewards-cost[:,None],bank.next_observations,bank.bootstrap_masks,z['episode_lengths'],z['difficulties'])
+            model.replay_buffer.attach_demo_bank(bank)
         model.runtime_callback = MilestoneEvaluation(model, store, run, out)
-        model.learn(config['timesteps'])
+        class Progress(BaseCallback):
+            def _on_step(self):
+                # ASSUMPTION: why: minute-scale telemetry detects stalled packed workers; drop when: resource monitor provides equivalent evidence.
+                if self.num_timesteps % 10000 == 0:
+                    elapsed=time.monotonic()-model.runtime_callback.started
+                    alpha=float(model.log_ent_coef.detach().exp().cpu())
+                    print(f"PROGRESS {key} steps={self.num_timesteps} transitions/s={self.num_timesteps/max(elapsed,1e-9):.2f} alpha={alpha:.5f}",flush=True)
+                return True
+        model.learn(config['timesteps'],callback=Progress())
         if not (out / 'latest' / 'metadata.json').is_file():
             raise RuntimeError('Final checkpoint missing')
         with edit(store) as nodes:
