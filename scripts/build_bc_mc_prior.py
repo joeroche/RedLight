@@ -43,7 +43,7 @@ def main():
  p=argparse.ArgumentParser();p.add_argument('--bank',type=Path,required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--revision',required=True);p.add_argument('--actor-steps',type=int,default=5000);p.add_argument('--critic-steps',type=int,default=5000);p.add_argument('--actor-initializer',type=Path);p.add_argument('--reuse-actor-evaluation',type=Path);p.add_argument('--gamma',type=float,default=BASE['gamma']);p.add_argument('--clear-reward',type=float,default=BASE['reward_config']['clear_reward']);p.add_argument('--device',default='cuda');a=p.parse_args()
  if not 0<a.gamma<1 or not np.isfinite(a.clear_reward) or a.clear_reward<=0:raise ValueError('Invalid discount/clear reward')
  torch.set_num_threads(1);a.out.mkdir(parents=True,exist_ok=False)
- cfg=BASE|dict(gamma=a.gamma,reward_config=BASE['reward_config']|dict(clear_reward=a.clear_reward),n_envs=1,buffer_size=1,demo_batch_size=0,ent_coef_min=.005,prior_actor_steps=a.actor_steps,prior_critic_steps=a.critic_steps)
+ cfg=BASE|dict(gamma=a.gamma,reward_config=BASE['reward_config']|dict(clear_reward=a.clear_reward),initial_entropy=.02,n_envs=1,buffer_size=1,demo_batch_size=0,ent_coef_min=.005,prior_actor_steps=a.actor_steps,prior_critic_steps=a.critic_steps)
  env=make_v2_vec(cfg['reward_config'],cases=[(6000,.2)])
  model=CachedTimedSAC(LayerNormSACPolicy,env,buffer_size=1,replay_buffer_class=MixedReplayBuffer,replay_buffer_kwargs={'demo_batch_size':0},seed=0,device=a.device,ent_coef='auto_0.02',ent_coef_min=.005,gamma=cfg['gamma'])
  actor_reference=None;actor_provenance=None
@@ -68,6 +68,7 @@ def main():
   model.critic_target.load_state_dict(model.critic.state_dict())
   # ASSUMPTION: why: modest initial noise preserves a cloned lane controller while SAC tunes exploration; drop when: matched online evidence rejects it.
   with torch.no_grad():model.actor.log_std.weight.zero_();model.actor.log_std.bias.fill_(-2.)
+  if not all(torch.isfinite(v).all().item() for v in model.policy.parameters()):raise ValueError('Non-finite offline prior parameters')
   receipt.update(actor_initializer=actor_provenance,actor_updates=a.actor_steps,critic_mc_updates=a.critic_steps,online_transitions=0,elapsed_pretrain_seconds=time.monotonic()-started,pretraining_source_sha256=file_hash(Path(__file__)))
   meta=dict(node_id='BC_MC_prior_s0',git_sha=a.revision,obs_schema_hash=OBS_SCHEMA_HASH,bank_hash=file_hash(a.bank),inference_hash=inference(cfg),config=cfg,timesteps=0,updates=0,pretraining=receipt,critic_status='Monte Carlo demonstration return initialization; not online SAC calibrated',evaluation_status='pending')
   raw=checkpoint(model,a.out,'0online_BC_MC',meta)
@@ -92,6 +93,6 @@ def main():
    proof=dict(actor_state_sha256=actor_digest,mode='Reused prior measured public outcomes after exact actor-state/architecture identity verification; not a fresh rollout',reference_checkpoint=str(a.actor_initializer),reference_model_sha256=reference_meta['model_sha256'],reference_evaluation_sha256=file_hash(a.reuse_actor_evaluation),reference_evaluation=str(a.reuse_actor_evaluation),canonical_reward_config=asdict(RewardConfig()))
    (a.out/'evaluation_identity_proof.json').write_text(json.dumps(proof,indent=2));print('EVALUATION_REUSED_EXACT_ACTOR_IDENTITY',proof,flush=True)
   else:metrics={split:evaluate(model,cfg,split) for split in ('val','dev')}
-  (a.out/'evaluation.json').write_text(json.dumps(metrics,indent=2));print('PRIOR_EVALUATED',{s:{b:v['clears'] for b,v in rows.items()} for s,rows in metrics.items()},flush=True)
+  (a.out/'evaluation.json').write_text(json.dumps(metrics,indent=2));checkpoint(model,a.out,'0online_BC_MC_evaluated',meta|dict(evaluation_status='complete',evaluation_protocol=('exact actor identity reuse' if reuse else 'fresh canonical nominal rollout'),eval_metrics=metrics),weights_path=raw/'model.zip');print('PRIOR_EVALUATED',{s:{b:v['clears'] for b,v in rows.items()} for s,rows in metrics.items()},flush=True)
  finally:env.close()
 if __name__=='__main__':main()
