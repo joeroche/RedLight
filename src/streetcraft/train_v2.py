@@ -141,6 +141,7 @@ class MilestoneEvaluation:
         best = self.best is None or score > self.best
         meta = {k: run[k] for k in ('node_id', 'git_sha', 'obs_schema_hash', 'bank_hash', 'inference_hash', 'config')}
         meta['obs_schema_hash'] = OBS_SCHEMA_HASH
+        meta['bc_retention'] = dict(getattr(model,'bc_retention_stats',{}))
         meta.update(timesteps=n, updates=model._n_updates, eval_metrics=metrics, q_probe=stats,
                     elapsed_seconds=elapsed, transitions_per_second=n/elapsed, gradient_seconds=model.gradient_seconds,
                     eval_seconds=time.monotonic()-self.started-elapsed, host=socket.gethostname(), slurm_job_id=run['slurm_job_id'])
@@ -205,11 +206,22 @@ def train(store, key, device):
         env = make_v2_vec(config['reward_config'], config['seed'], n, steer_rate_cost=config.get('steer_rate_cost',0.), hard_band_probability=config.get('hard_band_probability',0.))
         policy = LayerNormSACPolicy if config['policy'] == 'layernorm' else 'MlpPolicy'
         model = CachedTimedSAC(policy, env, policy_kwargs={'n_critics':config.get('critic_count',2)}, seed=config['seed'], device=device, train_freq=1,
-                ent_coef='auto', ent_coef_min=config['ent_coef_min'], ent_coef_min_end=config['ent_coef_min_end'],
+                ent_coef=f"auto_{config.get('initial_entropy',1.)}", ent_coef_min=config['ent_coef_min'], ent_coef_min_end=config['ent_coef_min_end'],
                 replay_buffer_class=MixedReplayBuffer, replay_buffer_kwargs={'demo_batch_size': config['demo_batch_size']},
                 learning_rate=config['lr'], **{k: config[k] for k in ('buffer_size', 'batch_size',
                     'learning_starts', 'gradient_steps', 'gamma')})
-        if config['demo_batch_size']:
+        retention=None
+        if config.get('prior_checkpoint'):
+            prior_path=Path(config['prior_checkpoint'])
+            if file_hash(prior_path/'model.zip')!=config['prior_model_sha256']:
+                raise ValueError('Frozen initialization weight checksum mismatch')
+            prior,prior_meta=load_inference_checkpoint(prior_path,device=device)
+            if prior_meta['inference_hash']!=inference(config):
+                raise ValueError('Prior and online MDP/policy interface mismatch')
+            model.policy.load_state_dict(prior.policy.state_dict())
+            del prior
+            print('VERIFIED_PRIOR_INITIALIZATION',config['prior_model_sha256'],flush=True)
+        if config['demo_batch_size'] or config.get('bc_weight',0.):
             bank=StratifiedDemoBank.load(bank_path, config['reward_config'])
             if config.get('steer_rate_cost',0.):
                 with np.load(bank_path,allow_pickle=False) as z:
@@ -217,7 +229,10 @@ def train(store, key, device):
                     previous[np.r_[0,np.cumsum(z['episode_lengths'])[:-1]]]=0.
                     cost=config['steer_rate_cost']*(bank.actions[:,0]-previous)**2
                     bank=StratifiedDemoBank(bank.observations,bank.actions,bank.rewards-cost[:,None],bank.next_observations,bank.bootstrap_masks,z['episode_lengths'],z['difficulties'])
-            model.replay_buffer.attach_demo_bank(bank)
+            if config['demo_batch_size']:model.replay_buffer.attach_demo_bank(bank)
+            if config.get('bc_weight',0.):
+                from streetcraft.bc_retention import BCRetention,clean_groups
+                retention=BCRetention(model,bank,clean_groups(bank_path),config['bc_weight'],config['seed'])
         model.runtime_callback = MilestoneEvaluation(model, store, run, out)
         class Progress(BaseCallback):
             def _on_step(self):
@@ -225,6 +240,7 @@ def train(store, key, device):
                 if self.num_timesteps % 10000 == 0:
                     elapsed=time.monotonic()-model.runtime_callback.started
                     alpha=float(model.log_ent_coef.detach().exp().cpu())
+                    if retention is not None:print(f'BC_RETENTION updates={retention.updates} mse={retention.last_mse}',flush=True)
                     print(f"PROGRESS {key} steps={self.num_timesteps} transitions/s={self.num_timesteps/max(elapsed,1e-9):.2f} alpha={alpha:.5f}",flush=True)
                 return True
         model.learn(config['timesteps'],callback=Progress())
@@ -239,6 +255,7 @@ def train(store, key, device):
     finally:
         if env is not None:
             env.close()
+        if 'retention' in locals() and retention is not None:retention.close()
 
 
 def load_inference_checkpoint(checkpoint_path, device="cpu"):

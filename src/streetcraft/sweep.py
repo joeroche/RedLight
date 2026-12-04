@@ -7,7 +7,7 @@ from streetcraft.sac_rlpd import LayerNormSACPolicy, compute_v2_inference_hash
 from streetcraft.v2_contract import DEFAULT_GAMMA, OBS_SCHEMA_HASH, RewardConfig
 
 # ASSUMPTION: why: fixed public workloads permit matched comparisons; drop when: measured capacity or suite coverage changes.
-BASE = dict(eval_workers=4, parallel_evaluation=True, steer_rate_cost=0.0, hard_band_probability=0.0, critic_count=2, policy='layernorm', demo_batch_size=64, seed=0, timesteps=1_000_000, n_envs=8,
+BASE = dict(prior_checkpoint=None, prior_model_sha256=None, bc_weight=0., initial_entropy=1., eval_workers=4, parallel_evaluation=True, steer_rate_cost=0.0, hard_band_probability=0.0, critic_count=2, policy='layernorm', demo_batch_size=64, seed=0, timesteps=1_000_000, n_envs=8,
             buffer_size=300_000, batch_size=256, learning_starts=10_000, gradient_steps=2,
             lr=.0003, gamma=DEFAULT_GAMMA, ent_coef_min=.02, ent_coef_min_end=None,
             eval_seeds_per_band=8, reward_config=asdict(RewardConfig()))
