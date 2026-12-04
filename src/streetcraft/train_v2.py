@@ -1,5 +1,6 @@
 """Native fixed-scale RLPD training and checkpoint evaluation for Sim v2."""
 import argparse
+import fcntl
 from collections import Counter
 import hashlib
 import json
@@ -32,31 +33,37 @@ def evaluate(model, config, split):
     report = {}
     for band in BANDS:
         cases = [(base+i, band) for i in range(config['eval_seeds_per_band'])]
-        env = make_v2_vec(config['reward_config'], cases=cases)
-        try:
-            obs = env.reset()
-            live = set(range(len(cases)))
-            costs = [Counter() for _ in cases]
-            rows = []
-            while live:
-                actions, _ = model.predict(obs, deterministic=True)
-                obs, _, done, infos = env.step(actions)
-                for i in list(live):
-                    info = infos[i]
-                    costs[i].update(info['reward_parts'])
-                    if done[i]:
-                        rows.append({k: info[k] for k in ('seed', 'goal_reached', 'timeout', 'total_harm',
-                            'episode_return', 'contacts', 'min_bumper_gap', 'close_follow_seconds',
-                            'v_rel_mps', 'impact_ke', 'dead_vrus')} | {'reward_parts': dict(costs[i])})
-                        live.remove(i)
-            report[str(band)] = dict(episodes=len(rows), clears=sum(r['goal_reached'] for r in rows),
-                collisions=sum(bool(r['contacts']) for r in rows), timeouts=sum(r['timeout'] for r in rows),
-                failed_seeds=sorted(r['seed'] for r in rows if not r['goal_reached']),
-                mean_harm=float(np.mean([r['total_harm'] for r in rows])),
-                mean_return=float(np.mean([r['episode_return'] for r in rows])),
-                per_seed=sorted(rows, key=lambda row: row['seed']))
-        finally:
-            env.close()
+        parallel=config.get('parallel_evaluation',False)
+        # ASSUMPTION: why: four case workers retain RAM headroom beside packed replay rings; drop when: measured allocation supports more.
+        width=min(len(cases),config.get('eval_workers',4)) if parallel else len(cases)
+        if width<1:raise ValueError('eval_workers must be positive')
+        rows=[]
+        for start in range(0,len(cases),width):
+            group=cases[start:start+width]
+            env=make_v2_vec(config['reward_config'],cases=group,parallel_cases=parallel)
+            try:
+                obs=env.reset();live=set(range(len(group)));costs=[Counter() for _ in group]
+                # Keep the original prediction batch shape and row indices. Actor MLP/LayerNorm has no cross-row state.
+                batch=np.zeros((len(cases),obs.shape[-1]),dtype=obs.dtype)
+                while live:
+                    batch[start:start+len(group)]=obs
+                    actions,_=model.predict(batch,deterministic=True)
+                    obs,_,done,infos=env.step(actions[start:start+len(group)])
+                    for i in list(live):
+                        info=infos[i];costs[i].update(info['reward_parts'])
+                        if done[i]:
+                            rows.append({k:info[k] for k in ('seed','goal_reached','timeout','total_harm',
+                                'episode_return','contacts','min_bumper_gap','close_follow_seconds',
+                                'v_rel_mps','impact_ke','dead_vrus')}|{'reward_parts':dict(costs[i])})
+                            live.remove(i)
+            finally:env.close()
+        rows.sort(key=lambda row:row['seed'])  # Aggregate in seed order, independent of worker completion order.
+        report[str(band)]=dict(episodes=len(rows),clears=sum(r['goal_reached'] for r in rows),
+            collisions=sum(bool(r['contacts']) for r in rows),timeouts=sum(r['timeout'] for r in rows),
+            failed_seeds=sorted(r['seed'] for r in rows if not r['goal_reached']),
+            mean_harm=float(np.mean([r['total_harm'] for r in rows])),
+            mean_return=float(np.mean([r['episode_return'] for r in rows])),
+            per_seed=sorted(rows,key=lambda row:row['seed']))
     return report
 
 
@@ -82,12 +89,13 @@ def probe(model, config):
                 count=len(values), states_actions_sha256=digest.hexdigest())
 
 
-def checkpoint(model, out, step, meta):
+def checkpoint(model, out, step, meta, weights_path=None):
     target = out / step
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         pending = Path(tmp) / step
         pending.mkdir()
-        model.save(pending / 'model.zip')
+        if weights_path is None:model.save(pending / 'model.zip')
+        else:os.link(weights_path,pending / 'model.zip')
         meta = meta | {'model_sha256': file_hash(pending / 'model.zip')}
         (pending / 'metadata.json').write_text(json.dumps(meta, indent=2, allow_nan=False))
         pending.rename(target)
@@ -116,17 +124,27 @@ class MilestoneEvaluation:
             return
         step = MILESTONES.get(n, str(n))
         elapsed = time.monotonic() - self.started
-        metrics = {split: evaluate(model, config, split) for split in ('val', 'dev')}
+        raw_meta={k:run[k] for k in ('node_id','git_sha','obs_schema_hash','bank_hash','inference_hash','config')}
+        raw_meta.update(timesteps=n,updates=model._n_updates,evaluation_status='pending',host=socket.gethostname(),slurm_job_id=run['slurm_job_id'])
+        raw=checkpoint(model,self.out,step+'_weights',raw_meta)
+        with edit(self.store) as nodes:
+            nodes[run['node_id']]['checkpoints'][step+'_weights']=str(raw)
+        print(f"WEIGHTS_READY {run['node_id']} steps={n} path={raw}",flush=True)
+        # ASSUMPTION: why: serialize parallel eval groups to retain RAM headroom in packed allocations; drop when: measured memory permits overlap.
+        with (self.store/'.evaluation.lock').open('a') as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX)
+            metrics = {split: evaluate(model, config, split) for split in ('val', 'dev')}
         stats = probe(model, config)
         # Select on recoverable validation clears, then total validation harm. Dev never selects the winner.
         score = (sum(v['clears'] for k, v in metrics['val'].items() if float(k) < 1),
                  -sum(v['mean_harm'] for v in metrics['val'].values()))
         best = self.best is None or score > self.best
         meta = {k: run[k] for k in ('node_id', 'git_sha', 'obs_schema_hash', 'bank_hash', 'inference_hash', 'config')}
+        meta['obs_schema_hash'] = OBS_SCHEMA_HASH
         meta.update(timesteps=n, updates=model._n_updates, eval_metrics=metrics, q_probe=stats,
                     elapsed_seconds=elapsed, transitions_per_second=n/elapsed, gradient_seconds=model.gradient_seconds,
                     eval_seconds=time.monotonic()-self.started-elapsed, host=socket.gethostname(), slurm_job_id=run['slurm_job_id'])
-        path = checkpoint(model, self.out, step, meta)
+        path = checkpoint(model, self.out, step, meta, weights_path=raw/'model.zip')
         pointer(self.out, 'latest', path)
         if best:
             self.best = score

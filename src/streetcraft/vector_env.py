@@ -37,7 +37,7 @@ class ReplayVecNormalize(VecNormalize):
         return obs, rewards, dones, infos
 
 
-def make_v2_vec(config, run_seed=0, n_envs=1, cases=None, steer_rate_cost=0., hard_band_probability=0.):
+def make_v2_vec(config, run_seed=0, n_envs=1, cases=None, steer_rate_cost=0., hard_band_probability=0., parallel_cases=False):
     """SB3 seeds VecEnv.reset with the algorithm seed. Keep episode seed ownership here."""
     from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
     from streetcraft.env import UrbanStreetEnv
@@ -77,6 +77,6 @@ def make_v2_vec(config, run_seed=0, n_envs=1, cases=None, steer_rate_cost=0., ha
             raise ValueError("Fixed vector cases require validation or development seeds")
         n_envs = len(cases)
     factories = [factory(i) for i in range(n_envs)]
-    if cases is None and n_envs > 1:
+    if n_envs > 1 and (cases is None or parallel_cases):
         return SubprocVecEnv(factories, start_method="spawn")
     return DummyVecEnv(factories)
