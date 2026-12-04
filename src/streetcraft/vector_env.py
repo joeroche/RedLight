@@ -37,7 +37,7 @@ class ReplayVecNormalize(VecNormalize):
         return obs, rewards, dones, infos
 
 
-def make_v2_vec(config, run_seed=0, n_envs=1, cases=None, steer_rate_cost=0., hard_band_probability=0., parallel_cases=False, ego_randomization=False, prefix_curriculum=False, success_curriculum=False):
+def make_v2_vec(config, run_seed=0, n_envs=1, cases=None, steer_rate_cost=0., hard_band_probability=0., parallel_cases=False, ego_randomization=False, prefix_curriculum=False, success_curriculum=False, lateral_pressure=False):
     """SB3 seeds VecEnv.reset with the algorithm seed. Keep episode seed ownership here."""
     from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
     from streetcraft.env import UrbanStreetEnv
@@ -52,6 +52,12 @@ def make_v2_vec(config, run_seed=0, n_envs=1, cases=None, steer_rate_cost=0., ha
             class CombinedDomain(PrefixCurriculumEnv,RandomizedEgoEnv):pass
             base_env=CombinedDomain
         else:base_env=PrefixCurriculumEnv
+
+    if cases is None and lateral_pressure:
+        if ego_randomization or prefix_curriculum or success_curriculum:
+            raise ValueError('Lateral pressure experiment requires an isolated training domain')
+        from streetcraft.lateral_pressure import LateralPressureEnv
+        base_env=LateralPressureEnv
 
     def factory(rank):
         class EpisodeStream(base_env):
