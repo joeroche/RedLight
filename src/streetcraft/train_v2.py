@@ -218,7 +218,7 @@ def initialize_from_prior(model,config,device):
         if cuda_rng is not None:torch.cuda.set_rng_state_all(cuda_rng)
     actor_only=config.get('prior_actor_only',False)
     # HARD LIMIT: why: a new dynamics domain may import a verified nominal actor, but must start fresh critics/replay; drop when: transfer protocol changes explicitly.
-    expected=config|{'ego_randomization':False,'prefix_curriculum':False} if actor_only else config
+    expected=config|{'ego_randomization':False,'prefix_curriculum':False,'success_curriculum':False} if actor_only else config
     if prior_meta['inference_hash']!=inference(expected):
         raise ValueError('Prior and initialization MDP/policy interface mismatch')
     if actor_only:model.actor.load_state_dict(prior.actor.state_dict())
@@ -263,7 +263,7 @@ def train(store, key, device):
         run = nodes[key]
     env = None
     try:
-        env = make_v2_vec(config['reward_config'], config['seed'], n, steer_rate_cost=config.get('steer_rate_cost',0.), hard_band_probability=config.get('hard_band_probability',0.), ego_randomization=config.get('ego_randomization',False), prefix_curriculum=config.get('prefix_curriculum',False))
+        env = make_v2_vec(config['reward_config'], config['seed'], n, steer_rate_cost=config.get('steer_rate_cost',0.), hard_band_probability=config.get('hard_band_probability',0.), ego_randomization=config.get('ego_randomization',False), prefix_curriculum=config.get('prefix_curriculum',False), success_curriculum=config.get('success_curriculum',False))
         policy = LayerNormSACPolicy if config['policy'] == 'layernorm' else 'MlpPolicy'
         model = CachedTimedSAC(policy, env, policy_kwargs={'n_critics':config.get('critic_count',2)}, seed=config['seed'], device=device, train_freq=1,
                 ent_coef=(float(config['fixed_entropy']) if config.get('fixed_entropy') is not None else f"auto_{config.get('initial_entropy',1.)}"), ent_coef_min=config['ent_coef_min'], ent_coef_min_end=config['ent_coef_min_end'],

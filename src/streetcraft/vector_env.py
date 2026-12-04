@@ -37,7 +37,7 @@ class ReplayVecNormalize(VecNormalize):
         return obs, rewards, dones, infos
 
 
-def make_v2_vec(config, run_seed=0, n_envs=1, cases=None, steer_rate_cost=0., hard_band_probability=0., parallel_cases=False, ego_randomization=False, prefix_curriculum=False):
+def make_v2_vec(config, run_seed=0, n_envs=1, cases=None, steer_rate_cost=0., hard_band_probability=0., parallel_cases=False, ego_randomization=False, prefix_curriculum=False, success_curriculum=False):
     """SB3 seeds VecEnv.reset with the algorithm seed. Keep episode seed ownership here."""
     from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
     from streetcraft.env import UrbanStreetEnv
@@ -67,6 +67,11 @@ def make_v2_vec(config, run_seed=0, n_envs=1, cases=None, steer_rate_cost=0., ha
                     # ASSUMPTION: why: increase pressure encounters without excluding calm training; drop when: matched transfer regresses.
                     if hard_band_probability and rng.random() < hard_band_probability:
                         difficulty = float(rng.uniform(.65,1.))
+                    if success_curriculum:
+                        if not hasattr(self,'difficulty_curriculum'):
+                            from streetcraft.success_curriculum import DifficultyCurriculum
+                            self.difficulty_curriculum=DifficultyCurriculum()
+                        difficulty*=self.difficulty_curriculum.cap
                 else:
                     scene_seed, difficulty = cases[rank]
                 self.previous_steer = 0.
@@ -75,6 +80,12 @@ def make_v2_vec(config, run_seed=0, n_envs=1, cases=None, steer_rate_cost=0., ha
             def step(self, action):
                 obs,reward,term,trunc,info=super().step(action)
                 info['training_difficulty']=float(self.difficulty)
+                if cases is None and success_curriculum:
+                    info['training_curriculum_cap']=self.difficulty_curriculum.cap
+                    if term or trunc:
+                        clean=info['goal_reached'] and info['total_harm']==0 and not info['contacts']
+                        if self.difficulty_curriculum.observe(clean):
+                            print(f'CURRICULUM_ADVANCE rank={rank} cap={self.difficulty_curriculum.cap} training_episode={self.episode}',flush=True)
                 cost=steer_rate_cost*(float(action[0])-self.previous_steer)**2
                 self.previous_steer=float(action[0])
                 if steer_rate_cost:

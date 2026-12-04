@@ -44,6 +44,10 @@ def inference(config):
     import hashlib,json
     base=compute_v2_inference_hash(policy, reward_config=config['reward_config'])
     extra={k:config.get(k,v) for k,v in [('steer_rate_cost',0.),('hard_band_probability',0.),('critic_count',2)]}
+    if config.get('success_curriculum',False):
+        from pathlib import Path
+        extra['success_curriculum_source']=file_hash(Path(__file__).with_name('success_curriculum.py'))
+        extra['success_curriculum_factory_source']=file_hash(Path(__file__).with_name('vector_env.py'))
     if config.get('ego_randomization',False):
         from pathlib import Path
         extra['ego_randomization_source']=file_hash(Path(__file__).with_name('ego_randomization.py'))
