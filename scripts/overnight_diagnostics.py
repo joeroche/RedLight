@@ -13,7 +13,9 @@ def finish(env, action, duration=20):
     info={}; actions=[]
     witness=PhysicalWitness()
     for i in range(1200):
-        command=action if i<duration else witness(env.get_physical_state())
+        if callable(action):
+            command=action(env.get_physical_state()) if i<duration else witness(env.get_physical_state())
+        else:command=action if i<duration else witness(env.get_physical_state())
         _,_,term,trunc,info=env.step(command); actions.append(command)
         if term or trunc:break
     return dict(clear=bool(info['goal_reached']),harm=float(info['total_harm']),contacts=info['contacts'],timeout=bool(info['timeout']))
@@ -21,7 +23,7 @@ def finish(env, action, duration=20):
 def pressure(state):
     a=state['actors'];e=a['ego'];t=a['tailgater'];x,y=e['position'][:2];v=e['velocity'][0]
     gap=x-t['position'][0]-4.4
-    entering=any(a[n]['present'] and 0<a[n]['position'][0]-x<30 and abs(a[n]['position'][1]-y)<8 and abs(a[n]['velocity'][1])>1 for n in ('runner','runner2'))
+    entering=any(a[n]['present'] and 0<a[n]['position'][0]-x<45 and abs(a[n]['position'][1]-y)<16 and abs(a[n]['velocity'][1])>1 for n in ('runner','runner2'))
     # ASSUMPTION: why: harvest moving, close-followed cross-traffic encounters; drop when: braking counterfactual rejects pressure.
     return bool(v>=8 and 0<gap<12 and t['present'] and entering),dict(speed=float(v),tail_gap=float(gap))
 
@@ -36,11 +38,11 @@ def harvest(out,count):
             if active:
                 # Full simulator/Python state clones keep the entry state matched.
                 branches={}
-                for name,action in [('brake',[0,-1]),('left',[-1,-.5]),('right',[1,-.5])]:
+                for name,action in [('brake',lambda state:track(state,-1.8,0.)),('north',lambda state:track(state,1.45,12.)),('south',lambda state:track(state,-4.5,12.))]:
                     trial=copy.deepcopy(env)
-                    try:branches[name]=finish(trial,np.array(action,np.float32))
+                    try:branches[name]=finish(trial,action,duration=40)
                     finally:trial.close()
-                verified=not branches['brake']['clear'] and any(branches[n]['clear'] and branches[n]['harm']==0 for n in ('left','right'))
+                verified=not branches['brake']['clear'] and any(branches[n]['clear'] and branches[n]['harm']==0 for n in ('north','south'))
                 rows.append(dict(seed=seed,difficulty=d,step=k,**geometry,verified_forced_swerve=verified,branches=branches))
                 break
             obs,_,term,trunc,_=env.step(track(state,-1.8,16.))
@@ -48,6 +50,24 @@ def harvest(out,count):
         finally:env.close()
         out.write_text(json.dumps(rows,indent=2));print(seed,d,'harvested',len(rows),flush=True)
     return rows
+
+def policy_branch(env,model,initial,duration=10):
+    obs=env._policy_obs.copy()
+    for k in range(1200):
+        action=initial if k<duration else model.predict(obs,deterministic=True)[0]
+        obs,_,term,trunc,info=env.step(action)
+        if term or trunc:break
+    return dict(clear=bool(info['goal_reached']),harm=float(info['total_harm']),contacts=info['contacts'])
+
+def close_actor(env):
+    import mujoco
+    from streetcraft.v2_contract import ACTOR_SLOTS
+    distance=1.
+    for slot in ACTOR_SLOTS:
+        if env.actors.present[slot.name]:
+            gid=env.model.geom(slot.geom).id
+            distance=min(distance,float(mujoco.mj_geomDistance(env.model,env.data,env.hull_id,gid,.5,None)))
+    return distance
 
 def audit(checkpoint,out,forced):
     model,meta=load_inference_checkpoint(checkpoint)
@@ -65,9 +85,21 @@ def audit(checkpoint,out,forced):
             sampled,_=model.predict(obs,deterministic=False)
             deltas.append(float((action[0]-previous)**2));previous=float(action[0])
             active,geometry=pressure(env.get_physical_state())
+            active=active or close_actor(env)<.5
             q=score_action_fan(model,obs,np.concatenate([FAN,action[None],sampled[None]])) if active and not seen else None
             if q is not None:
-                seen=True;best=int(np.argmax(q[:21]));events.append(dict(step=k,**geometry,q_grid_max=float(q[best]),q_actor=float(q[21]),q_sampled=float(q[22]),grid_action=FAN[best].tolist(),actor_action=action.tolist(),sampled_action=sampled.tolist(),ranking_regret=float(q[best]-q[21]),classification='Q ranking only; escaping action requires physical counterfactual'))
+                seen=True;best=int(np.argmax(q[:21]));physical=[]
+                for cell in np.argsort(q[:21])[::-1]:
+                    trial=copy.deepcopy(env)
+                    try:result=policy_branch(trial,model,FAN[cell])
+                    finally:trial.close()
+                    physical.append(dict(cell=int(cell),q=float(q[cell]),**result))
+                policy_trial=copy.deepcopy(env)
+                try:chosen=policy_branch(policy_trial,model,action)
+                finally:policy_trial.close()
+                escaping=[v for v in physical if v['clear'] and v['harm']==0]
+                label='actor collapse evidence' if escaping and physical[0]['clear'] and not chosen['clear'] else ('critic blindness evidence' if escaping and not physical[0]['clear'] else 'no safe grid escape demonstrated; feasibility/longer-horizon issue unresolved')
+                events.append(dict(physical_counterfactuals=physical,actor_counterfactual=chosen,diagnosis=label,step=k,**geometry,q_grid_max=float(q[best]),q_actor=float(q[21]),q_sampled=float(q[22]),grid_action=FAN[best].tolist(),actor_action=action.tolist(),sampled_action=sampled.tolist(),ranking_regret=float(q[best]-q[21]),classification='Q ranking only; escaping action requires physical counterfactual'))
             obs,_,term,trunc,info=env.step(action)
             if term or trunc:break
           tiers={t:sum(c['harm'] for c in info['contacts'] if c['tier']==t) for t in ('VRU','MOVING_VEHICLE','PROPERTY','GOOSE','ANIMAL')}

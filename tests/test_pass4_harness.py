@@ -53,8 +53,8 @@ class Pass4Tests(unittest.TestCase):
             with patch("numpy.random.randint", return_value=np.zeros(1, dtype=int)):  # ASSUMPTION: select the known demo slot deterministically.
                 sampled = replay.sample(1, env=norm)  # HARD LIMIT: one seeded clear transition.
             self.assertEqual(sampled.rewards.item(), clear_reward)
-            torch.testing.assert_close(sampled.observations, torch.as_tensor(obs))
-            expected_next = torch.as_tensor(norm.normalize_obs(raw + 1))
+            torch.testing.assert_close(sampled.observations, torch.as_tensor(obs,device=sampled.observations.device))
+            expected_next = torch.as_tensor(norm.normalize_obs(raw + 1),device=sampled.next_observations.device)
             torch.testing.assert_close(sampled.next_observations, expected_next.expand_as(sampled.next_observations))
         finally:
             norm.close()
