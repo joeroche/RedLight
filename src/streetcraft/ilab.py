@@ -77,7 +77,7 @@ def refresh(root, opts):
             evidence = states.get(job, {'state':'unverified','hosts':''})
             row = nodes[arm]
             row['scheduler'] = evidence
-            if row['status'] != 'complete' and evidence['state'].split()[0] in (
+            if row['status'] != 'complete' and not row['status'].startswith('stopped_') and evidence['state'].split()[0] in (
                     'FAILED','CANCELLED','TIMEOUT','OUT_OF_MEMORY','NODE_FAIL','PREEMPTED','COMPLETED'):
                 row.update(status='failed', error='Job ended without a verified final checkpoint')
     return dict(nodes=read_graph(store), jobs=states, root=str(root), disk_usage=command('du','-sk',str(root)))

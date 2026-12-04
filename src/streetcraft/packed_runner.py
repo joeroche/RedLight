@@ -23,17 +23,21 @@ def replay_mb(config,steps=None):
 def run(root,arms):
  store=root/'graph';gpus=[s for s in os.environ.get('CUDA_VISIBLE_DEVICES','').split(',') if s and s!='-1']
  if not gpus:raise RuntimeError('No allocated CUDA devices are visible')
- budget=float(os.environ['SLURM_MEM_PER_NODE']);remaining=list(arms);active={};started=time.monotonic();last_launch=0.;failed=False
+ budget=float(os.environ['SLURM_MEM_PER_NODE']);remaining=list(arms);active={};started=time.monotonic();last_launch=0.;failed=False;calibration_steps={}
  def log(s):
   line=datetime.now(timezone.utc).isoformat()+' '+s;print(line,flush=True)
   with (root/'PACKED_OPERATIONS.log').open('a') as f:f.write(line+'\n')
  def launch():
-  nonlocal last_launch
+  nonlocal last_launch,calibration_steps
   arm=remaining.pop(0);graph=read_graph(store)
   counts=[sum(v['gpu']==gpu for v in active.values()) for gpu in gpus];gpu=gpus[counts.index(min(counts))]
   path=root/f'{arm}-{os.environ["SLURM_JOB_ID"]}.worker.log';handle=path.open('x')
   env=dict(os.environ,CUDA_VISIBLE_DEVICES=gpu,STAGE3_REVISION=graph[arm]['git_sha'])
   p=subprocess.Popen([os.sys.executable,'-m','streetcraft.train_v2','--store',str(store),'--node',arm,'--device','cuda'],env=env,stdout=handle,stderr=subprocess.STDOUT,start_new_session=True)
+  calibration_steps={}
+  for name,value in active.items():
+   markers=re.findall(r'PROGRESS .*?steps=(\d+)',value['path'].read_text())
+   calibration_steps[name]=int(markers[-1]) if markers else 0
   active[arm]=dict(process=p,handle=handle,path=path,gpu=gpu,started=time.monotonic());last_launch=time.monotonic()
   with edit(store) as ns:ns[arm].update(worker_pid=p.pid,allocated_gpu=gpu,worker_log=str(path))
   log(f'LAUNCH arm={arm} pid={p.pid} gpu={gpu} job={os.environ["SLURM_JOB_ID"]} host={os.uname().nodename}')
@@ -53,12 +57,12 @@ def run(root,arms):
     elif not code and row['status']!='complete':
      failed=True
      with edit(store) as ns:ns[arm].update(status='failed',error='Worker exited0 without verified complete graph state')
-    log(f'EXIT arm={arm} code={code} expected_stop={expected_stop}');del active[arm]
+    log(f'EXIT arm={arm} code={code} expected_stop={expected_stop}');del active[arm];last_launch=time.monotonic()-180.
    graph=read_graph(store);steps={};progressing=True
    for arm,v in active.items():
     points=re.findall(r'PROGRESS .*?steps=(\d+) transitions/s=([\d.]+)',v['path'].read_text())
     steps[arm]=int(points[-1][0]) if points else 0
-    if not points:progressing=False
+    if not points or steps[arm]<=calibration_steps.get(arm,0):progressing=False
    memory=pss_mb();unfilled=sum(replay_mb(graph[k]['config'])-replay_mb(graph[k]['config'],steps[k]) for k in active)
    if remaining and not active:
     for _ in range(min(len(gpus),len(remaining))):launch()
