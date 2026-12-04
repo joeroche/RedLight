@@ -1,0 +1,629 @@
+{
+  "units": "meters",
+  "axes": "+X forward, +Y left, +Z up",
+  "mujoco_version": "4.0.1",
+  "assets": [
+    {
+      "path": "assets/cinema_meshes/street_dressing/chainlink_frame.obj",
+      "material_role": "galvanized posts and rails",
+      "rgba": [
+        0.47,
+        0.55,
+        0.56,
+        1
+      ],
+      "triangles": 112,
+      "expected_aabb": [
+        [
+          -0.5,
+          -0.035,
+          0.0
+        ],
+        [
+          0.5,
+          0.035,
+          1.15
+        ]
+      ],
+      "mujoco_world_aabb": [
+        [
+          -0.5000000000000013,
+          -0.0350000001490117,
+          -2.473140936487539e-08
+        ],
+        [
+          0.5000000000000013,
+          0.0350000001490117,
+          1.1499999514267358
+        ]
+      ],
+      "max_aabb_error_m": 4.857326407758933e-08
+    },
+    {
+      "path": "assets/cinema_meshes/street_dressing/chainlink_mesh.obj",
+      "material_role": "galvanized diamond lattice",
+      "rgba": [
+        0.63,
+        0.68,
+        0.66,
+        1
+      ],
+      "triangles": 288,
+      "expected_aabb": [
+        [
+          -0.4492426406871193,
+          -0.006,
+          0.13575735931288072
+        ],
+        [
+          0.4492426406871193,
+          0.006,
+          1.0842426406871193
+        ]
+      ],
+      "mujoco_world_aabb": [
+        [
+          -0.44924265146255554,
+          -0.006000000052154072,
+          0.13575736238827613
+        ],
+        [
+          0.44924265146255554,
+          0.006000000052154072,
+          1.084242587827349
+        ]
+      ],
+      "max_aabb_error_m": 5.285977033864242e-08
+    },
+    {
+      "path": "assets/cinema_meshes/street_dressing/dressing_slide_frame.obj",
+      "material_role": "warm timber tower and safety rails",
+      "rgba": [
+        0.72,
+        0.39,
+        0.18,
+        1
+      ],
+      "triangles": 200,
+      "expected_aabb": [
+        [
+          -1.06,
+          -0.43000000000000005,
+          0.0
+        ],
+        [
+          0.27728056614918406,
+          0.43000000000000005,
+          1.55
+        ]
+      ],
+      "mujoco_world_aabb": [
+        [
+          -1.0599999528561102,
+          -0.43000000715683834,
+          4.4310723978924216e-09
+        ],
+        [
+          0.277280530039546,
+          0.4300000071482763,
+          1.5499999690074144
+        ]
+      ],
+      "max_aabb_error_m": 4.714388990301188e-08
+    },
+    {
+      "path": "assets/cinema_meshes/street_dressing/dressing_slide_chute.obj",
+      "material_role": "matte teal chute and raised side walls",
+      "rgba": [
+        0.23,
+        0.57,
+        0.62,
+        1
+      ],
+      "triangles": 216,
+      "expected_aabb": [
+        [
+          -0.43999999999999995,
+          -0.37,
+          0.125
+        ],
+        [
+          1.0599999999999998,
+          0.37,
+          1.2200000000000002
+        ]
+      ],
+      "mujoco_world_aabb": [
+        [
+          -0.4400000080306463,
+          -0.37000000476837325,
+          0.12499998672222218
+        ],
+        [
+          1.059999958571256,
+          0.37000000476837325,
+          1.2200000347832136
+        ]
+      ],
+      "max_aabb_error_m": 4.142874376888983e-08
+    },
+    {
+      "path": "assets/cinema_meshes/street_dressing/dressing_swing_frame.obj",
+      "material_role": "painted ochre A frame",
+      "rgba": [
+        0.78,
+        0.39,
+        0.19,
+        1
+      ],
+      "triangles": 244,
+      "expected_aabb": [
+        [
+          -1.5,
+          -0.8999999999999999,
+          0.0
+        ],
+        [
+          1.5,
+          0.8999999999999999,
+          2.3000000000000003
+        ]
+      ],
+      "mujoco_world_aabb": [
+        [
+          -1.5000000000000044,
+          -0.8999999761581445,
+          -2.6519429763283142e-08
+        ],
+        [
+          1.5000000000000036,
+          0.8999999761581445,
+          2.29999992579686
+        ]
+      ],
+      "max_aabb_error_m": 7.420314007688944e-08
+    },
+    {
+      "path": "assets/cinema_meshes/street_dressing/dressing_swing_seats.obj",
+      "material_role": "dark chain hangers and curved rubber seats",
+      "rgba": [
+        0.105,
+        0.15,
+        0.16,
+        1
+      ],
+      "triangles": 200,
+      "expected_aabb": [
+        [
+          -0.9025000000000001,
+          -0.17,
+          0.4375
+        ],
+        [
+          0.9025000000000001,
+          0.17,
+          2.19
+        ]
+      ],
+      "mujoco_world_aabb": [
+        [
+          -0.9024999737739586,
+          -0.1700000017881398,
+          0.4374999931675066
+        ],
+        [
+          0.9024999737739589,
+          0.1700000017881398,
+          2.1900000801902926
+        ]
+      ],
+      "max_aabb_error_m": 8.01902926284015e-08
+    },
+    {
+      "path": "assets/cinema_meshes/street_dressing/dressing_lamp_pole.obj",
+      "material_role": "flanged tapered pole and swept mast",
+      "rgba": [
+        0.25,
+        0.31,
+        0.31,
+        1
+      ],
+      "triangles": 304,
+      "expected_aabb": [
+        [
+          -0.19,
+          -0.19,
+          0.0
+        ],
+        [
+          0.19,
+          0.95,
+          5.63
+        ]
+      ],
+      "mujoco_world_aabb": [
+        [
+          -0.1899999974745761,
+          -0.18999999624163613,
+          -2.6430748700789763e-08
+        ],
+        [
+          0.1899999977570522,
+          0.9500000082835305,
+          5.63000012315869
+        ]
+      ],
+      "max_aabb_error_m": 1.2315869035717242e-07
+    },
+    {
+      "path": "assets/cinema_meshes/street_dressing/dressing_lamp_head.obj",
+      "material_role": "cobra shroud with recessed underside",
+      "rgba": [
+        0.105,
+        0.15,
+        0.16,
+        1
+      ],
+      "triangles": 60,
+      "expected_aabb": [
+        [
+          -0.22,
+          0.68,
+          5.4799999999999995
+        ],
+        [
+          0.22,
+          1.15,
+          5.65
+        ]
+      ],
+      "mujoco_world_aabb": [
+        [
+          -0.21999999488684457,
+          0.6800000016403484,
+          5.480000015396138
+        ],
+        [
+          0.21999999588711627,
+          1.1499999825185327,
+          5.65000009735649
+        ]
+      ],
+      "max_aabb_error_m": 9.735648998088209e-08
+    },
+    {
+      "path": "assets/cinema_meshes/street_dressing/dressing_lamp_bulb.obj",
+      "material_role": "warm emissive recessed glass diffuser",
+      "rgba": [
+        0.99,
+        0.9,
+        0.63,
+        1
+      ],
+      "triangles": 12,
+      "expected_aabb": [
+        [
+          -0.165,
+          0.74,
+          5.5125
+        ],
+        [
+          0.165,
+          1.1,
+          5.5375000000000005
+        ]
+      ],
+      "mujoco_world_aabb": [
+        [
+          -0.16500000655651137,
+          0.7400000095367428,
+          5.512499809265137
+        ],
+        [
+          0.16500000655651137,
+          1.1000000238418586,
+          5.537499904632568
+        ]
+      ],
+      "max_aabb_error_m": 1.9073486345888568e-07
+    },
+    {
+      "path": "assets/cinema_meshes/street_dressing/dressing_hydrant.obj",
+      "material_role": "red hydrant with pentagonal operating nut",
+      "rgba": [
+        0.78,
+        0.19,
+        0.11,
+        1
+      ],
+      "triangles": 384,
+      "expected_aabb": [
+        [
+          -0.19,
+          -0.285,
+          0.0
+        ],
+        [
+          0.24,
+          0.285,
+          0.75
+        ]
+      ],
+      "mujoco_world_aabb": [
+        [
+          -0.1899999968215189,
+          -0.28499999642372126,
+          -7.223965592384474e-09
+        ],
+        [
+          0.24000000131421928,
+          0.28499999642372126,
+          0.7500000106158486
+        ]
+      ],
+      "max_aabb_error_m": 1.0615848644590642e-08
+    },
+    {
+      "path": "assets/cinema_meshes/street_dressing/dressing_trash_bin.obj",
+      "material_role": "green slatted cylindrical bin",
+      "rgba": [
+        0.18,
+        0.32,
+        0.29,
+        1
+      ],
+      "triangles": 312,
+      "expected_aabb": [
+        [
+          -0.265,
+          -0.265,
+          0.0
+        ],
+        [
+          0.265,
+          0.265,
+          0.7
+        ]
+      ],
+      "mujoco_world_aabb": [
+        [
+          -0.26499998569488525,
+          -0.26499998569488525,
+          1.3046895841473116e-08
+        ],
+        [
+          0.26499998569488525,
+          0.26499998569488525,
+          0.7000000011259668
+        ]
+      ],
+      "max_aabb_error_m": 1.4305114759416426e-08
+    },
+    {
+      "path": "assets/cinema_meshes/street_dressing/dressing_trash_lid.obj",
+      "material_role": "hooded cover with open front chute",
+      "rgba": [
+        0.105,
+        0.15,
+        0.16,
+        1
+      ],
+      "triangles": 48,
+      "expected_aabb": [
+        [
+          -0.27,
+          -0.27,
+          0.68
+        ],
+        [
+          0.27,
+          0.27,
+          0.96
+        ]
+      ],
+      "mujoco_world_aabb": [
+        [
+          -0.27000000925601675,
+          -0.2700000107288369,
+          0.6800000006205789
+        ],
+        [
+          0.2700000168297301,
+          0.2700000107288369,
+          0.9599999822819383
+        ]
+      ],
+      "max_aabb_error_m": 1.771806168449075e-08
+    },
+    {
+      "path": "assets/cinema_meshes/street_dressing/dressing_bench_wood.obj",
+      "material_role": "warm wood seat and back slats",
+      "rgba": [
+        0.65,
+        0.34,
+        0.15,
+        1
+      ],
+      "triangles": 84,
+      "expected_aabb": [
+        [
+          -0.75,
+          -0.22999999999999998,
+          0.40249999999999997
+        ],
+        [
+          0.75,
+          0.2775,
+          0.8400000000000001
+        ]
+      ],
+      "mujoco_world_aabb": [
+        [
+          -0.750000000000003,
+          -0.23000000941608312,
+          0.4024999990496725
+        ],
+        [
+          0.750000000000003,
+          0.277500007521567,
+          0.8399999793549939
+        ]
+      ],
+      "max_aabb_error_m": 2.0645006149067058e-08
+    },
+    {
+      "path": "assets/cinema_meshes/street_dressing/dressing_bench_iron.obj",
+      "material_role": "curved cast iron legs and arm rests",
+      "rgba": [
+        0.105,
+        0.15,
+        0.16,
+        1
+      ],
+      "triangles": 616,
+      "expected_aabb": [
+        [
+          -0.616,
+          -0.25,
+          0.0
+        ],
+        [
+          0.616,
+          0.28891709819787714,
+          0.8186220035920159
+        ]
+      ],
+      "mujoco_world_aabb": [
+        [
+          -0.6159999966262659,
+          -0.25000000790498783,
+          -1.445029146340815e-08
+        ],
+        [
+          0.6159999966980172,
+          0.28891709676638433,
+          0.8186219960738494
+        ]
+      ],
+      "max_aabb_error_m": 1.445029146340815e-08
+    },
+    {
+      "path": "assets/cinema_meshes/street_dressing/crosswalk_pole.obj",
+      "material_role": "pedestrian signal pedestal",
+      "rgba": [
+        0.32,
+        0.37,
+        0.36,
+        1
+      ],
+      "triangles": 56,
+      "expected_aabb": [
+        [
+          -0.14,
+          -0.14,
+          0.0
+        ],
+        [
+          0.14,
+          0.14,
+          2.45
+        ]
+      ],
+      "mujoco_world_aabb": [
+        [
+          -0.14000000059604645,
+          -0.14000000059604645,
+          3.338326282076309e-08
+        ],
+        [
+          0.14000000059604645,
+          0.14000000059604645,
+          2.4500000810669786
+        ]
+      ],
+      "max_aabb_error_m": 8.106697846343991e-08
+    },
+    {
+      "path": "assets/cinema_meshes/street_dressing/crosswalk_ped_head.obj",
+      "material_role": "signal box and deep front visor",
+      "rgba": [
+        0.12,
+        0.15,
+        0.16,
+        1
+      ],
+      "triangles": 60,
+      "expected_aabb": [
+        [
+          -0.009999999999999995,
+          -0.22499999999999998,
+          1.91
+        ],
+        [
+          0.375,
+          0.22499999999999998,
+          2.405
+        ]
+      ],
+      "mujoco_world_aabb": [
+        [
+          -0.010000004394313033,
+          -0.2249999940395355,
+          1.9099999650164154
+        ],
+        [
+          0.37500000520144167,
+          0.2249999940395355,
+          2.404999969520073
+        ]
+      ],
+      "max_aabb_error_m": 3.498358447373562e-08
+    },
+    {
+      "path": "assets/cinema_meshes/street_dressing/crosswalk_button.obj",
+      "material_role": "ADA push-button plaque and raised button",
+      "rgba": [
+        0.73,
+        0.66,
+        0.41,
+        1
+      ],
+      "triangles": 56,
+      "expected_aabb": [
+        [
+          0.0505,
+          -0.085,
+          0.91
+        ],
+        [
+          0.135,
+          0.085,
+          1.17
+        ]
+      ],
+      "mujoco_world_aabb": [
+        [
+          0.05050000103557648,
+          -0.08500000089406967,
+          0.9100000231976327
+        ],
+        [
+          0.13500000723041194,
+          0.08500000089406967,
+          1.1699999625698225
+        ]
+      ],
+      "max_aabb_error_m": 3.743017740198695e-08
+    }
+  ],
+  "contact_sheet_panels": [
+    "fence",
+    "slide",
+    "swing",
+    "lamp",
+    "hydrant",
+    "trash bin",
+    "bench",
+    "crosswalk signal"
+  ]
+}

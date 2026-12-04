@@ -1,0 +1,87 @@
+[
+  {
+    "row": 1,
+    "column": 1,
+    "group": "cone"
+  },
+  {
+    "row": 1,
+    "column": 2,
+    "group": "barricade"
+  },
+  {
+    "row": 1,
+    "column": 3,
+    "group": "post"
+  },
+  {
+    "row": 1,
+    "column": 4,
+    "group": "long_ribbon"
+  },
+  {
+    "row": 2,
+    "column": 1,
+    "group": "short_ribbon"
+  },
+  {
+    "row": 2,
+    "column": 2,
+    "group": "slab"
+  },
+  {
+    "row": 2,
+    "column": 3,
+    "group": "puddle"
+  },
+  {
+    "row": 2,
+    "column": 4,
+    "group": "jackhammer"
+  },
+  {
+    "row": 3,
+    "column": 1,
+    "group": "clipboard"
+  },
+  {
+    "row": 3,
+    "column": 2,
+    "group": "tree"
+  },
+  {
+    "row": 3,
+    "column": 3,
+    "group": "pole"
+  },
+  {
+    "row": 3,
+    "column": 4,
+    "group": "signal"
+  },
+  {
+    "row": 4,
+    "column": 1,
+    "group": "football"
+  },
+  {
+    "row": 4,
+    "column": 2,
+    "group": "awning"
+  },
+  {
+    "row": 4,
+    "column": 3,
+    "group": "window"
+  },
+  {
+    "row": 4,
+    "column": 4,
+    "group": "doorway"
+  },
+  {
+    "row": 5,
+    "column": 1,
+    "group": "HVAC"
+  }
+]

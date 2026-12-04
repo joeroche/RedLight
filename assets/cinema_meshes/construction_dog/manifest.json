@@ -1,0 +1,440 @@
+{
+  "units": "meters",
+  "axes": "+X forward, +Y left, +Z up",
+  "mujoco_version": "4.0.1",
+  "validation": "Every OBJ compiled with inertia=shell, mass=0, contype=0, conaffinity=0; mj_forward; transformed mesh vertex AABBs match source within 2e-6 m.",
+  "assets": [
+    {
+      "path": "assets/cinema_meshes/construction_dog/car_door_glass.obj",
+      "material_role": "smoky blue glass",
+      "rgba": [
+        0.15,
+        0.24,
+        0.28,
+        0.82
+      ],
+      "triangles": 12,
+      "vertices": 36,
+      "mujoco_world_aabb_m": [
+        [
+          -0.9869999998142904,
+          -0.008999999612569835,
+          0.4900000128144899
+        ],
+        [
+          -0.08999999378505358,
+          0.008999999612569835,
+          0.8289999996832474
+        ]
+      ],
+      "source_aabb_m": [
+        [
+          -0.987,
+          -0.009,
+          0.49
+        ],
+        [
+          -0.09,
+          0.009,
+          0.829
+        ]
+      ],
+      "max_aabb_error_m": 1.2814489913637317e-08
+    },
+    {
+      "path": "assets/cinema_meshes/construction_dog/car_door_panel.obj",
+      "material_role": "desaturated blue painted door and window frame",
+      "rgba": [
+        0.26,
+        0.38,
+        0.43,
+        1
+      ],
+      "triangles": 120,
+      "vertices": 360,
+      "mujoco_world_aabb_m": [
+        [
+          -1.049999978746328,
+          -0.059000001987238045,
+          -1.030812823987759e-08
+        ],
+        [
+          2.5743963627533617e-08,
+          0.045000003631115844,
+          0.870985961580161
+        ]
+      ],
+      "source_aabb_m": [
+        [
+          -1.05,
+          -0.059000000000000004,
+          0.0
+        ],
+        [
+          0.0,
+          0.045,
+          0.8709859599583161
+        ]
+      ],
+      "max_aabb_error_m": 2.5743963627533617e-08
+    },
+    {
+      "path": "assets/cinema_meshes/construction_dog/dog_body.obj",
+      "material_role": "warm brown short coat",
+      "rgba": [
+        0.43,
+        0.32,
+        0.21,
+        1
+      ],
+      "triangles": 60,
+      "vertices": 180,
+      "mujoco_world_aabb_m": [
+        [
+          -0.3000000230034626,
+          -0.11000000184225986,
+          0.180000005565911
+        ],
+        [
+          0.2400000003232273,
+          0.11000000033737471,
+          0.43999999968670933
+        ]
+      ],
+      "source_aabb_m": [
+        [
+          -0.3,
+          -0.11,
+          0.18
+        ],
+        [
+          0.24,
+          0.11,
+          0.44
+        ]
+      ],
+      "max_aabb_error_m": 2.3003462634729743e-08
+    },
+    {
+      "path": "assets/cinema_meshes/construction_dog/dog_collar.obj",
+      "material_role": "muted olive woven collar",
+      "rgba": [
+        0.3,
+        0.36,
+        0.27,
+        1
+      ],
+      "triangles": 120,
+      "vertices": 360,
+      "mujoco_world_aabb_m": [
+        [
+          0.13221068725584403,
+          -0.0820000022227905,
+          0.3440080279821451
+        ],
+        [
+          0.27378931389589267,
+          0.08200000230716295,
+          0.45999199337364804
+        ]
+      ],
+      "source_aabb_m": [
+        [
+          0.13221069253103795,
+          -0.082,
+          0.34400801939827846
+        ],
+        [
+          0.2737893074689621,
+          0.082,
+          0.4599919806017216
+        ]
+      ],
+      "max_aabb_error_m": 1.2771926460874994e-08
+    },
+    {
+      "path": "assets/cinema_meshes/construction_dog/dog_head_ears.obj",
+      "material_role": "lighter brown face and ears",
+      "rgba": [
+        0.51,
+        0.39,
+        0.26,
+        1
+      ],
+      "triangles": 124,
+      "vertices": 372,
+      "mujoco_world_aabb_m": [
+        [
+          0.18000000863300017,
+          -0.09999999966412919,
+          0.36000001240269286
+        ],
+        [
+          0.43999999569550213,
+          0.08600000178025394,
+          0.6000000223166467
+        ]
+      ],
+      "source_aabb_m": [
+        [
+          0.18,
+          -0.1,
+          0.36
+        ],
+        [
+          0.44,
+          0.086,
+          0.6
+        ]
+      ],
+      "max_aabb_error_m": 2.2316646752784663e-08
+    },
+    {
+      "path": "assets/cinema_meshes/construction_dog/dog_leg.obj",
+      "material_role": "brown leg and paw coat",
+      "rgba": [
+        0.4,
+        0.3,
+        0.2,
+        1
+      ],
+      "triangles": 48,
+      "vertices": 144,
+      "mujoco_world_aabb_m": [
+        [
+          -0.03200000183564733,
+          -0.02899999916553501,
+          -0.1000000034685666
+        ],
+        [
+          0.06200000069638701,
+          0.02899999916553501,
+          0.10000000185026164
+        ]
+      ],
+      "source_aabb_m": [
+        [
+          -0.032,
+          -0.029,
+          -0.1
+        ],
+        [
+          0.062,
+          0.029,
+          0.1
+        ]
+      ],
+      "max_aabb_error_m": 3.4685666006062377e-09
+    },
+    {
+      "path": "assets/cinema_meshes/construction_dog/dog_tail.obj",
+      "material_role": "brown tail coat",
+      "rgba": [
+        0.43,
+        0.32,
+        0.21,
+        1
+      ],
+      "triangles": 32,
+      "vertices": 96,
+      "mujoco_world_aabb_m": [
+        [
+          -0.1800000074391372,
+          -0.019052559485652015,
+          1.4704456541281274e-09
+        ],
+        [
+          1.7688791820180683e-09,
+          0.019052559534094935,
+          0.1399999973218133
+        ]
+      ],
+      "source_aabb_m": [
+        [
+          -0.18,
+          -0.019052558883257648,
+          0.0
+        ],
+        [
+          0.0,
+          0.01905255888325765,
+          0.14
+        ]
+      ],
+      "max_aabb_error_m": 7.439137195142109e-09
+    },
+    {
+      "path": "assets/cinema_meshes/construction_dog/manager_react_arms.obj",
+      "material_role": "rolled warm ochre sleeves and stylized hands",
+      "rgba": [
+        0.74,
+        0.53,
+        0.31,
+        1
+      ],
+      "triangles": 144,
+      "vertices": 432,
+      "mujoco_world_aabb_m": [
+        [
+          -0.06853586123424923,
+          -0.6114373175715967,
+          0.989250246976595
+        ],
+        [
+          0.39916995566893215,
+          0.3014918091565544,
+          1.484157564043851
+        ]
+      ],
+      "source_aabb_m": [
+        [
+          -0.0685358661465193,
+          -0.6114373231428136,
+          0.9892502547732297
+        ],
+        [
+          0.3991699614644965,
+          0.30149180589414903,
+          1.484157508383286
+        ]
+      ],
+      "max_aabb_error_m": 5.5660564823867276e-08
+    },
+    {
+      "path": "assets/cinema_meshes/construction_dog/paw_print_decal.obj",
+      "material_role": "dark wet-concrete impression",
+      "rgba": [
+        0.22,
+        0.23,
+        0.21,
+        1
+      ],
+      "triangles": 260,
+      "vertices": 780,
+      "mujoco_world_aabb_m": [
+        [
+          -0.043227130164502255,
+          -0.04367406161272817,
+          -2.0801897097216804e-10
+        ],
+        [
+          0.05099999915895184,
+          0.04669913808242807,
+          0.012000000317114233
+        ]
+      ],
+      "source_aabb_m": [
+        [
+          -0.04322712830126774,
+          -0.043674062858363706,
+          0.0
+        ],
+        [
+          0.051000000000000004,
+          0.046699134946181886,
+          0.012
+        ]
+      ],
+      "max_aabb_error_m": 3.136246186363767e-09
+    },
+    {
+      "path": "assets/cinema_meshes/construction_dog/tire_smoke_puff.obj",
+      "material_role": "opaque pale gray smoke",
+      "rgba": [
+        0.73,
+        0.74,
+        0.71,
+        1
+      ],
+      "triangles": 20,
+      "vertices": 60,
+      "mujoco_world_aabb_m": [
+        [
+          -0.18714317679405212,
+          -0.18714317679405212,
+          -0.18714317679405212
+        ],
+        [
+          0.18714317679405212,
+          0.18714317679405212,
+          0.18714317679405212
+        ]
+      ],
+      "source_aabb_m": [
+        [
+          -0.1871431778374488,
+          -0.1871431778374488,
+          -0.1871431778374488
+        ],
+        [
+          0.1871431778374488,
+          0.1871431778374488,
+          0.1871431778374488
+        ]
+      ],
+      "max_aabb_error_m": 1.0433966746159484e-09
+    },
+    {
+      "path": "assets/cinema_meshes/construction_dog/wet_puddle.obj",
+      "material_role": "glossy dark wet asphalt",
+      "rgba": [
+        0.1,
+        0.14,
+        0.15,
+        0.9
+      ],
+      "triangles": 64,
+      "vertices": 192,
+      "mujoco_world_aabb_m": [
+        [
+          -1.1086554346610453,
+          -0.6005216642194628,
+          -1.734723475976807e-17
+        ],
+        [
+          1.200000054703579,
+          0.6005216877055575,
+          0.008000000379979628
+        ]
+      ],
+      "source_aabb_m": [
+        [
+          -1.1086554390135441,
+          -0.6005216961323363,
+          0.0
+        ],
+        [
+          1.2,
+          0.6005216961323364,
+          0.008
+        ]
+      ],
+      "max_aabb_error_m": 5.470357899994838e-08
+    }
+  ],
+  "contact_sheet": {
+    "path": "assets/cinema_meshes/construction_dog/contact_sheet.png",
+    "width": 1440,
+    "height": 800,
+    "panels_row_major": [
+      "dog",
+      "paw print",
+      "manager pose",
+      "door",
+      "puddle",
+      "smoke"
+    ],
+    "context": "Manager torso, head, legs and clipboard are render-only primitives. Dog leg instances at x=-0.21/0.16, y=+-0.073, z=0.10; tail root at (-0.28,0,0.35)."
+  },
+  "pivots": {
+    "dog_tail": "root-local near origin; attach at (-0.28,0,0.35)",
+    "dog_leg": "local z=-0.10..0.10; ground when placed at z=0.10",
+    "car_door_panel": "origin on front lower hinge edge; extends -X; rotate around Z",
+    "car_door_glass": "shares door panel origin"
+  },
+  "notes": [
+    "Collar is a polygonal open-center ring.",
+    "Puddle uses triangle-fan caps and external walls for a closed concave perimeter.",
+    "Single material per OBJ; no MTL, UVs, or shared face vertices."
+  ]
+}

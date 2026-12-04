@@ -922,9 +922,9 @@ def _v2_all_parked_cars_xml() -> str:
         "0.40 0.44 0.48 1",
     )
     parts: list[str] = []
-    # HARD LIMIT: right-side parked cars must remain upstream of VAN_OCCLUDER and clean_shoulder; drop when: contract changes.
+    # HARD LIMIT: right-side static parked cars stay upstream of VAN_OCCLUDER; downstream shoulders hold dynamic pullers, construction, and goose; drop when: contract changes.
     right_spots = (-8.5, 11.5, 19.5)
-    left_spots = (-7.0, 12.0, 19.5, 53.0, 66.5, 79.0, 97.5)
+    left_spots = (-7.0, 12.0, 19.5, 53.0)
     idx = 0
     for rx in right_spots:
         parts.append(_v2_parked_car_xml(f"parked_r_{idx}", rx, -4.50, 0.0, colors[idx % len(colors)]))
@@ -1066,6 +1066,139 @@ def _v2_human_xml(spec: _HumanSpec) -> str:
 
 
 # ASSUMPTION: football damping ratio .55 permits visible physical bounces; why: thrown ball recovery; drop when: measured ball restitution replaces it.
+def _v2_construction_xml() -> str:
+    """Build mocap shoulder construction site: caution tape, wet concrete, worker on jackhammer, manager with clipboard, stuck waving kid."""
+    conaff = BIT_EGO | BIT_TRAFFIC | BIT_CYCLIST | BIT_PEDESTRIAN | BIT_PROP
+    cones = []
+    posts = []
+    for cx, cy in ((-2.75, -0.82), (-2.75, 0.82), (2.75, -0.82), (2.75, 0.82)):
+        cones.append(
+            f'<geom type="cylinder" pos="{cx:.2f} {cy:.2f} 0.22" size="0.13 0.22" contype="0" conaffinity="0" rgba="0.98 0.42 0.04 1"/>\n      '
+            f'<geom type="cylinder" pos="{cx:.2f} {cy:.2f} 0.24" size="0.135 0.06" contype="0" conaffinity="0" rgba="0.96 0.96 0.97 1"/>'
+        )
+        posts.append(
+            f'<geom type="cylinder" pos="{cx:.2f} {cy:.2f} 0.48" size="0.035 0.48" contype="0" conaffinity="0" rgba="0.96 0.48 0.06 1"/>'
+        )
+    # Bright yellow caution-tape ribbons with black hazard ticks framing the outer perimeter (outside inner concrete/workers).
+    tape = [
+        '<geom type="box" pos="0 0.82 0.78" size="2.75 0.018 0.045" contype="0" conaffinity="0" rgba="0.98 0.84 0.06 1"/>',
+        '<geom type="box" pos="0 -0.82 0.78" size="2.75 0.018 0.045" contype="0" conaffinity="0" rgba="0.98 0.84 0.06 1"/>',
+        '<geom type="box" pos="-2.75 0 0.78" size="0.018 0.82 0.045" contype="0" conaffinity="0" rgba="0.98 0.84 0.06 1"/>',
+        '<geom type="box" pos="2.75 0 0.78" size="0.018 0.82 0.045" contype="0" conaffinity="0" rgba="0.98 0.84 0.06 1"/>',
+    ]
+    for tx in (-2.0, -1.0, 0.0, 1.0, 2.0):
+        tape.append(
+            f'<geom type="box" pos="{tx:.2f} 0.825 0.78" size="0.14 0.020 0.046" contype="0" conaffinity="0" rgba="0.10 0.10 0.12 1"/>'
+        )
+    cones_xml = "\n      ".join(cones + posts + tape)
+    return f"""
+    <body name="construction" pos="0.000 -40.000 -5.000" mocap="true">
+      <geom name="construction_hull" type="box" pos="0 0 0.55" size="2.95 0.90 0.55"
+            contype="{BIT_STATIC}" conaffinity="{conaff}" rgba="0 0 0 0"/>
+      <geom type="box" pos="0 -0.22 0.025" size="2.10 0.56 0.025" contype="0" conaffinity="0" rgba="0.34 0.36 0.39 1"/>
+      <geom type="box" pos="-2.65 0 0.42" size="0.10 0.80 0.36" contype="0" conaffinity="0" rgba="0.96 0.44 0.05 1"/>
+      <geom type="box" pos="-2.65 0 0.42" size="0.105 0.62 0.12" contype="0" conaffinity="0" rgba="0.96 0.96 0.97 1"/>
+      <geom type="box" pos="2.65 0 0.42" size="0.10 0.80 0.36" contype="0" conaffinity="0" rgba="0.96 0.44 0.05 1"/>
+      {cones_xml}
+      <!-- Worker riding/drilling jackhammer (tucked curb-side inside caution tape perimeter) -->
+      <geom name="const_worker_leg_l" type="capsule" fromto="-1.10 -0.18 0.08 -1.05 -0.18 0.84" size="0.06" contype="0" conaffinity="0" rgba="0.16 0.22 0.34 1"/>
+      <geom name="const_worker_leg_r" type="capsule" fromto="-1.10 -0.42 0.08 -1.05 -0.42 0.84" size="0.06" contype="0" conaffinity="0" rgba="0.16 0.22 0.34 1"/>
+      <geom name="const_worker_torso" type="capsule" fromto="-1.04 -0.30 0.84 -0.98 -0.30 1.38" size="0.15" contype="0" conaffinity="0" rgba="0.96 0.52 0.06 1"/>
+      <geom name="const_worker_head" type="sphere" pos="-0.96 -0.30 1.58" size="0.115" contype="0" conaffinity="0" rgba="0.88 0.73 0.60 1"/>
+      <geom name="const_worker_hat" type="sphere" pos="-0.96 -0.30 1.63" size="0.132" contype="0" conaffinity="0" rgba="0.98 0.82 0.10 1"/>
+      <geom name="const_jackhammer_body" type="cylinder" pos="-0.82 -0.30 0.62" size="0.055 0.34" contype="0" conaffinity="0" rgba="0.14 0.15 0.17 1"/>
+      <geom name="const_jackhammer_bit" type="cylinder" pos="-0.82 -0.30 0.18" size="0.018 0.18" contype="0" conaffinity="0" rgba="0.72 0.74 0.78 1"/>
+      <geom name="const_jackhammer_bar" type="box" pos="-0.82 -0.30 0.96" size="0.03 0.24 0.03" contype="0" conaffinity="0" rgba="0.95 0.76 0.08 1"/>
+      <!-- Manager holding clipboard (reacting to dog paw prints in fresh concrete) -->
+      <geom name="const_manager_leg_l" type="capsule" fromto="1.05 -0.14 0.08 1.05 -0.14 0.86" size="0.055" contype="0" conaffinity="0" rgba="0.22 0.24 0.28 1"/>
+      <geom name="const_manager_leg_r" type="capsule" fromto="1.05 -0.36 0.08 1.05 -0.36 0.86" size="0.055" contype="0" conaffinity="0" rgba="0.22 0.24 0.28 1"/>
+      <geom name="const_manager_torso" type="capsule" fromto="1.05 -0.25 0.88 1.04 -0.25 1.42" size="0.14" contype="0" conaffinity="0" rgba="0.94 0.94 0.96 1"/>
+      <geom name="const_manager_vest" type="capsule" fromto="1.04 -0.25 0.88 1.04 -0.25 1.28" size="0.145" contype="0" conaffinity="0" rgba="0.92 0.86 0.12 1"/>
+      <geom name="const_manager_head" type="sphere" pos="1.04 -0.25 1.60" size="0.11" contype="0" conaffinity="0" rgba="0.86 0.70 0.58 1"/>
+      <geom name="const_manager_hat" type="sphere" pos="1.04 -0.25 1.65" size="0.128" contype="0" conaffinity="0" rgba="0.96 0.96 0.98 1"/>
+      <geom name="const_manager_arm" type="capsule" fromto="1.02 -0.08 1.32 0.76 -0.16 1.06" size="0.042" contype="0" conaffinity="0" rgba="0.94 0.94 0.96 1"/>
+      <geom name="const_clipboard_board" type="box" pos="0.72 -0.20 1.06" size="0.015 0.14 0.18" euler="0 0.45 0" contype="0" conaffinity="0" rgba="0.62 0.44 0.24 1"/>
+      <geom name="const_clipboard_paper" type="box" pos="0.71 -0.20 1.06" size="0.017 0.11 0.14" euler="0 0.45 0" contype="0" conaffinity="0" rgba="0.98 0.98 0.99 1"/>
+      <!-- Fresh concrete paw-print indentations tracked across slab -->
+      <geom name="const_paw_0" type="cylinder" pos="-0.42 -0.28 0.052" size="0.065 0.004" contype="0" conaffinity="0" rgba="0.18 0.20 0.23 1"/>
+      <geom name="const_paw_1" type="cylinder" pos="-0.12 -0.18 0.052" size="0.065 0.004" contype="0" conaffinity="0" rgba="0.18 0.20 0.23 1"/>
+      <geom name="const_paw_2" type="cylinder" pos="0.18 -0.29 0.052" size="0.065 0.004" contype="0" conaffinity="0" rgba="0.18 0.20 0.23 1"/>
+      <geom name="const_paw_3" type="cylinder" pos="0.48 -0.16 0.052" size="0.065 0.004" contype="0" conaffinity="0" rgba="0.18 0.20 0.23 1"/>
+    </body>
+    """
+
+
+def _v2_dog_xml() -> str:
+    """Build freejoint street dog that wanders construction concrete or bolts roadward on seeded runs."""
+    # Omit BIT_STATIC so dog can wander across construction concrete without hull-box ejection while keeping vehicle/VRU/road collisions solid.
+    conaff = BIT_EGO | BIT_TRAFFIC | BIT_CYCLIST | BIT_ROAD | BIT_PROP
+    return f"""
+    <body name="dog" pos="75.000 -4.680 0.000" quat="{_yaw_quat(0.0)}" gravcomp="1">
+      <freejoint name="dog_free"/>
+      <inertial pos="0.04 0 0.26" mass="18.0" diaginertia="1.4 1.8 1.2"/>
+      <geom name="dog_hull" type="box" pos="0.06 0 0.28" size="0.38 0.16 0.28"
+            contype="{BIT_PEDESTRIAN}" conaffinity="{conaff}" rgba="0 0 0 0"/>
+      <geom name="dog_leg_fl_visual" type="capsule" fromto="0.16 0.075 0.02 0.16 0.075 0.20" size="0.030"
+            contype="0" conaffinity="0" rgba="0.52 0.34 0.18 1"/>
+      <geom name="dog_leg_fr_visual" type="capsule" fromto="0.16 -0.075 0.02 0.16 -0.075 0.20" size="0.030"
+            contype="0" conaffinity="0" rgba="0.52 0.34 0.18 1"/>
+      <geom name="dog_leg_rl_visual" type="capsule" fromto="-0.21 0.075 0.02 -0.21 0.075 0.20" size="0.030"
+            contype="0" conaffinity="0" rgba="0.48 0.31 0.16 1"/>
+      <geom name="dog_leg_rr_visual" type="capsule" fromto="-0.21 -0.075 0.02 -0.21 -0.075 0.20" size="0.030"
+            contype="0" conaffinity="0" rgba="0.48 0.31 0.16 1"/>
+      <geom type="box" pos="-0.03 0 0.30" size="0.27 0.11 0.12"
+            contype="0" conaffinity="0" rgba="0.58 0.38 0.21 1"/>
+      <geom type="box" pos="0.26 0 0.46" size="0.12 0.09 0.10"
+            contype="0" conaffinity="0" rgba="0.58 0.38 0.21 1"/>
+      <geom type="box" pos="0.38 0 0.43" size="0.07 0.055 0.05"
+            contype="0" conaffinity="0" rgba="0.44 0.28 0.15 1"/>
+      <geom type="cylinder" pos="0.19 0 0.40" size="0.082 0.03" euler="0 0.35 0"
+            contype="0" conaffinity="0" rgba="0.88 0.20 0.18 1"/>
+      <geom name="dog_tail_visual" type="capsule" fromto="-0.28 0 0.35 -0.44 0 0.48" size="0.022"
+            contype="0" conaffinity="0" rgba="0.50 0.32 0.17 1"/>
+    </body>
+    """
+
+
+def _v2_goose_xml() -> str:
+    """Build the freejoint white annoying goose with orange beak, webbed feet, and waddle legs."""
+    conaff = BIT_EGO | BIT_TRAFFIC | BIT_CYCLIST | BIT_STATIC | BIT_ROAD | BIT_PROP
+    return f"""
+    <body name="goose" pos="78.000 5.050 0.000" quat="{_yaw_quat(-0.5 * math.pi)}" gravcomp="1">
+      <freejoint name="goose_free"/>
+      <inertial pos="0 0 0.28" mass="4.5" diaginertia="0.6 0.6 0.4"/>
+      <geom name="goose_hull" type="cylinder" pos="0 0 0.30" size="0.22 0.28"
+            contype="{BIT_PEDESTRIAN}" conaffinity="{conaff}" rgba="0 0 0 0"/>
+      <geom name="goose_leg_l_visual" type="capsule" fromto="-0.02 0.075 0.02 -0.02 0.075 0.20" size="0.022"
+            contype="0" conaffinity="0" rgba="0.96 0.48 0.08 1"/>
+      <geom name="goose_leg_r_visual" type="capsule" fromto="-0.02 -0.075 0.02 -0.02 -0.075 0.20" size="0.022"
+            contype="0" conaffinity="0" rgba="0.96 0.48 0.08 1"/>
+      <geom name="goose_shoe_l_visual" type="box" pos="0.02 0.075 0.014" size="0.065 0.045 0.014"
+            contype="0" conaffinity="0" rgba="0.96 0.48 0.08 1"/>
+      <geom name="goose_shoe_r_visual" type="box" pos="0.02 -0.075 0.014" size="0.065 0.045 0.014"
+            contype="0" conaffinity="0" rgba="0.96 0.48 0.08 1"/>
+      <geom type="ellipsoid" pos="-0.02 0 0.28" size="0.25 0.145 0.14"
+            contype="0" conaffinity="0" rgba="0.98 0.98 0.99 1"/>
+      <geom type="capsule" fromto="-0.22 0 0.30 -0.33 0 0.41" size="0.062"
+            contype="0" conaffinity="0" rgba="0.98 0.98 0.99 1"/>
+      <geom type="ellipsoid" pos="-0.03 0.135 0.31" size="0.16 0.032 0.085"
+            contype="0" conaffinity="0" rgba="0.94 0.94 0.96 1"/>
+      <geom type="ellipsoid" pos="-0.03 -0.135 0.31" size="0.16 0.032 0.085"
+            contype="0" conaffinity="0" rgba="0.94 0.94 0.96 1"/>
+      <geom type="capsule" fromto="0.13 0 0.33 0.21 0 0.67" size="0.052"
+            contype="0" conaffinity="0" rgba="0.98 0.98 0.99 1"/>
+      <geom type="sphere" pos="0.22 0 0.71" size="0.076"
+            contype="0" conaffinity="0" rgba="0.98 0.98 0.99 1"/>
+      <geom type="box" pos="0.33 0 0.695" size="0.088 0.044 0.024"
+            contype="0" conaffinity="0" rgba="0.96 0.48 0.08 1"/>
+      <geom type="sphere" pos="0.24 0.056 0.735" size="0.016"
+            contype="0" conaffinity="0" rgba="0.06 0.06 0.08 1"/>
+      <geom type="sphere" pos="0.24 -0.056 0.735" size="0.016"
+            contype="0" conaffinity="0" rgba="0.06 0.06 0.08 1"/>
+    </body>
+    """
+
+
 def _v2_playground_xml() -> str:
     """Build Zone 2 playground grass, perimeter fence with open gate, swing set, and football."""
     pg = v2.WORLD.playground
@@ -1496,11 +1629,28 @@ def build_v2_scene_xml(enable_potholes: bool = False) -> str:
         "oncoming2", 112.0, v2.WORLD.left_lane_y, math.pi, RUNNER2_STYLE,
         BIT_TRAFFIC, car_conaff,
     )
+    puller_styles = (
+        CarAppearance("0.32 0.56 0.78 1", "0.22 0.42 0.62 1"),
+        CarAppearance("0.68 0.28 0.36 1", "0.52 0.18 0.26 1"),
+        CarAppearance("0.28 0.64 0.54 1", "0.18 0.48 0.40 1"),
+        CarAppearance("0.74 0.66 0.48 1", "0.56 0.50 0.34 1"),
+        CarAppearance("0.52 0.44 0.74 1", "0.38 0.30 0.56 1"),
+    )
+    puller_bodies: list[str] = []
+    puller_acts: list[str] = []
+    for pidx, (px, py, pyaw) in enumerate(
+        ((66.5, 4.50, math.pi), (75.5, -4.55, 0.0), (84.0, 4.50, math.pi), (93.0, -4.55, 0.0), (102.0, 4.50, math.pi))
+    ):
+        pb, pa = _v2_car_xml(f"puller_{pidx}", px, py, pyaw, puller_styles[pidx], BIT_TRAFFIC, car_conaff)
+        puller_bodies.append(pb)
+        puller_acts.append(pa)
 
     cyc_specs = (
         ("cross_cyc", 30.8, 7.6, -0.5 * math.pi, "0.96 0.88 0.14 1", "0.18 0.72 0.88 1", "0.95 0.95 0.97 1"),
         ("cyc_0", 67.5, -2.5, 0.0, "0.88 0.24 0.64 1", "0.20 0.80 0.54 1", "0.95 0.95 0.97 1"),
         ("cyc_1", 77.5, -2.2, 0.0, "0.94 0.36 0.14 1", "0.18 0.48 0.90 1", "0.22 0.24 0.28 1"),
+        ("cyc_2", 85.0, 3.15, math.pi, "0.14 0.78 0.62 1", "0.90 0.82 0.18 1", "0.95 0.95 0.97 1"),
+        ("cyc_3", 95.0, -2.4, 0.0, "0.78 0.20 0.24 1", "0.24 0.62 0.90 1", "0.95 0.95 0.97 1"),
     )
     cyc_bodies: list[str] = []
     cyc_acts: list[str] = []
@@ -1567,8 +1717,12 @@ def build_v2_scene_xml(enable_potholes: bool = False) -> str:
     {runner2_body}
     {oncoming_body}
     {oncoming2_body}
+    {"".join(puller_bodies)}
     {"".join(cyc_bodies)}
     {human_bodies}
+    {_v2_goose_xml()}
+    {_v2_dog_xml()}
+    {_v2_construction_xml()}
   </worldbody>
   <actuator>
     {ego_act}
@@ -1577,6 +1731,7 @@ def build_v2_scene_xml(enable_potholes: bool = False) -> str:
     {runner2_act}
     {oncoming_act}
     {oncoming2_act}
+    {"".join(puller_acts)}
     {"".join(cyc_acts)}
   </actuator>
 </mujoco>

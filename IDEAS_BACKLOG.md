@@ -28,6 +28,10 @@ Strictly non-binding. Tags express intended scope, not implementation commitment
 | Restrained seed-spawned potholes | Stretch | Occasional physical disturbances; preserve plausible traffic and avoid hazard clutter. |
 | Action-conditioned neural risk map | Post-Demo | Test useful spatial action-dependent risk estimates against simpler alternatives. |
 | Matched strong MPPI comparison | Post-Demo | Match encounter, sensing, action rate, and compute budget; disclose information advantages. |
+| Dooring trigger, impatient tailgater pass (`d >= 0.75`), and leaking hydrant wet patch | Post-Freeze Sim | Shoulder car door swings open 0.9 m ahead of passing cyclist, tailgater flashes/honks into left pass, and low-friction hydrant puddle induces panic-brake slide (deferred from initial iLab freeze). |
+| False-start curb pedestrians & wet asphalt splash spray | Post-Freeze Sim / Cinema | Sidewalk pedestrians stride swiftly toward the curb and stop dead on the sidewalk edge to test true curb-entry cues without needless braking; pair with low-poly tire splash spray in Cinema. |
+| Higher-res / upscaled Cinema vs. low-poly side-by-side comparison | Post-Freeze Cinema | Bump MuJoCo render resolution & mesh detail cleanly for an upscaled pass and render a side-by-side comparison against the low-poly pixelated style. |
+| Smaller `kid_0` scale & physical Dad pick-up carry pose | Post-Freeze Cinema / Sim | Make `kid_0` slightly smaller relative to `dad` and elevate/tuck `kid_0` cleanly into Dad's arms during `dad_grab` / `escort` so Dad visibly picks him up, plus iterative pose-tint polish. |
 
 Cinema is post-hoc replay. Causal actors and any policy-visible signals belong in simulation; visual effects cannot rewrite a trajectory.
 The same frozen rollout supports multiple cameras. The difficulty split-screen requires separate rollouts because difficulty changes the encounter.

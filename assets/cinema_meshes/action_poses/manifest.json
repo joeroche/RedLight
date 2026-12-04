@@ -1,0 +1,531 @@
+{
+  "schema_version": 1,
+  "generator": "scripts/meshes/build_action_poses.py",
+  "mujoco_version": "4.0.1",
+  "frame": "+X forward, +Y left, +Z up; metres; wheel axle +Y",
+  "cinema_only": true,
+  "obj_format": "three unique vertices and one flat normal per triangle; no UV or material library",
+  "materials": {
+    "jacket": [
+      0.68,
+      0.28,
+      0.12,
+      1
+    ],
+    "skin": [
+      0.91,
+      0.67,
+      0.44,
+      1
+    ],
+    "hair": [
+      0.19,
+      0.115,
+      0.075,
+      1
+    ],
+    "hoodie": [
+      0.19,
+      0.57,
+      0.53,
+      1
+    ],
+    "shirt": [
+      0.55,
+      0.42,
+      0.7,
+      1
+    ],
+    "alloy": [
+      0.61,
+      0.68,
+      0.73,
+      1
+    ],
+    "chrome": [
+      0.79,
+      0.82,
+      0.79,
+      1
+    ]
+  },
+  "assets": [
+    {
+      "path": "assets/cinema_meshes/action_poses/dad_sprint_torso.obj",
+      "material_role": "jacket",
+      "triangles": 80,
+      "obj_vertices": 240,
+      "mujoco_world_aabb_m": [
+        [
+          -0.1922736161296185,
+          -0.21934999525882085,
+          0.7999999993383609
+        ],
+        [
+          0.1866279587780709,
+          0.21934999525211982,
+          1.3999999880720662
+        ]
+      ],
+      "source_aabb_m": [
+        [
+          -0.1922736157276424,
+          -0.21935,
+          0.7999999999999999
+        ],
+        [
+          0.18662794795300813,
+          0.21935,
+          1.4000000000000001
+        ]
+      ],
+      "aabb_max_error_m": 1.1927933973865379e-08
+    },
+    {
+      "path": "assets/cinema_meshes/action_poses/dad_sprint_arms.obj",
+      "material_role": "skin",
+      "triangles": 496,
+      "obj_vertices": 1488,
+      "mujoco_world_aabb_m": [
+        [
+          -0.3556310179067208,
+          -0.2837689258485932,
+          0.9518822989721685
+        ],
+        [
+          0.3556310303451607,
+          0.2793644071462236,
+          1.3545981600745072
+        ]
+      ],
+      "source_aabb_m": [
+        [
+          -0.35563103127400725,
+          -0.2837689177708999,
+          0.9518822772109541
+        ],
+        [
+          0.35563103127400725,
+          0.279364412807662,
+          1.3545982152249594
+        ]
+      ],
+      "aabb_max_error_m": 5.515045220505499e-08
+    },
+    {
+      "path": "assets/cinema_meshes/action_poses/dad_grab_arms.obj",
+      "material_role": "skin",
+      "triangles": 896,
+      "obj_vertices": 2688,
+      "mujoco_world_aabb_m": [
+        [
+          0.03156352179183369,
+          -0.2413138152294921,
+          1.13843107489338
+        ],
+        [
+          0.5482175368530033,
+          0.24131381500427393,
+          1.363689901018576
+        ]
+      ],
+      "source_aabb_m": [
+        [
+          0.031563513404329446,
+          -0.2413138188918997,
+          1.138431095628083
+        ],
+        [
+          0.5482175578707729,
+          0.2413138188918997,
+          1.3636899494812764
+        ]
+      ],
+      "aabb_max_error_m": 4.846270051928059e-08
+    },
+    {
+      "path": "assets/cinema_meshes/action_poses/dad_head_lookback.obj",
+      "material_role": "skin",
+      "triangles": 192,
+      "obj_vertices": 576,
+      "mujoco_world_aabb_m": [
+        [
+          -0.0262392192495621,
+          -0.09257146827925425,
+          1.4409142704385964
+        ],
+        [
+          0.14623922047451823,
+          0.13025751462798724,
+          1.6890857240693318
+        ]
+      ],
+      "source_aabb_m": [
+        [
+          -0.026239221784578687,
+          -0.09257146399691146,
+          1.4409142231204617
+        ],
+        [
+          0.14623922178457868,
+          0.13025752191112241,
+          1.6890857768795384
+        ]
+      ],
+      "aabb_max_error_m": 5.281020665215408e-08
+    },
+    {
+      "path": "assets/cinema_meshes/action_poses/dad_hair_lookback.obj",
+      "material_role": "hair",
+      "triangles": 240,
+      "obj_vertices": 720,
+      "mujoco_world_aabb_m": [
+        [
+          -0.05100090492019204,
+          -0.11749657494910368,
+          1.5221849644738774
+        ],
+        [
+          0.14825882185268685,
+          0.0901020711631697,
+          1.6942555914530046
+        ]
+      ],
+      "source_aabb_m": [
+        [
+          -0.05100090606288379,
+          -0.11749657004298765,
+          1.5221849952650477
+        ],
+        [
+          0.14825882557964082,
+          0.09010206669073373,
+          1.694255579897598
+        ]
+      ],
+      "aabb_max_error_m": 3.0791170280153324e-08
+    },
+    {
+      "path": "assets/cinema_meshes/action_poses/kid_grabbed_torso.obj",
+      "material_role": "hoodie",
+      "triangles": 440,
+      "obj_vertices": 1320,
+      "mujoco_world_aabb_m": [
+        [
+          -0.19188833825400392,
+          -0.14980000258365686,
+          0.5599999939606652
+        ],
+        [
+          0.1305588790990208,
+          0.1498000025661849,
+          0.9800000258119954
+        ]
+      ],
+      "source_aabb_m": [
+        [
+          -0.19188833178243683,
+          -0.14980000000000002,
+          0.56
+        ],
+        [
+          0.13055888059706794,
+          0.14980000000000002,
+          0.9800000000000002
+        ]
+      ],
+      "aabb_max_error_m": 2.5811995207902783e-08
+    },
+    {
+      "path": "assets/cinema_meshes/action_poses/kid_grabbed_arms.obj",
+      "material_role": "skin",
+      "triangles": 496,
+      "obj_vertices": 1488,
+      "mujoco_world_aabb_m": [
+        [
+          -0.06641033040898682,
+          -0.342326602967794,
+          0.7824135404217445
+        ],
+        [
+          0.17563103402697128,
+          0.3423266127619887,
+          1.1440124578026025
+        ]
+      ],
+      "source_aabb_m": [
+        [
+          -0.06641032868050699,
+          -0.34232660384109126,
+          0.7824135646771448
+        ],
+        [
+          0.17563103127400725,
+          0.34232660384109126,
+          1.1440125039457936
+        ]
+      ],
+      "aabb_max_error_m": 4.614319104589981e-08
+    },
+    {
+      "path": "assets/cinema_meshes/action_poses/ped_startled_torso.obj",
+      "material_role": "shirt",
+      "triangles": 80,
+      "obj_vertices": 240,
+      "mujoco_world_aabb_m": [
+        [
+          -0.14672805370068642,
+          -0.1726153844920347,
+          0.8199999788558491
+        ],
+        [
+          0.14892680775474446,
+          0.17261538400877127,
+          1.419999970445604
+        ]
+      ],
+      "source_aabb_m": [
+        [
+          -0.14672805944916914,
+          -0.17261538111900035,
+          0.82
+        ],
+        [
+          0.14892680491101387,
+          0.17261538111900035,
+          1.42
+        ]
+      ],
+      "aabb_max_error_m": 2.955439581953101e-08
+    },
+    {
+      "path": "assets/cinema_meshes/action_poses/ped_startled_arms.obj",
+      "material_role": "skin",
+      "triangles": 616,
+      "obj_vertices": 1848,
+      "mujoco_world_aabb_m": [
+        [
+          -0.3556310322253395,
+          -0.27060628244077745,
+          1.0559874711596167
+        ],
+        [
+          0.3056310425356004,
+          0.2893810304177244,
+          1.4990124764047819
+        ]
+      ],
+      "source_aabb_m": [
+        [
+          -0.35563103127400725,
+          -0.27060627296752743,
+          1.0559874960542066
+        ],
+        [
+          0.30563103127400726,
+          0.28938103781460645,
+          1.4990125039457938
+        ]
+      ],
+      "aabb_max_error_m": 2.754101191548841e-08
+    },
+    {
+      "path": "assets/cinema_meshes/action_poses/ped_startled_head.obj",
+      "material_role": "skin",
+      "triangles": 192,
+      "obj_vertices": 576,
+      "mujoco_world_aabb_m": [
+        [
+          -0.13029924165706394,
+          -0.1064680132235699,
+          1.4409142705814864
+        ],
+        [
+          0.04029923499327475,
+          0.11127858709936143,
+          1.6890857237602002
+        ]
+      ],
+      "source_aabb_m": [
+        [
+          -0.13029923616790634,
+          -0.10646800592752537,
+          1.4409142231204617
+        ],
+        [
+          0.04029923616790633,
+          0.1112785851886481,
+          1.6890857768795384
+        ]
+      ],
+      "aabb_max_error_m": 5.311933826135373e-08
+    },
+    {
+      "path": "assets/cinema_meshes/action_poses/ped_startled_hair.obj",
+      "material_role": "hair",
+      "triangles": 240,
+      "obj_vertices": 720,
+      "mujoco_world_aabb_m": [
+        [
+          -0.1592310998484122,
+          -0.07323339704336372,
+          1.5221849636520992
+        ],
+        [
+          0.04159751717224953,
+          0.13520066743316553,
+          1.6942555926549372
+        ]
+      ],
+      "source_aabb_m": [
+        [
+          -0.15923109888636616,
+          -0.07323339767830475,
+          1.5221849952650477
+        ],
+        [
+          0.04159751436062249,
+          0.13520067046942977,
+          1.694255579897598
+        ]
+      ],
+      "aabb_max_error_m": 3.161294848119667e-08
+    },
+    {
+      "path": "assets/cinema_meshes/action_poses/sport_rim_spoke.obj",
+      "material_role": "alloy",
+      "triangles": 1344,
+      "obj_vertices": 4032,
+      "mujoco_world_aabb_m": [
+        [
+          -0.21500000357627896,
+          -0.10963240266101927,
+          -0.21500000357627896
+        ],
+        [
+          0.21500000357627896,
+          0.10963240265590608,
+          0.21500000357627896
+        ]
+      ],
+      "source_aabb_m": [
+        [
+          -0.215,
+          -0.10963240348530091,
+          -0.215
+        ],
+        [
+          0.215,
+          0.10963240348530091,
+          0.215
+        ]
+      ],
+      "aabb_max_error_m": 3.5762789674098627e-09
+    },
+    {
+      "path": "assets/cinema_meshes/action_poses/sport_hubcap.obj",
+      "material_role": "chrome",
+      "triangles": 912,
+      "obj_vertices": 2736,
+      "mujoco_world_aabb_m": [
+        [
+          -0.08500000089406978,
+          -0.11299999803304688,
+          -0.08500000089406978
+        ],
+        [
+          0.08500000089406978,
+          0.11299999803304688,
+          0.08500000089406978
+        ]
+      ],
+      "source_aabb_m": [
+        [
+          -0.085,
+          -0.113,
+          -0.085
+        ],
+        [
+          0.085,
+          0.113,
+          0.085
+        ]
+      ],
+      "aabb_max_error_m": 1.9669531281518715e-09
+    },
+    {
+      "path": "assets/cinema_meshes/action_poses/vintage_hubcap.obj",
+      "material_role": "chrome",
+      "triangles": 960,
+      "obj_vertices": 2880,
+      "mujoco_world_aabb_m": [
+        [
+          -0.20499999821186093,
+          -0.10499999672174468,
+          -0.20499999821186093
+        ],
+        [
+          0.20499999821186093,
+          0.10499999672174468,
+          0.20499999821186093
+        ]
+      ],
+      "source_aabb_m": [
+        [
+          -0.205,
+          -0.105,
+          -0.205
+        ],
+        [
+          0.205,
+          0.105,
+          0.205
+        ]
+      ],
+      "aabb_max_error_m": 3.2782553199828257e-09
+    }
+  ],
+  "contact_sheet": {
+    "path": "assets/cinema_meshes/action_poses/contact_sheet.png",
+    "layout": "2 rows x 4 columns, row-major",
+    "groups": [
+      [
+        "dad_sprint_torso",
+        "dad_sprint_arms",
+        "dad_head_lookback",
+        "dad_hair_lookback"
+      ],
+      [
+        "dad_sprint_torso",
+        "dad_grab_arms",
+        "dad_head_lookback",
+        "dad_hair_lookback"
+      ],
+      [
+        "kid_grabbed_torso",
+        "kid_grabbed_arms"
+      ],
+      [
+        "ped_startled_torso",
+        "ped_startled_arms",
+        "ped_startled_head",
+        "ped_startled_hair"
+      ],
+      [
+        "sport_rim_spoke",
+        "sport_hubcap"
+      ],
+      [
+        "sport_rim_spoke"
+      ],
+      [
+        "sport_hubcap"
+      ],
+      [
+        "vintage_hubcap"
+      ]
+    ],
+    "render": "MuJoCo actual compiled meshes; no context geometry"
+  },
+  "verification": "Every OBJ compiled separately with shell inertia, zero mass and disabled contacts; mj_forward; world mesh AABBs compared with original vertices."
+}

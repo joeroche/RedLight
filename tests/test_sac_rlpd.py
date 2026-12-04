@@ -80,7 +80,7 @@ class ReplayContracts(unittest.TestCase):
         self.assertFalse(torch.equal(batch.rewards, advanced.rewards))
         replay.set_sampler_state(state)
         restored = replay.sample(256)
-        for name, width in (("observations", 496), ("actions", 2), ("next_observations", 496),
+        for name, width in (("observations", 776), ("actions", 2), ("next_observations", 776),
                             ("rewards", 1), ("dones", 1)):
             tensor = getattr(batch, name)
             self.assertEqual(tensor.shape, (256, width))

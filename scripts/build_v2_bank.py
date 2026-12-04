@@ -56,7 +56,7 @@ def episode(index, start, directory):
             parts = info['reward_parts']
             for contact in env.contacts[previous:]:
                 partner = contact['partner']
-                tier = ('VRU', 'MOVING_VEHICLE', 'PROPERTY').index(contact['tier'])
+                tier = ('VRU', 'MOVING_VEHICLE', 'PROPERTY', 'GOOSE', 'ANIMAL').index(contact['tier'])
                 impacts.append((len(rows), tier, partner not in charged, contact['v_rel_mps'] ** 2))
                 charged.add(partner)
             features.append((info['ego_x'] - x, info['goal_reached'],
