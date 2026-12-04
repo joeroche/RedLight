@@ -204,6 +204,7 @@ class PhysicalWitness:
                 projected=py+rider["velocity"][1]
                 if rider["present"] and 0.0<dx<25.0 and min(py,projected)<-0.3 and max(py,projected)>-3.3:
                     speed=min(speed,max(0.,rider["velocity"][0])+math.sqrt(max(0.,6.*(dx-10.))))
+        self.last_target,self.last_speed=float(target),float(speed)
         return track(state,target,speed)
 
 
