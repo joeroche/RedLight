@@ -41,7 +41,7 @@ def main():
  model=SAC.load(a.initial/'model.zip',device=a.device);assert_zero_entropy(model)
  with np.load(a.bank,allow_pickle=False)as z:
   assert str(z['decoder_contract'])==contract_hash('main');x=torch.as_tensor(z['observations'],device=a.device);y=torch.as_tensor(z['target_actions'],device=a.device);ids=np.asarray(z['episode_ids']);eligible=np.asarray(z['bc_eligible']);domains=np.asarray(z['domains'])
- groups={d:np.flatnonzero(eligible[ids]&(domains[ids]==d))for d in [0,1]};assert all(len(v)>0for v in groups.values());optimizer=torch.optim.Adam(model.actor.parameters(),lr=1e-4);rng=np.random.default_rng(0);cx=[];cy=[];receipts=[]
+ groups={d:np.flatnonzero(eligible[ids]&(domains[ids]==d))for d in [0,1]};assert all(len(v)>0 for v in groups.values());optimizer=torch.optim.Adam(model.actor.parameters(),lr=1e-4);rng=np.random.default_rng(0);cx=[];cy=[];receipts=[]
  # ASSUMPTION: why:two24episode rounds test drift correction with equal8easy/conditional/hard encounters and no per-seed evaluation tuning; drop when: measured closedloop improvement justifies a longer corrective campaign.
  for rnd in [1,2]:
   home=a.out/f'round{rnd}';home.mkdir();journal=home/'episodes';journal.mkdir();episodes=[];start=time.monotonic();round_initial_sha=file_hash(a.initial/'model.zip') if rnd==1 else receipts[-1]['model_sha256']
