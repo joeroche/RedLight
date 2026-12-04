@@ -1,10 +1,13 @@
 """Native fixed-scale RLPD training and checkpoint evaluation for Sim v2."""
 import argparse
+from dataclasses import asdict
+from contextlib import contextmanager
 import fcntl
 from collections import Counter
 import hashlib
 import json
 import os
+import random
 from pathlib import Path
 import socket
 import subprocess
@@ -14,13 +17,13 @@ import time
 import numpy as np
 import torch
 from streetcraft.env import UrbanStreetEnv
-from streetcraft.exp_graph import DEFAULT_STORE, MILESTONES, edit, file_hash, node, read_graph
+from streetcraft.exp_graph import DEFAULT_STORE, MILESTONES, edit, file_hash, node, read_graph, physics_hash
 from stable_baselines3.common.callbacks import BaseCallback
 MILESTONES = {100_000: '100k', **MILESTONES}
 from streetcraft.sac_rlpd import LayerNormSACPolicy, MixedReplayBuffer, StratifiedDemoBank, score_action_fan
 from streetcraft.sweep import BASE, branch, inference
 from streetcraft.train_ppo import CachedTimedSAC
-from streetcraft.v2_contract import OBS_SCHEMA_HASH
+from streetcraft.v2_contract import OBS_SCHEMA_HASH, RewardConfig
 from streetcraft.vector_env import make_v2_vec
 
 # ASSUMPTION: why: compare recovery and extreme harm on matched bands; drop when: a wider fixed suite supersedes it.
@@ -31,6 +34,7 @@ PROBE_ACTIONS = np.array([[0, -1], [-.5, -.5], [.5, -.5], [0, 0], [0, 1]], dtype
 def evaluate(model, config, split):
     base = {'val': 6000, 'dev': 7000}[split]
     report = {}
+    eval_started=time.monotonic()
     for band in BANDS:
         cases = [(base+i, band) for i in range(config['eval_seeds_per_band'])]
         parallel=config.get('parallel_evaluation',False)
@@ -40,7 +44,8 @@ def evaluate(model, config, split):
         rows=[]
         for start in range(0,len(cases),width):
             group=cases[start:start+width]
-            env=make_v2_vec(config['reward_config'],cases=group,parallel_cases=parallel)
+            # HARD LIMIT: why: compare every training-reward variant on frozen nominal benchmark costs; drop when: the user changes the evaluation contract.
+            env=make_v2_vec(asdict(RewardConfig()),cases=group,parallel_cases=parallel)
             try:
                 obs=env.reset();live=set(range(len(group)));costs=[Counter() for _ in group]
                 # Keep the original prediction batch shape and row indices. Actor MLP/LayerNorm has no cross-row state.
@@ -64,6 +69,7 @@ def evaluate(model, config, split):
             mean_harm=float(np.mean([r['total_harm'] for r in rows])),
             mean_return=float(np.mean([r['episode_return'] for r in rows])),
             per_seed=sorted(rows,key=lambda row:row['seed']))
+        print(f"EVAL_PROGRESS split={split} band={band} clears={report[str(band)]['clears']}/{len(rows)} harm={report[str(band)]['mean_harm']:.5f} elapsed_s={time.monotonic()-eval_started:.1f}",flush=True)
     return report
 
 
@@ -109,6 +115,23 @@ def pointer(out, name, target):
     os.replace(tmp, out / name)
 
 
+@contextmanager
+def evaluation_lease(store,slots=1):
+    if not isinstance(slots,int) or slots<1:raise ValueError('Evaluation slots must be a positive integer')
+    # ASSUMPTION: why: cap concurrent eval pools to the allocation memory measured for this campaign; drop when: a live memory reservation service replaces fixed pool counts.
+    while True:
+        for i in range(slots):
+            path=Path(store)/('.evaluation.lock' if i==0 else f'.evaluation.{i}.lock')
+            handle=path.open('a')
+            try:fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            except BlockingIOError:handle.close();continue
+            try:yield i
+            finally:handle.close()
+            return
+        # ASSUMPTION: why: one-second polling avoids busy spinning during minute-scale evals; drop when: an event-based lease manager is available.
+        time.sleep(1.)
+
+
 class MilestoneEvaluation:
     """Called after optimizer updates by TimedSAC, with one continuous learning schedule."""
     def __init__(self, model, store, run, out):
@@ -125,14 +148,17 @@ class MilestoneEvaluation:
         step = MILESTONES.get(n, str(n))
         elapsed = time.monotonic() - self.started
         raw_meta={k:run[k] for k in ('node_id','git_sha','obs_schema_hash','bank_hash','inference_hash','config')}
+        raw_meta['obs_schema_hash']=OBS_SCHEMA_HASH
         raw_meta.update(timesteps=n,updates=model._n_updates,evaluation_status='pending',host=socket.gethostname(),slurm_job_id=run['slurm_job_id'])
         raw=checkpoint(model,self.out,step+'_weights',raw_meta)
         with edit(self.store) as nodes:
             nodes[run['node_id']]['checkpoints'][step+'_weights']=str(raw)
         print(f"WEIGHTS_READY {run['node_id']} steps={n} path={raw}",flush=True)
         # ASSUMPTION: why: serialize parallel eval groups to retain RAM headroom in packed allocations; drop when: measured memory permits overlap.
-        with (self.store/'.evaluation.lock').open('a') as lock:
-            fcntl.flock(lock,fcntl.LOCK_EX)
+        wait_started=time.monotonic()
+        with evaluation_lease(self.store,config.get('eval_slots',1)) as eval_slot:
+            queue_seconds=time.monotonic()-wait_started
+            print(f'EVAL_LEASE slot={eval_slot} waited_s={queue_seconds:.1f}',flush=True)
             metrics = {split: evaluate(model, config, split) for split in ('val', 'dev')}
         stats = probe(model, config)
         # Select on recoverable validation clears, then total validation harm. Dev never selects the winner.
@@ -141,7 +167,14 @@ class MilestoneEvaluation:
         best = self.best is None or score > self.best
         meta = {k: run[k] for k in ('node_id', 'git_sha', 'obs_schema_hash', 'bank_hash', 'inference_hash', 'config')}
         meta['obs_schema_hash'] = OBS_SCHEMA_HASH
+        meta['evaluation_physics_hash']=physics_hash()
+        meta['entropy_coefficient']=float(model.log_ent_coef.detach().exp().cpu()) if model.log_ent_coef is not None else float(model.ent_coef_tensor.cpu())
         meta['bc_retention'] = dict(getattr(model,'bc_retention_stats',{}))
+        meta['training_rollouts'] = dict(getattr(model,'rollout_diagnostics',{}))
+        meta['initialization'] = dict(getattr(model,'initialization_provenance',{}))
+        meta['evaluation_queue_seconds'] = queue_seconds
+        meta['evaluation_reward_config'] = asdict(RewardConfig())
+        meta['evaluation_domain'] = 'Frozen nominal simulator; training-only ego randomization disabled'
         meta.update(timesteps=n, updates=model._n_updates, eval_metrics=metrics, q_probe=stats,
                     elapsed_seconds=elapsed, transitions_per_second=n/elapsed, gradient_seconds=model.gradient_seconds,
                     eval_seconds=time.monotonic()-self.started-elapsed, host=socket.gethostname(), slurm_job_id=run['slurm_job_id'])
@@ -154,6 +187,7 @@ class MilestoneEvaluation:
         cp_key = f'{key}.{step}'
         with edit(self.store) as nodes:
             row = nodes[key]
+            row['obs_schema_hash']=OBS_SCHEMA_HASH
             row['checkpoints'].update({step: str(path), 'latest': str(path)})
             if best:
                 row['checkpoints']['best_val'] = str(path)
@@ -172,6 +206,28 @@ class MilestoneEvaluation:
         print(f'{key} steps={n} updates={model._n_updates} val_score={score} Q={stats}', flush=True)
 
 
+def initialize_from_prior(model,config,device):
+    prior_path=Path(config['prior_checkpoint'])
+    if file_hash(prior_path/'model.zip')!=config['prior_model_sha256']:
+        raise ValueError('Frozen initialization weight checksum mismatch')
+    numpy_rng=np.random.get_state();python_rng=random.getstate();torch_rng=torch.random.get_rng_state()
+    cuda_rng=torch.cuda.get_rng_state_all() if torch.cuda.is_initialized() else None
+    try:prior,prior_meta=load_inference_checkpoint(prior_path,device=device)
+    finally:
+        np.random.set_state(numpy_rng);random.setstate(python_rng);torch.random.set_rng_state(torch_rng)
+        if cuda_rng is not None:torch.cuda.set_rng_state_all(cuda_rng)
+    actor_only=config.get('prior_actor_only',False)
+    # HARD LIMIT: why: a new dynamics domain may import a verified nominal actor, but must start fresh critics/replay; drop when: transfer protocol changes explicitly.
+    expected=config|{'ego_randomization':False,'prefix_curriculum':False} if actor_only else config
+    if prior_meta['inference_hash']!=inference(expected):
+        raise ValueError('Prior and initialization MDP/policy interface mismatch')
+    if actor_only:model.actor.load_state_dict(prior.actor.state_dict())
+    else:model.policy.load_state_dict(prior.policy.state_dict())
+    result=dict(model_sha256=config['prior_model_sha256'],mode='actor_only_fresh_critics' if actor_only else 'full_policy_prior',prior_metadata=str(prior_path/'metadata.json'))
+    print('VERIFIED_PRIOR_INITIALIZATION',result,flush=True)
+    return result
+
+
 def train(store, key, device):
     run = read_graph(store)[key]
     config = run['config']
@@ -182,6 +238,8 @@ def train(store, key, device):
             or config['gradient_steps'] < 1 or config['seed'] < 0 or config['buffer_size'] < n
             or config['batch_size'] < max(1, config['demo_batch_size'])):
         raise ValueError('Invalid split, replay or update schedule. Each checkpoint must follow warmup on a vector boundary.')
+    if config.get('fixed_entropy') is not None and (not np.isfinite(config['fixed_entropy']) or config['fixed_entropy']<0):
+        raise ValueError('Fixed entropy coefficient must be finite and nonnegative')
     for value in (config['ent_coef_min'], config['ent_coef_min_end']):
         if value is not None and (not np.isfinite(value) or value < 0):
             raise ValueError('Entropy floor must be finite and nonnegative')
@@ -191,6 +249,8 @@ def train(store, key, device):
             raise ValueError('Allocation source revision differs from the graph')
     else:
         subprocess.run(['git', 'diff', '--quiet', run['git_sha'], '--', 'src/streetcraft'], check=True)
+    if run.get('obs_schema_hash') not in (None,OBS_SCHEMA_HASH):
+        raise ValueError('Graph observation schema differs from current source')
     bank_path = store / 'demo_bank.npz'
     if run['bank_hash'] != file_hash(bank_path) or run['inference_hash'] != inference(config):
         raise ValueError('Frozen bank or inference fingerprint mismatch')
@@ -203,24 +263,16 @@ def train(store, key, device):
         run = nodes[key]
     env = None
     try:
-        env = make_v2_vec(config['reward_config'], config['seed'], n, steer_rate_cost=config.get('steer_rate_cost',0.), hard_band_probability=config.get('hard_band_probability',0.))
+        env = make_v2_vec(config['reward_config'], config['seed'], n, steer_rate_cost=config.get('steer_rate_cost',0.), hard_band_probability=config.get('hard_band_probability',0.), ego_randomization=config.get('ego_randomization',False), prefix_curriculum=config.get('prefix_curriculum',False))
         policy = LayerNormSACPolicy if config['policy'] == 'layernorm' else 'MlpPolicy'
         model = CachedTimedSAC(policy, env, policy_kwargs={'n_critics':config.get('critic_count',2)}, seed=config['seed'], device=device, train_freq=1,
-                ent_coef=f"auto_{config.get('initial_entropy',1.)}", ent_coef_min=config['ent_coef_min'], ent_coef_min_end=config['ent_coef_min_end'],
+                ent_coef=(float(config['fixed_entropy']) if config.get('fixed_entropy') is not None else f"auto_{config.get('initial_entropy',1.)}"), ent_coef_min=config['ent_coef_min'], ent_coef_min_end=config['ent_coef_min_end'],
                 replay_buffer_class=MixedReplayBuffer, replay_buffer_kwargs={'demo_batch_size': config['demo_batch_size']},
                 learning_rate=config['lr'], **{k: config[k] for k in ('buffer_size', 'batch_size',
                     'learning_starts', 'gradient_steps', 'gamma')})
         retention=None
         if config.get('prior_checkpoint'):
-            prior_path=Path(config['prior_checkpoint'])
-            if file_hash(prior_path/'model.zip')!=config['prior_model_sha256']:
-                raise ValueError('Frozen initialization weight checksum mismatch')
-            prior,prior_meta=load_inference_checkpoint(prior_path,device=device)
-            if prior_meta['inference_hash']!=inference(config):
-                raise ValueError('Prior and online MDP/policy interface mismatch')
-            model.policy.load_state_dict(prior.policy.state_dict())
-            del prior
-            print('VERIFIED_PRIOR_INITIALIZATION',config['prior_model_sha256'],flush=True)
+            model.initialization_provenance=initialize_from_prior(model,config,device)
         if config['demo_batch_size'] or config.get('bc_weight',0.):
             bank=StratifiedDemoBank.load(bank_path, config['reward_config'])
             if config.get('steer_rate_cost',0.):
@@ -236,10 +288,19 @@ def train(store, key, device):
         model.runtime_callback = MilestoneEvaluation(model, store, run, out)
         class Progress(BaseCallback):
             def _on_step(self):
+                telemetry=getattr(model,'rollout_diagnostics',{})
+                for done,info in zip(self.locals.get('dones',[]),self.locals.get('infos',[])):
+                    if done:
+                        d=info.get('training_difficulty')
+                        band='unknown' if d is None else str(min(2,int(d*3)))
+                        row=telemetry.setdefault(band,dict(episodes=0,clears=0,collisions=0,timeouts=0,harm=0.,scripted_prefix_steps=0))
+                        row['scripted_prefix_steps']+=int(info.get('prefix_attempt_steps',info.get('prefix_steps',0)));row['episodes']+=1;row['clears']+=int(info.get('goal_reached',False));row['collisions']+=int(bool(info.get('contacts')));row['timeouts']+=int(info.get('timeout',False));row['harm']+=float(info.get('total_harm',0.))
+                model.rollout_diagnostics=telemetry
                 # ASSUMPTION: why: minute-scale telemetry detects stalled packed workers; drop when: resource monitor provides equivalent evidence.
-                if self.num_timesteps % 10000 == 0:
+                if self.num_timesteps % 10000 == 0 or (self.num_timesteps<=50000 and self.num_timesteps%1000==0):
                     elapsed=time.monotonic()-model.runtime_callback.started
-                    alpha=float(model.log_ent_coef.detach().exp().cpu())
+                    alpha=float(model.log_ent_coef.detach().exp().cpu()) if model.log_ent_coef is not None else float(model.ent_coef_tensor.cpu())
+                    print('TRAINING_ROLLOUT_TOTALS',telemetry,'(exploratory training episodes, not validation)',flush=True)
                     if retention is not None:print(f'BC_RETENTION updates={retention.updates} mse={retention.last_mse}',flush=True)
                     print(f"PROGRESS {key} steps={self.num_timesteps} transitions/s={self.num_timesteps/max(elapsed,1e-9):.2f} alpha={alpha:.5f}",flush=True)
                 return True

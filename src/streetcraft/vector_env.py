@@ -37,13 +37,24 @@ class ReplayVecNormalize(VecNormalize):
         return obs, rewards, dones, infos
 
 
-def make_v2_vec(config, run_seed=0, n_envs=1, cases=None, steer_rate_cost=0., hard_band_probability=0., parallel_cases=False):
+def make_v2_vec(config, run_seed=0, n_envs=1, cases=None, steer_rate_cost=0., hard_band_probability=0., parallel_cases=False, ego_randomization=False, prefix_curriculum=False):
     """SB3 seeds VecEnv.reset with the algorithm seed. Keep episode seed ownership here."""
     from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
     from streetcraft.env import UrbanStreetEnv
 
+    base_env=UrbanStreetEnv
+    if cases is None and ego_randomization:
+        from streetcraft.ego_randomization import RandomizedEgoEnv
+        base_env=RandomizedEgoEnv
+    if cases is None and prefix_curriculum:
+        from streetcraft.prefix_curriculum import PrefixCurriculumEnv
+        if ego_randomization:
+            class CombinedDomain(PrefixCurriculumEnv,RandomizedEgoEnv):pass
+            base_env=CombinedDomain
+        else:base_env=PrefixCurriculumEnv
+
     def factory(rank):
-        class EpisodeStream(UrbanStreetEnv):
+        class EpisodeStream(base_env):
             episode = 0
 
             def reset(self, *, seed=None, options=None):
@@ -63,6 +74,7 @@ def make_v2_vec(config, run_seed=0, n_envs=1, cases=None, steer_rate_cost=0., ha
                 return super().reset(seed=scene_seed, options=dict(difficulty=difficulty, record_trajectory=False))
             def step(self, action):
                 obs,reward,term,trunc,info=super().step(action)
+                info['training_difficulty']=float(self.difficulty)
                 cost=steer_rate_cost*(float(action[0])-self.previous_steer)**2
                 self.previous_steer=float(action[0])
                 if steer_rate_cost:

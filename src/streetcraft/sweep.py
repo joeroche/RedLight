@@ -7,7 +7,7 @@ from streetcraft.sac_rlpd import LayerNormSACPolicy, compute_v2_inference_hash
 from streetcraft.v2_contract import DEFAULT_GAMMA, OBS_SCHEMA_HASH, RewardConfig
 
 # ASSUMPTION: why: fixed public workloads permit matched comparisons; drop when: measured capacity or suite coverage changes.
-BASE = dict(prior_checkpoint=None, prior_model_sha256=None, bc_weight=0., initial_entropy=1., eval_workers=4, parallel_evaluation=True, steer_rate_cost=0.0, hard_band_probability=0.0, critic_count=2, policy='layernorm', demo_batch_size=64, seed=0, timesteps=1_000_000, n_envs=8,
+BASE = dict(fixed_entropy=None, eval_slots=1, prefix_curriculum=False, ego_randomization=False, prior_actor_only=False, prior_checkpoint=None, prior_model_sha256=None, bc_weight=0., initial_entropy=1., eval_workers=4, parallel_evaluation=True, steer_rate_cost=0.0, hard_band_probability=0.0, critic_count=2, policy='layernorm', demo_batch_size=64, seed=0, timesteps=1_000_000, n_envs=8,
             buffer_size=300_000, batch_size=256, learning_starts=10_000, gradient_steps=2,
             lr=.0003, gamma=DEFAULT_GAMMA, ent_coef_min=.02, ent_coef_min_end=None,
             eval_seeds_per_band=8, reward_config=asdict(RewardConfig()))
@@ -44,6 +44,16 @@ def inference(config):
     import hashlib,json
     base=compute_v2_inference_hash(policy, reward_config=config['reward_config'])
     extra={k:config.get(k,v) for k,v in [('steer_rate_cost',0.),('hard_band_probability',0.),('critic_count',2)]}
+    if config.get('ego_randomization',False):
+        from pathlib import Path
+        extra['ego_randomization_source']=file_hash(Path(__file__).with_name('ego_randomization.py'))
+    if config.get('prefix_curriculum',False):
+        from pathlib import Path
+        extra['prefix_curriculum_source']=file_hash(Path(__file__).with_name('prefix_curriculum.py'))
+    if config.get('ego_randomization',False) or config.get('prefix_curriculum',False):
+        from pathlib import Path
+        extra['training_domain_factory_source']=file_hash(Path(__file__).with_name('vector_env.py'))
+    if config.get('gamma',BASE['gamma'])!=BASE['gamma']:extra['gamma']=config['gamma']
     if extra != dict(steer_rate_cost=0.,hard_band_probability=0.,critic_count=2):
         return hashlib.sha256((base+json.dumps(extra,sort_keys=True)).encode()).hexdigest()
     return base
