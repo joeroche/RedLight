@@ -52,7 +52,7 @@ def main():
   if k in marks:
    expected=proof['expected'][str(k)];assert stream.hexdigest()==expected['input_and_target_stream_sha256']and index_stream.hexdigest()==expected['anchor_indices_stream_sha256']and states()==expected['numpy_rng'];assert all(torch.equal(v,dict(model.named_buffers())[key])for key,v in buffers.items())
    updates=parent['bc_updates']+k;home=a.out/f'{updates}updates';home.mkdir();meta={key:value for key,value in parent.items()if key not in['model_sha256','optimizer_rng_sha256','cpu_reload_max_raw_action_difference','seconds']};meta.update(status='fitted',git_sha=a.revision,bc_updates=updates,inherited_bc_updates=parent['bc_updates'],additional_bc_updates=k,research_donor_sha256=inherited,research_donor_checkpoint=str(donor_home),optimizer_contract=CONTRACT,optimizer_steps=parent['optimizer_steps']+k,continuation_start_model_sha256=a.expected_sha,continuation_mode=a.mode,continuation_binding=binding,verified_data_summary_sha256=binding['verified_data_summary_sha256'],verified_data_coverage=coverage,online_rl_transitions=0,critic_trained=False,input_and_target_stream_sha256=stream.hexdigest(),anchor_indices_stream_sha256=index_stream.hexdigest(),seconds=time.monotonic()-start)
-   
+
    if a.mode=='fixedpoint':
     assert all(torch.equal(v,donor.state_dict()[key])for key,v in model.state_dict().items()),'FIXEDPOINT_CHANGED_POLICY'
    model.save(home/'model.pt',meta);loaded=GeometryLateralBC.load(home/'model.pt',device=a.device)
