@@ -33,8 +33,8 @@ env.save_trajectory(".viz/example.npz")
 env.close()
 ```
 
-Observations are native `(496,)` float32 arrays. Each 248-value frame contains
-24 ego/map/signal features and 16 actor slots of 14 features. Frames are **oldest,
+Observations are native `(776,)` float32 arrays. Each 388-value frame contains
+24 ego/map/signal features and 26 actor slots of 14 features. Frames are **oldest,
 current**. Physical divisors and bounds are fixed by the schema. Do not use
 VecNormalize. Actor positions and relative velocities use ego heading axes.
 Three rays to each hull test van, parked-car and building occlusion. Absent or
@@ -73,7 +73,16 @@ variable `STREETCRAFT_REWARD_CONFIG` supplies defaults; explicit constructor fie
 override it. The witness CLI accepts `--reward-config /absolute/path/weights.json`.
 For example, `{"clear_reward": 25, "oncoming_grace_seconds": 3}` changes those two
 fields. Costs, following thresholds, and tier `B`/`k` weights are configurable.
-Invalid or reversed harm tiers are rejected. Pass the same config to
+Invalid or reversed harm tiers are rejected.
+
+The standalone `streetcraft.rewards` module retains the earlier contributor's
+`RewardContext`, versioned reward calculations (`1`, `2`, `3`), and registry for
+offline comparisons. These helpers use the legacy `ScenarioConfig`. Their
+`ACTIVE_REWARD_VERSION` constant does not select the native Sim v2 reward or
+change the legacy trainer's checkpoint reward contract. Use `RewardConfig` for
+Sim v2. Reward experiments require an isolated worktree and fresh training;
+these alternative calculations do not establish better learned performance.
+ Pass the same config to
 `compute_v2_inference_hash(reward_config=...)`; it includes all resolved weights
 and scene/controller sources. Reward changes do not change `OBS_SCHEMA_HASH`.
 

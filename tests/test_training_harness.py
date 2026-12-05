@@ -1,14 +1,30 @@
 """Real save/resume and fixed-case evaluation regressions."""
 import tempfile
+import hashlib
+import json
 import unittest
 from pathlib import Path
 import numpy as np
 import torch
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
-from streetcraft.train_ppo import TimedSAC, atomic_checkpoint, load_checkpoint, make_env_fn, make_vec_env, evaluate_policy
+from streetcraft.train_ppo import TimedSAC, atomic_checkpoint, load_checkpoint, make_env_fn, make_vec_env, evaluate_policy, source_digest, REWARD_VERSION
 
 
 class TrainingHarnessTests(unittest.TestCase):
+    def test_checkpoint_rejects_different_reward_version(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)
+            metadata = path/'metadata.json'
+            metadata.write_text(json.dumps(dict(
+                reward_version=REWARD_VERSION + "-other",
+                source_digest=source_digest(),
+            )))
+            (path/'manifest.json').write_text(json.dumps({
+                metadata.name: hashlib.sha256(metadata.read_bytes()).hexdigest(),
+            }))
+            with self.assertRaisesRegex(ValueError, 'source/reward version mismatch'):
+                load_checkpoint(path)
+
     def test_atomic_resume_preserves_next_transition_and_replay(self):
         torch.set_num_threads(1)  # ASSUMPTION: small test MLP uses one thread to avoid thread-pool overhead.
         norm = VecNormalize(DummyVecEnv([make_env_fn(seed=7)]), norm_reward=False)  # ASSUMPTION: fixed regression seed.
@@ -19,6 +35,7 @@ class TrainingHarnessTests(unittest.TestCase):
             model.learn(16)  # ASSUMPTION: collect and update before snapshot.
             with tempfile.TemporaryDirectory() as folder:
                 path = atomic_checkpoint(model,norm,Path(folder),dict(algo='sac'))
+                self.assertEqual(json.loads((path/'metadata.json').read_text())['reward_version'], REWARD_VERSION)
                 self.assertEqual((Path(folder)/'latest').read_text(),path.name)
                 (Path(folder)/'step_999.pending').mkdir()  # ASSUMPTION: simulate an unpublished interrupted writer.
                 loaded,resumed = load_checkpoint(path,resume=True)
