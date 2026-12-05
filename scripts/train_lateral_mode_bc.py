@@ -41,7 +41,13 @@ def main():
   torch.set_rng_state(before)
   if cuda_before:torch.cuda.set_rng_state_all(cuda_before)
   assert torch.equal(before,torch.get_rng_state())
-  result=dict(status='complete',time=datetime.now(timezone.utc).isoformat(),binding=binding,ce_coefficient=coefficient,rms_shared_trunk_gradient_norms=rms.tolist(),per_batch_gradient_norm_squared=norms.tolist(),input_stream_sha256=input_hash.hexdigest(),anchor_indices_sha256=indices_hash.hexdigest(),calibration_numpy_seeds=[2,3],training_numpy_seeds=[0,1],batches=100,rows=25600,torch_RNG_restored=True,optimizer_updates=0,public_data_used=False,convention='L=.5*(lambdaCE_lateral+MSE_speed); match RMS shared-trunk gradientnorm of unscaled CE to initial original lateralMSE. A disclosed optimization convention, not equivalent objectives.',migration=migration)
+  # HARD LIMIT: why: authenticate every planned training draw independently before fitting, including32-update integrity and5k/10k endpoints; drop when: the declared fit budget changes.
+  trng=np.random.default_rng(0);tarng=np.random.default_rng(1);txhash=hashlib.sha256();tihash=hashlib.sha256();expected={}
+  for update in range(1,10001):
+   xx,yy=sample_corrections(episodes,128,trng);ids=np.r_[sample_anchors(groups,0,64,tarng),sample_anchors(groups,1,64,tarng)]
+   txhash.update(np.concatenate((xx,anchor['observations'][ids])).tobytes());txhash.update(np.concatenate((yy,anchor['targets'][ids])).tobytes());tihash.update(ids.tobytes())
+   if update in [32,5000,10000]:expected[str(update)]=dict(input_and_target_stream_sha256=txhash.hexdigest(),anchor_indices_stream_sha256=tihash.hexdigest(),numpy_rng=dict(bicycle=trng.bit_generator.state,anchors=tarng.bit_generator.state))
+  result=dict(status='complete',time=datetime.now(timezone.utc).isoformat(),binding=binding,ce_coefficient=coefficient,rms_shared_trunk_gradient_norms=rms.tolist(),per_batch_gradient_norm_squared=norms.tolist(),input_stream_sha256=input_hash.hexdigest(),anchor_indices_sha256=indices_hash.hexdigest(),expected_training_stream=expected,calibration_numpy_seeds=[2,3],training_numpy_seeds=[0,1],batches=100,rows=25600,torch_RNG_restored=True,optimizer_updates=0,public_data_used=False,convention='L=.5*(lambdaCE_lateral+MSE_speed); match RMS shared-trunk gradientnorm of unscaled CE to initial original lateralMSE. A disclosed optimization convention, not equivalent objectives.',migration=migration)
   a.out.write_text(json.dumps(result,indent=2));print('LATERAL_MODE_CALIBRATION_COMPLETE',coefficient,flush=True);return
  assert a.calibration is not None;calibration=json.loads(a.calibration.read_text());assert calibration['status']=='complete'and calibration['binding']==binding and calibration['optimizer_updates']==0
  coefficient=calibration['ce_coefficient'];assert np.isfinite(coefficient)and coefficient>0;del original
@@ -55,6 +61,9 @@ def main():
   if k%1000==0:print('LATERAL_MODE_UPDATE',k,json.dumps(dict(ce=float(ce),speed_mse=float(speed_mse),scaled_loss=float(loss))),flush=True)
   # ASSUMPTION: why:fixed5k/10k endpoints match the continuous-control comparison; no automatic longer fit if both fail; drop when: safe paired retention justifies a separately declared continuation.
   if k%5000==0 or k==a.updates:
+   expected=calibration['expected_training_stream'][str(k)]
+   assert stream.hexdigest()==expected['input_and_target_stream_sha256']and index_stream.hexdigest()==expected['anchor_indices_stream_sha256']
+   assert dict(bicycle=rng.bit_generator.state,anchors=arng.bit_generator.state)==expected['numpy_rng']
    home=a.out/f'{k}updates';home.mkdir();meta=dict(status='fitted',model_format='lateral-mode-bc-v1',model_file='model.pt',git_sha=a.revision,initial_model_sha256=initial['model_sha256'],physics_hash=physics_hash(),obs_schema_hash=OBS_SCHEMA_HASH,internal_target_contract=contract_hash('main'),bc_updates=k,online_rl_transitions=0,critic_trained=False,calibration_sha256=file_hash(a.calibration),ce_coefficient=coefficient,binding=binding,migration=migration,collection_journals=provenance,source_identity=derived['runtime_identity'],input_and_target_stream_sha256=stream.hexdigest(),anchor_indices_stream_sha256=index_stream.hexdigest(),seconds=time.monotonic()-start)
    model.save(home/'model.pt',meta);loaded=LateralModeBC.load(home/'model.pt')
    for key,value in model.state_dict().items():assert torch.equal(value.cpu(),loaded.state_dict()[key]),key
