@@ -72,11 +72,11 @@ class BicycleRecoveryMetrics:
             gap=float(px-pe-x-ex)
             # ASSUMPTION: why:use frozen4m+1.2s+closing term for calm follow-recovery so legitimate braking neednot overtake a bicycle; drop when:measured following regressions justify another acceptance criterion.
             required=4.+max(vx,0.)*1.2+max(0.,vx-pvx)**2/12.;leaders.append((gap,required))
-        following_safe=bool(leaders and all(gap>=required for gap,required in leaders))
-        # ASSUMPTION: why:match finalcontinuous1s fullhull/heading/lateralvelocity/resumedspeed acceptance, with actualbike clearance OR legitimate safefollowing; drop when:validated revisedrecovery criteria supersede this version.
-        stable=bool((passed or following_safe)and y-ey>=-3.6 and y+ey<=0 and abs(yaw)<.1 and abs(vy)<.3 and vx>2.)
+        following_safe=bool(leaders and all(gap>=required for gap,required in leaders));unblocked_lane=not leaders
+        # ASSUMPTION: why:stay/abort public6100/6101 have clean goals and no overlapping lane leader; requiring an overtake falsely rejected legitimate lane holding. Accept an unblocked lane OR safe following, retaining finalcontinuous1s fullhull/heading/lateralvelocity/resumedspeed. Passing the bicycle never waives safe headway to a former tailgater ahead; drop when:matched swept-occupancy recovery evidence supersedes this version.
+        stable=bool((following_safe or unblocked_lane)and y-ey>=-3.6 and y+ey<=0 and abs(yaw)<.1 and abs(vy)<.3 and vx>2.)
         self.dwell=self.dwell+dt if stable else 0.;self.recovered=self.dwell>=1.;self.ever_recovered|=self.recovered
-        return dict(bicycle_passed=passed,safe_following=following_safe,stable_right_lane=stable,recovered=self.recovered,continuous_stable_seconds=self.dwell)
+        return dict(bicycle_passed=passed,safe_following=following_safe,unblocked_lane=unblocked_lane,stable_right_lane=stable,recovered=self.recovered,continuous_stable_seconds=self.dwell)
 
 def observable_bicycle_targets(observation):
     f=np.asarray(observation,np.float32)[-388:];cs,sn=map(float,f[5:7]);evx,evy=map(float,f[:2]*25.);vx=cs*evx-sn*evy;ego_y=-1.8-float(f[7])*70.;slots=f[24:].reshape(26,14);rear_unsafe=False;vrus=[]
