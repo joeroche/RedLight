@@ -16,12 +16,12 @@ class BicycleRelabelIntegrityTests(unittest.TestCase):
                              metadata_json=np.array(json.dumps(self.meta,sort_keys=True)))
         self.derived = {k:v.copy()for k,v in self.original.items()}
         self.derived['target_actions']=np.asarray([encode_targets(*observable_bicycle_targets(x))for x in obs])
-    def validate(self):
+    def validate(self,mode='corrected'):
         with TemporaryDirectory()as tmp:
             a,c=Path(tmp)/'original.npz',Path(tmp)/'derived.npz'
             np.savez_compressed(a,**self.original);np.savez_compressed(c,**self.derived)
             with np.load(a,allow_pickle=False)as first,np.load(c,allow_pickle=False)as second:
-                return validate_episode(first,second,self.meta)
+                return validate_episode(first,second,self.meta,mode)
     def test_accepts_only_corrected_targets_with_historical_arrays(self):
         self.assertEqual(self.validate(),2)
     def test_rejects_changed_sampling_phase(self):
@@ -39,3 +39,8 @@ class BicycleRelabelIntegrityTests(unittest.TestCase):
     def test_rejects_incorrect_corrected_supervision(self):
         self.derived['target_actions'][0,1]=-.5
         with self.assertRaises(AssertionError):self.validate()
+
+    def test_explicit_historical_control_keeps_original_targets(self):
+        self.derived['target_actions']=self.original['target_actions'].copy()
+        self.assertEqual(self.validate('original'),0)
+        with self.assertRaises(AssertionError):self.validate('corrected')

@@ -12,6 +12,7 @@ def main():
         p.add_argument('--'+key,type=Path,required=True)
     a=p.parse_args();assert not a.out.exists()
     derived,_,record=load(a.source,a.source_release,a.data)
+    assert record['supervision_mode']=='corrected'
     original=[]
     for i,meta in enumerate(record['cases']):
         if not meta['clean_recovered']:continue

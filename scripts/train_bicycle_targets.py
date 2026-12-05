@@ -22,7 +22,7 @@ def main():
         if a.original_data is None or a.original_release is None:raise ValueError('Derived supervision requires explicit original data and frozen source')
         from streetcraft.bicycle_relabel import load
         episodes,provenance,record=load(a.original_data,a.original_release,a.data)
-        supervision={k:record[k]for k in ['format','original_collection_identity','runtime_identity','original_summary_sha256','producer_script_sha256','transformation_module_sha256','eligibility','phase_semantics','actions_semantics','supervision_semantics']}
+        supervision={k:record[k]for k in ['format','supervision_mode','original_collection_identity','runtime_identity','original_summary_sha256','producer_script_sha256','transformation_module_sha256','eligibility','phase_semantics','actions_semantics','supervision_semantics']}
     else:
         if a.original_data is not None or a.original_release is not None:raise ValueError('Original collection cannot use derived-data flags')
         assert summary['status']=='complete'and summary['identity']==identity()and len(summary['cases'])==96

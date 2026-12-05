@@ -40,19 +40,21 @@ def source_contract(source, source_release):
     assert old_text.split('def observable_bicycle_targets')[0] == new_text.split('def observable_bicycle_targets')[0]
     return original, current
 
-def validate_episode(original, derived, meta):
+def validate_episode(original, derived, meta, mode='corrected'):
+    if mode not in ['original','corrected']:raise ValueError('Unknown authenticated supervision mode')
     assert set(original.files) == set(derived.files)
     assert str(original['metadata_json']) == str(derived['metadata_json'])
     assert json.loads(str(original['metadata_json'])) == meta
     for key in PRESERVED_ARRAYS:
         assert original[key].dtype == derived[key].dtype and np.array_equal(original[key], derived[key]), key
-    expected = np.asarray([encode_targets(*observable_bicycle_targets(x)) for x in original['observations']])
+    expected = original['target_actions'] if mode=='original' else np.asarray([encode_targets(*observable_bicycle_targets(x)) for x in original['observations']])
     assert derived['target_actions'].dtype == expected.dtype
     assert np.array_equal(derived['target_actions'], expected), 'Corrected target recomputation failed'
     assert derived['target_actions'].shape == original['target_actions'].shape
     return int(np.any(original['target_actions'] != derived['target_actions'], axis=1).sum())
 
-def create(source, source_release, out):
+def create(source, source_release, out, mode='corrected'):
+    if mode not in ['original','corrected']:raise ValueError('Unknown authenticated supervision mode')
     source, source_release, out = map(Path, [source, source_release, out])
     assert not out.exists()
     original, current = source_contract(source, source_release)
@@ -70,22 +72,22 @@ def create(source, source_release, out):
             old_targets = np.asarray([encode_targets(*previous_teacher(x)) for x in z['observations']])
             assert np.array_equal(old_targets, z['target_actions'])
             arrays = {k:z[k].copy() for k in z.files}
-            arrays['target_actions'] = np.asarray([encode_targets(*observable_bicycle_targets(x)) for x in z['observations']])
+            arrays['target_actions'] = z['target_actions'].copy() if mode=='original' else np.asarray([encode_targets(*observable_bicycle_targets(x)) for x in z['observations']])
             pending = target.with_suffix('.pending')
             with pending.open('xb') as f:
                 np.savez_compressed(f, **arrays)
             os.replace(pending, target)
             with np.load(target, allow_pickle=False) as derived:
-                changed = validate_episode(z, derived, meta)
+                changed = validate_episode(z, derived, meta, mode)
             records.append(dict(index=i, original_sha256=file_hash(path), derived_sha256=file_hash(target), changed_frames=changed, frames=len(z['observations'])))
-    record = dict(format=FORMAT, status='complete', runtime_identity=current,
+    record = dict(format=FORMAT, status='complete', supervision_mode=mode, runtime_identity=current,
                   original_collection_identity=original['identity'], original_summary_sha256=SOURCE_SUMMARY_SHA,
                   producer_script_sha256=file_hash(Path(__file__).parents[2]/'scripts/relabel_bicycle_targets.py'),
                   transformation_module_sha256=file_hash(Path(__file__)), cases=original['cases'], episodes=records,
                   eligibility='Historically clean ORIGINAL executed trajectory; corrected supervision was NOT executed.',
                   phase_semantics='Original sampling strata preserved exactly; not recomputed from corrected supervision.',
                   actions_semantics='Original executed controls preserved exactly; only target_actions is replaced.',
-                  supervision_semantics='Corrected observation-only teacher evaluated on fixed historical inputs; not a newly collected corrected-teacher rollout.')
+                  supervision_semantics=('Original historical teacher targets retained as matched control.' if mode=='original' else 'Corrected observation-only teacher evaluated on fixed historical inputs; not a newly collected corrected-teacher rollout.'))
     (out/'summary.json').write_text(json.dumps(record, indent=2))
     return record
 
@@ -94,6 +96,7 @@ def load(source, source_release, data):
     original, current = source_contract(source, source_release)
     record = json.loads((data/'summary.json').read_text())
     assert record['format'] == FORMAT and record['status'] == 'complete'
+    assert record['supervision_mode'] in ['original','corrected']
     assert record['runtime_identity'] == current
     assert record['original_collection_identity'] == original['identity']
     assert record['original_summary_sha256'] == file_hash(data/'ORIGINAL_COLLECTION_SUMMARY.json') == SOURCE_SUMMARY_SHA
@@ -106,7 +109,7 @@ def load(source, source_release, data):
         a, c = source/'episodes'/f'{i:03d}.npz', data/'episodes'/f'{i:03d}.npz'
         assert stored['index'] == i and stored['original_sha256'] == file_hash(a) and stored['derived_sha256'] == file_hash(c)
         with np.load(a, allow_pickle=False) as first, np.load(c, allow_pickle=False) as second:
-            changed = validate_episode(first, second, meta)
+            changed = validate_episode(first, second, meta, record['supervision_mode'])
             assert changed == stored['changed_frames'] and len(first['observations']) == stored['frames']
             provenance.append(dict(index=i, sha256=file_hash(c), original_sha256=file_hash(a), eligible=meta['clean_recovered'], eligibility='historical_original_rollout'))
             if meta['clean_recovered']:
