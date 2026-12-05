@@ -36,7 +36,7 @@ def capacity(quota, filesystem):
     raise ValueError(f'No finite block quota found for destination filesystem {filesystem}')
 
 
-def preflight(required, partition, python):
+def preflight(required, partition, python, gpu=None):
     quota = output('quota', '-w')  # First remote operation, before staging or allocation.
     home = Path.home()
     df = output('df', '-Pk', str(home)).splitlines()[-1].split()
@@ -49,10 +49,10 @@ def preflight(required, partition, python):
     for line in inventory.splitlines():
         part, host, gres, state, cpus, memory, wall = line.split('|')
         for model in re.findall(r'gpu:([\w.-]+):\d+', gres, re.I):
-            if 'a6000' in model.lower() and (not partition or partition == part.rstrip('*')):
+            if (not gpu or gpu.lower() == model.lower()) and (not partition or partition == part.rstrip('*')):
                 matches.append((state != 'idle', part.rstrip('*'), model, host))
     if not matches:
-        raise ValueError('No matching typed A6000 partition in sinfo')
+        raise ValueError('No matching typed GPU/partition in sinfo')
     _, part, gpu, _ = min(matches)
     nodes = [output('scontrol','show','node','-o',h) for h in sorted({r[3] for r in matches if r[1] == part})]
     queue = output('squeue','-u',os.environ['USER'],'-o','%i|%P|%j|%T|%R')
@@ -81,7 +81,7 @@ def preflight(required, partition, python):
 def remote(mode, options):
     if mode == 'preflight':
         return preflight(**options)
-    root = Path.home()/REMOTE/options['release']
+    root = Path(options['remote_root']) if options.get('remote_root') else Path.home()/REMOTE/options['release']
     graph = root/'graph'
     if mode == 'install':
         # Inputs are immutable once published. Never replace an existing campaign graph.
@@ -132,10 +132,10 @@ def ssh(mode, options, stream=None):
     # Use the site's normal SSH flow. Never read a credential file or supply a password.
     args = json.dumps(options)
     if stream is None:
-        return json.loads(output('ssh','ilab',shlex.join(['python3','-',mode,args]),input=SELF.read_text()))
+        return json.loads(output('ssh','-o','BatchMode=yes','ilab',shlex.join(['python3','-',mode,args]),input=SELF.read_text()))
     # Stream the bundle separately from the trusted bootstrap code.
     code = SELF.read_text()
-    return json.loads(output('ssh','ilab',shlex.join(['python3','-c',code,mode,args]),stdin=stream))
+    return json.loads(output('ssh','-o','BatchMode=yes','ilab',shlex.join(['python3','-c',code,mode,args]),stdin=stream))
 
 
 def main():
@@ -144,13 +144,25 @@ def main():
     from streetcraft.sweep import ARMS
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--partition')
+    p.add_argument('--gpu', help='Exact Slurm GPU type; omit to discover available types')
+    p.add_argument('--arms-per-gpu', type=int, default=1)
+    p.add_argument('--gpus-per-job', type=int, default=1, help='Pack multiple GPUs into one node allocation')
     p.add_argument('--python', help='Existing absolute iLab Python with CUDA Torch and project dependencies')
     p.add_argument('--walltime', default='1-00:00:00')
     p.add_argument('--memory', default='16G')
-    p.add_argument('--nodes', nargs='+', default=list(ARMS), help='Prepared graph run IDs')
+    p.add_argument('--nodes', '--arms', dest='nodes', nargs='+', default=list(ARMS), help='Prepared graph run IDs')
     p.add_argument('--refresh', action='store_true', help='Pull live lineage and Slurm state without submitting')
+    p.add_argument('--remote-root', help='Existing absolute campaign root for read-only refresh')
     p.add_argument('--dry-run', action='store_true', help='Validate the local release without SSH')
     args = p.parse_args()
+    if args.remote_root:
+        if not args.refresh or not args.python or not Path(args.remote_root).is_absolute():
+            p.error('--remote-root requires --refresh, --python, and an absolute path')
+        receipt = ssh('refresh', dict(remote_root=args.remote_root, arms=args.nodes, python=args.python))
+        STORE.mkdir(parents=True, exist_ok=True)
+        (STORE/'overnight-refresh.json').write_text(json.dumps(receipt, indent=2))
+        print(json.dumps(receipt['jobs'], indent=2))
+        return
     graph = read_graph(STORE)
     arms = list(dict.fromkeys(args.nodes))
     sha = graph[arms[0]]['git_sha']
@@ -169,7 +181,10 @@ def main():
         while key:
             selection[key] = graph[key]
             key = graph[key]['parent_id']
-    opts = dict(release=release, arms=arms, memory=args.memory, walltime=args.walltime)
+    if args.arms_per_gpu < 1 or args.gpus_per_job < 1:
+        p.error('--arms-per-gpu and --gpus-per-job must be positive')
+    opts = dict(release=release, arms=arms, memory=args.memory, walltime=args.walltime,
+                arms_per_gpu=args.arms_per_gpu, gpus_per_job=args.gpus_per_job)
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         paths = ['pyproject.toml', TEMPLATE, 'scripts/exp_graph.py', 'scripts/build_v2_bank.py',
@@ -191,7 +206,7 @@ def main():
             print(json.dumps(dict(commit=sha, bank_hash=bank, source_hash=file_hash(tmp/'source.tar'),
                                   arms=arms, reserve_bytes=required, release=release), indent=2))
             return
-        pre = ssh('preflight',dict(required=0 if args.refresh else required, partition=args.partition, python=args.python))
+        pre = ssh('preflight',dict(required=0 if args.refresh else required, partition=args.partition, python=args.python, gpu=args.gpu))
         from importlib.metadata import version
         compatible = [version(pkg) for pkg in ('stable_baselines3', 'mujoco', 'gymnasium')]
         if not args.refresh and pre['runtime'][:3] != compatible:

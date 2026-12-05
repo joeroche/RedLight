@@ -14,7 +14,10 @@ def command(*args, **kwargs):
 def submit(root, opts):
     store = root/'graph'
     accepted = {}
-    width=opts.get('arms_per_gpu',1)
+    gpu_count=opts.get('gpus_per_job',1)
+    width=opts.get('arms_per_gpu',1)*gpu_count
+    if gpu_count < 1 or width < 1:
+        raise ValueError('GPU count and packing width must be positive')
     for offset in range(0,len(opts['arms']),width):
         group=opts['arms'][offset:offset+width]
         with edit(store) as nodes:
@@ -33,7 +36,7 @@ def submit(root, opts):
                 continue
             row=nodes[pending[0]]
             # HARD LIMIT: why: iLab rejects explicit CPU/task requests; drop when: site policy changes.
-            args=['sbatch','--partition',opts['partition'],'--gres',f'gpu:{opts["gpu"]}:1',
+            args=['sbatch','--partition',opts['partition'],'--gres',f'gpu:{opts["gpu"]}:{gpu_count}',
                   '--mem',opts['memory'],'--time',opts['walltime'],'--job-name',pending[0],
                   '--output',str(root/(pending[0]+'-%j.log'))]
             env=dict(os.environ,STAGE3_ROOT=str(root),STAGE3_PYTHON=opts['python'],STAGE3_REVISION=row['git_sha'] or '')
@@ -48,7 +51,8 @@ def submit(root, opts):
             if not job.isdecimal():
                 raise RuntimeError(f'Ambiguous sbatch acknowledgement: {raw}')
             for slot,arm in enumerate(pending):
-                nodes[arm].update(slurm_job_id=job,status='queued',packed_slot=slot,packed_arms=pending)
+                nodes[arm].update(slurm_job_id=job,status='queued',packed_slot=slot,
+                                  gpu_slot=slot%gpu_count,packed_arms=pending)
                 accepted[arm]=job
     return accepted
 
@@ -73,7 +77,7 @@ def refresh(root, opts):
             evidence = states.get(job, {'state':'unverified','hosts':''})
             row = nodes[arm]
             row['scheduler'] = evidence
-            if row['status'] != 'complete' and evidence['state'].split()[0] in (
+            if row['status'] != 'complete' and not row['status'].startswith('stopped_') and evidence['state'].split()[0] in (
                     'FAILED','CANCELLED','TIMEOUT','OUT_OF_MEMORY','NODE_FAIL','PREEMPTED','COMPLETED'):
                 row.update(status='failed', error='Job ended without a verified final checkpoint')
     return dict(nodes=read_graph(store), jobs=states, root=str(root), disk_usage=command('du','-sk',str(root)))

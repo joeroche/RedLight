@@ -96,6 +96,46 @@ class Stage3Tests(unittest.TestCase):
             self.assertEqual((out/'best_val').resolve(), first.resolve())
             self.assertEqual(len(list(out.rglob('model.zip'))), 3)
 
+    def test_packed_gpu_jobs_keep_slots_and_test_every_submission(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/'source.tar').write_bytes(b'source')
+            graph = root/'graph'
+            graph.mkdir()
+            (graph/'demo_bank.npz').write_bytes(b'test bank')
+            arms = [f'arm{i}' for i in range(5)]
+            with edit(graph) as nodes:
+                for arm in arms:
+                    node(nodes,arm,None,'baseline_run','architecture','packing',BASE,
+                         status='ready_for_ilab',bank_hash=ilab.file_hash(graph/'demo_bank.npz'))
+            opts = dict(arms=arms,partition='unlimited',gpu='a4000',memory='12G',
+                        walltime='24:00:00',python='python',arms_per_gpu=2,gpus_per_job=2)
+            with patch.object(ilab,'command',side_effect=['','12345','','12346']) as command:
+                accepted = ilab.submit(root,opts)
+                self.assertEqual(accepted,{arm:'12345' if i<4 else '12346' for i,arm in enumerate(arms)})
+                self.assertEqual(command.call_count,4)
+                for index,call in enumerate(command.call_args_list):
+                    args = call.args
+                    self.assertIn('gpu:a4000:2',args)
+                    self.assertIn('--test-only' if index%2==0 else '--parsable',args)
+                    self.assertFalse({'-c','--cpus-per-task','--ntasks'} & set(args))
+            rows = read_graph(graph)
+            self.assertEqual([rows[a]['gpu_slot'] for a in arms],[0,1,0,1,0])
+            self.assertEqual([rows[a]['packed_slot'] for a in arms],[0,1,2,3,0])
+
+    def test_refresh_keeps_intentional_stop_reason_when_job_ends(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with edit(root/'graph') as nodes:
+                for arm,status in [('retired','stopped_dominated'),('live','queued'),('done','complete')]:
+                    node(nodes,arm,None,'baseline_run','architecture','refresh',BASE,
+                         status=status,slurm_job_id='12345')
+            with patch.object(ilab,'command',side_effect=['','12345|CANCELLED|rlab3','0 temporary']):
+                result = ilab.refresh(root,dict(arms=['retired','live','done']))
+            self.assertEqual(result['nodes']['retired']['status'],'stopped_dominated')
+            self.assertEqual(result['nodes']['live']['status'],'failed')
+            self.assertEqual(result['nodes']['done']['status'],'complete')
+
     def test_quota_and_sbatch_transport_with_temporary_graph(self):
         path = Path(__file__).resolve().parents[1]/'scripts/launch_ilab_sweep.py'
         spec = importlib.util.spec_from_file_location('launch',path)

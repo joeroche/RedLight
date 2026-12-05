@@ -1,5 +1,6 @@
 """Native fixed-scale RLPD training and checkpoint evaluation for Sim v2."""
 import argparse
+from dataclasses import asdict
 from collections import Counter
 import hashlib
 import json
@@ -13,11 +14,11 @@ import time
 import numpy as np
 import torch
 from streetcraft.env import UrbanStreetEnv
-from streetcraft.exp_graph import DEFAULT_STORE, MILESTONES, edit, file_hash, node, read_graph
+from streetcraft.exp_graph import DEFAULT_STORE, MILESTONES, edit, file_hash, node, read_graph, physics_hash
 from streetcraft.sac_rlpd import LayerNormSACPolicy, MixedReplayBuffer, StratifiedDemoBank, score_action_fan
 from streetcraft.sweep import BASE, branch, inference
 from streetcraft.train_ppo import CachedTimedSAC
-from streetcraft.v2_contract import OBS_SCHEMA_HASH
+from streetcraft.v2_contract import OBS_SCHEMA_HASH, RewardConfig
 from streetcraft.vector_env import make_v2_vec
 
 # ASSUMPTION: why: compare recovery and extreme harm on matched bands; drop when: a wider fixed suite supersedes it.
@@ -30,7 +31,8 @@ def evaluate(model, config, split):
     report = {}
     for band in BANDS:
         cases = [(base+i, band) for i in range(config['eval_seeds_per_band'])]
-        env = make_v2_vec(config['reward_config'], cases=cases)
+        # HARD LIMIT: why: compare every training-reward variant on frozen nominal benchmark costs; drop when: the user changes the evaluation contract.
+        env = make_v2_vec(asdict(RewardConfig()), cases=cases)
         try:
             obs = env.reset()
             live = set(range(len(cases)))
@@ -121,6 +123,9 @@ class MilestoneEvaluation:
                  -sum(v['mean_harm'] for v in metrics['val'].values()))
         best = self.best is None or score > self.best
         meta = {k: run[k] for k in ('node_id', 'git_sha', 'obs_schema_hash', 'bank_hash', 'inference_hash', 'config')}
+        meta['obs_schema_hash']=OBS_SCHEMA_HASH
+        meta['evaluation_reward_config']=asdict(RewardConfig())
+        meta['evaluation_physics_hash']=physics_hash()
         meta.update(timesteps=n, updates=model._n_updates, eval_metrics=metrics, q_probe=stats,
                     elapsed_seconds=elapsed, transitions_per_second=n/elapsed, gradient_seconds=model.gradient_seconds,
                     eval_seconds=time.monotonic()-self.started-elapsed, host=socket.gethostname(), slurm_job_id=run['slurm_job_id'])
@@ -133,6 +138,7 @@ class MilestoneEvaluation:
         cp_key = f'{key}.{step}'
         with edit(self.store) as nodes:
             row = nodes[key]
+            row['obs_schema_hash']=OBS_SCHEMA_HASH
             row['checkpoints'].update({step: str(path), 'latest': str(path)})
             if best:
                 row['checkpoints']['best_val'] = str(path)
@@ -170,6 +176,8 @@ def train(store, key, device):
             raise ValueError('Allocation source revision differs from the graph')
     else:
         subprocess.run(['git', 'diff', '--quiet', run['git_sha'], '--', 'src/streetcraft'], check=True)
+    if run.get('obs_schema_hash') not in (None,OBS_SCHEMA_HASH):
+        raise ValueError('Graph observation schema differs from current source')
     bank_path = store / 'demo_bank.npz'
     if run['bank_hash'] != file_hash(bank_path) or run['inference_hash'] != inference(config):
         raise ValueError('Frozen bank or inference fingerprint mismatch')
