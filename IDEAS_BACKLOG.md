@@ -28,6 +28,7 @@ Strictly non-binding. Tags express intended scope, not implementation commitment
 | Restrained seed-spawned potholes | Stretch | Occasional physical disturbances; preserve plausible traffic and avoid hazard clutter. |
 | Action-conditioned neural risk map | Post-Demo | Test useful spatial action-dependent risk estimates against simpler alternatives. |
 | Matched strong MPPI comparison | Post-Demo | Match encounter, sensing, action rate, and compute budget; disclose information advantages. |
+| Hybrid categorical-lateral and Gaussian-speed PPO from the geometry BC donor | Optional research; separate worktree only | Existing BC uses argmax and rejects stochastic density/learning; existing PPO imports a continuous actor. Require deterministic donor parity, joint log-density and sampled-action storage checks, speed squash/clip semantics, entropy/value integration, and actual optimizer/RNG resume proofs before any future fit. This is a new algorithm project after the tested continuation axes; it is not a pending overnight run or minimal main plumbing. Evidence: runs/exp_graph/advisor-astra60-plateau-next-20261205/PRIMARY_VERIFICATION.md. |
 
 Cinema is post-hoc replay. Causal actors and any policy-visible signals belong in simulation; visual effects cannot rewrite a trajectory.
 The same frozen rollout supports multiple cameras. The difficulty split-screen requires separate rollouts because difficulty changes the encounter.
