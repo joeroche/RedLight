@@ -40,6 +40,12 @@ class LateralModeTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):m.learn(32)
         with self.assertRaises(ValueError):m.classes(torch.tensor([[.01,.3]]))
         self.assertEqual(m.classes(torch.tensor([[.125,.3]])).item(),1)
+    def test_predict_matches_original_sb3_float32_actuator_conversion(self):
+        initial=self.initial();m,_=migrate(initial,[0.,.125,.4513889]);x=self.observations()
+        with torch.no_grad():m.lateral_logits.weight.zero_();m.lateral_logits.bias.copy_(torch.tensor([1.,0.,0.]))
+        raw=m(x).detach().numpy();actual=m.predict(x.numpy())[0]
+        np.testing.assert_array_equal(actual,initial.policy.unscale_action(raw))
+        np.testing.assert_array_equal(actual,initial.predict(x.numpy(),deterministic=True)[0])
     def test_eligible_vocabulary_excludes_ineligible_bank_rows(self):
         episodes=[dict(y=np.array([[.125,.32]],np.float32))]
         anchor=dict(targets=np.array([[.9,.3],[0.,.3],[.4513889,.3],[-.9,.3]],np.float32))

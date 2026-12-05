@@ -46,6 +46,9 @@ class LateralModeBC(nn.Module):
         if single:x=x[None,:]
         if x.ndim!=2 or x.shape[1]!=OBS_DIM or not np.isfinite(x).all():raise ValueError('Invalid frozen observation')
         with torch.no_grad():out=self(torch.as_tensor(x,device=self.device)).cpu().numpy()
+        # HARD LIMIT: why: SB3 BasePolicy.predict unscales float32 actions even for the frozen[-1,1]Box; its rounding is part of the reference actuator interface; drop when: a versioned common prediction contract replaces both implementations.
+        low=np.full(2,-1.,np.float32);high=np.full(2,1.,np.float32)
+        out=low+(0.5*(out+1.0)*(high-low))
         return (out[0]if single else out),None
     def action_log_prob(self,*args,**kwargs):raise RuntimeError('Discrete BC has no SAC action density or pathwise lateral gradient')
     def learn(self,*args,**kwargs):raise RuntimeError('Discrete BC is not an online SAC learner')
@@ -73,6 +76,7 @@ def migrate(initial,vocabulary,device='cpu',head_seed=101):
     from streetcraft.target_actor import assert_zero_entropy
     assert_zero_entropy(initial)
     actor=initial.actor
+    if initial.action_space.shape!=(2,) or not np.array_equal(initial.action_space.low,np.full(2,-1.,np.float32)) or not np.array_equal(initial.action_space.high,np.full(2,1.,np.float32)) or not initial.policy.squash_output:raise ValueError('Unexpected frozen SB3 action scaling contract')
     if actor.residual_control or actor.decoder_contract!='main' or not isinstance(actor.features_extractor,GroupFeatures):raise ValueError('Unexpected original actor contract')
     sequence=list(actor.latent_pi.children())
     if len(sequence)%2 or any(not isinstance(m,nn.Linear if i%2==0 else nn.ReLU)for i,m in enumerate(sequence)):raise ValueError('Only authenticated Linear/ReLU trunk supported')
@@ -88,7 +92,7 @@ def migrate(initial,vocabulary,device='cpu',head_seed=101):
     with torch.no_grad():
         bound=1/np.sqrt(hidden[-1])
         for parameter in model.lateral_logits.parameters():parameter.copy_(torch.empty(parameter.shape,device='cpu').uniform_(-bound,bound,generator=generator).to(device))
-    return model,dict(shared_trunk_and_speed_projection_tensors_bitexact=True,head_seed=head_seed,initial_whole_actions_not_equal=True,unused_original_projection_row0=True,discarded=['Gaussian log_std','critic','targetcritic','oldoptimizers'],critic_trained=False)
+    return model,dict(shared_trunk_and_speed_projection_tensors_bitexact=True,head_seed=head_seed,initial_whole_actions_not_equal=True,unused_original_projection_row0=True,predict_uses_original_SB3_float32_unscale_contract=True,discarded=['Gaussian log_std','critic','targetcritic','oldoptimizers'],critic_trained=False)
 
 def eligible_vocabulary(episodes,anchor,groups):
     # HARD LIMIT: why: load_anchors returns the WHOLE bank; only group-covered eligible rows belong in the vocabulary; drop when: loader returns a separately authenticated eligible-only bank.
