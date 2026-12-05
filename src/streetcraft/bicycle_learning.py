@@ -22,8 +22,10 @@ def identity():
     root=Path(__file__).parent
     return dict(collector_sha256=file_hash(root.parent.parent/'scripts/collect_bicycle_targets.py'),sources={n:file_hash(root/n)for n in ['bicycle_learning.py','bicycle_recovery.py','recovery_arena.py','recovery_metrics.py','target_control.py','env.py','actors.py','scene_builder.py','v2_contract.py']},nominal_core=physics_hash(),obs_schema_hash=OBS_SCHEMA_HASH,decoder_contract=contract_hash('main'))
 
-def trial(seed,difficulty,p,model=None,journal=None):
-    config=dict(seed=seed,difficulty=difficulty,parameters=p,identity=identity())
+def trial(seed,difficulty,p,model=None,journal=None,controller_fingerprint=None):
+    # HARD LIMIT: why:model-based journals must bind weights and controller semantics instead of silently reusing another policy; drop when:a stronger journal format owns controller provenance.
+    if model is not None and journal is not None and(not isinstance(controller_fingerprint,str)or not controller_fingerprint):raise ValueError('Model journals require an explicit weight/controller fingerprint')
+    config=dict(seed=seed,difficulty=difficulty,parameters=p,identity=identity(),controller_fingerprint='observation-only-teacher'if model is None else controller_fingerprint)
     if journal and journal.exists():
         with np.load(journal,allow_pickle=False)as z:
             m=json.loads(str(z['metadata_json']));assert m['config']==config;return m

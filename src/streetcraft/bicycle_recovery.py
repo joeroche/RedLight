@@ -79,10 +79,11 @@ class BicycleRecoveryMetrics:
         return dict(bicycle_passed=passed,safe_following=following_safe,unblocked_lane=unblocked_lane,stable_right_lane=stable,recovered=self.recovered,continuous_stable_seconds=self.dwell)
 
 def observable_bicycle_targets(observation):
-    f=np.asarray(observation,np.float32)[-388:];cs,sn=map(float,f[5:7]);evx,evy=map(float,f[:2]*25.);vx=cs*evx-sn*evy;ego_y=-1.8-float(f[7])*70.;slots=f[24:].reshape(26,14);rear_unsafe=False;vrus=[]
+    f=np.asarray(observation,np.float32)[-388:];cs,sn=map(float,f[5:7]);evx,evy=map(float,f[:2]*25.);vx=cs*evx-sn*evy;vy=sn*evx+cs*evy;ego_y=-1.8-float(f[7])*70.;slots=f[24:].reshape(26,14);rear_unsafe=False;vrus=[]
+    # HARD LIMIT: why:slot velocities are ego-relative in env._frame; both world components require ego velocity added back; drop when:the observation contract changes.
     for slot in slots:
         if slot[0]<.5 or slot[1]<.5:continue
-        dx,dy=map(float,slot[2:4]*70.);wx=cs*dx-sn*dy;wy=sn*dx+cs*dy;rvx,rvy=map(float,slot[4:6]*25.);pvx=vx+cs*rvx-sn*rvy;pvy=sn*rvx+cs*rvy;sc=float(slot[6])*cs-float(slot[7])*sn;ss=float(slot[7])*cs+float(slot[6])*sn;length=float(slot[8])*5.;width=float(slot[9])*3.
+        dx,dy=map(float,slot[2:4]*70.);wx=cs*dx-sn*dy;wy=sn*dx+cs*dy;rvx,rvy=map(float,slot[4:6]*25.);pvx=vx+cs*rvx-sn*rvy;pvy=vy+sn*rvx+cs*rvy;sc=float(slot[6])*cs-float(slot[7])*sn;ss=float(slot[7])*cs+float(slot[6])*sn;length=float(slot[8])*5.;width=float(slot[9])*3.
         if slot[12]>.5 and wx<0 and sc>.7:
             gap=-wx-2.2-length
             # ASSUMPTION: why:retain prior observable.45s/5.5m/s2 rear-risk estimate, never privatefollowerparameters; drop when:matched witnesses improve that bound.
