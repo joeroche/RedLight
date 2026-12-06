@@ -45,6 +45,8 @@ class RewardTests(unittest.TestCase):
                      lane=-0.003, low_speed=-0.0005), 16.0, 30.0),
             (3, dict(progress=0.03, steer=-0.002, throttle=-0.00025,
                      lane=-0.00075, low_speed=-0.002), 12.0, 25.0),
+            (4, dict(progress=0.03, steer=-0.002, throttle=-0.00025,
+                     lane=-0.003, low_speed=-0.02, lane_progress=0.0), 12.0, 25.0),
         )
         for version, expected, penalty, bonus in cases:
             for event, terminal in ((None, 0.0), ("first_collision", -penalty),
@@ -60,7 +62,7 @@ class RewardTests(unittest.TestCase):
         config = replace(self.config, steer_delta_coef=0.05,
                          off_lane_cost_per_meter_second=0.10,
                          low_speed_cost_per_second=0.20)
-        for version in (2, 3):
+        for version in (2, 3, 4):
             function = rewards.get_reward_function(version)
             _, base = function(self.context, self.config)
             _, scaled = function(self.context, config)
@@ -74,7 +76,7 @@ class RewardTests(unittest.TestCase):
                     self.assertAlmostEqual(parts["low_speed"], multiplier * base["low_speed"])
 
     def test_new_versions_select_real_environment_rewards(self):
-        for version, penalty in ((2, -16.0), (3, -12.0)):
+        for version, penalty in ((2, -16.0), (3, -12.0), (4, -12.0)):
             with self.subTest(version=version), patch.object(rewards, "ACTIVE_REWARD_VERSION", version):
                 env = UrbanStreetEnv(config=ScenarioConfig(randomize=False, max_episode_steps=1))
                 try:
@@ -87,6 +89,35 @@ class RewardTests(unittest.TestCase):
                     self.assertFalse(truncated)
                 finally:
                     env.close()
+
+    def test_v4_stall_penalty_is_tenfold_v3_and_time_based(self):
+        for speed in (-2.0, 0.0, 1.0, 2.0, 4.0, 8.0):
+            with self.subTest(speed=speed):
+                context = replace(self.context, dx=0.0, outside_lane_distance=0.0,
+                                  average_forward_speed=speed)
+                _, old = rewards.reward_v3(context, self.config)
+                _, new = rewards.reward_v4(context, self.config)
+                self.assertAlmostEqual(new['low_speed'], 10 * old['low_speed'])
+                self.assertEqual(new['lane_progress'], 0.0)
+        context = replace(self.context, dx=0.0, outside_lane_distance=0.0,
+                          steer_error_sq=0.0, throttle_delta=0.0,
+                          average_forward_speed=0.0)
+        for dt in (0.01, 0.02, 0.1):
+            reward, _ = rewards.reward_v4(replace(context, dt=dt), self.config)
+            self.assertAlmostEqual(reward / dt, -2.0)
+
+    def test_v4_rewards_lane_progress_without_paying_for_parking_or_reversing(self):
+        for dx in (-0.2, 0.0, 0.2):
+            with self.subTest(dx=dx):
+                context = replace(self.context, dx=dx, outside_lane_distance=0.0)
+                _, inside = rewards.reward_v4(context, self.config)
+                _, outside = rewards.reward_v4(replace(context, outside_lane_distance=1.0), self.config)
+                self.assertAlmostEqual(inside['lane_progress'], 0.10 * dx)
+                self.assertEqual(outside['lane_progress'], 0.0)
+                _, v3 = rewards.reward_v3(context, self.config)
+                self.assertAlmostEqual(sum(inside.values()) - sum(v3.values()),
+                                       0.10 * dx + inside['low_speed'] - v3['low_speed'])
+        self.assertIs(rewards.get_reward_function(4), rewards.reward_v4)
 
     def test_constant_selects_registered_reward_and_preserves_deadline(self):
         def alternate_reward(context, config):

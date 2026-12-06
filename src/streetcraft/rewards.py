@@ -8,8 +8,8 @@ import numpy as np
 from streetcraft.config import ScenarioConfig
 
 
-# Select 1 (original), 2 (safety and smoothness), or 3 (efficient progress).
-ACTIVE_REWARD_VERSION = 1
+# Select 1 (original), 2 (safety), 3 (progress), or 4 (anti-stall and lane progress).
+ACTIVE_REWARD_VERSION = 4
 
 
 @dataclass(frozen=True)
@@ -124,6 +124,24 @@ def reward_v3(context: RewardContext, config: ScenarioConfig) -> tuple[float, di
     )
 
 
+def reward_v4(context: RewardContext, config: ScenarioConfig) -> tuple[float, dict[str, float]]:
+    """Tenfold v3 stall cost, stronger lane costs, and extra in-lane progress."""
+    _, parts = _weighted_reward(
+        context, config,
+        progress_weight=0.15,
+        steer_multiplier=0.5,
+        throttle_weight=0.0005,
+        lane_multiplier=2.0,
+        low_speed_multiplier=20.0,
+        terminal_penalty=12.0,
+        completion_bonus=25.0,
+    )
+    # Pay for displacement rather than time in the lane; reverse travel removes
+    # the same bonus, and a parked car receives no lane-progress reward.
+    parts["lane_progress"] = 0.10 * context.dx if context.outside_lane_distance <= 0.0 else 0.0
+    return float(sum(parts.values())), parts
+
+
 RewardFunction = Callable[[RewardContext, ScenarioConfig], tuple[float, dict[str, float]]]
 
 # Register future implementations here, retaining earlier versions.
@@ -131,6 +149,7 @@ REWARD_FUNCTIONS: dict[int, RewardFunction] = {
     1: reward_v1,
     2: reward_v2,
     3: reward_v3,
+    4: reward_v4,
 }
 
 
