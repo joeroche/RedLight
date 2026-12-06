@@ -74,8 +74,10 @@ class ScenarioConfig:
     sidewalk_ped_anticipation_y: float = -7.8  # ASSUMPTION: visible pedestrian approach threshold, shared by behavior and observation.
     low_speed_window_seconds: float = 2.0  # ASSUMPTION: user accepted two-second rolling forward-speed window; tune in matched experiments.
     low_speed_threshold: float = 4.0  # ASSUMPTION: user accepted 4 m/s minimum average forward progress; does not clamp control.
-    low_speed_cost_per_second: float = 0.1  # ASSUMPTION: user accepted maximum 0.1 reward/s for full speed deficit.
+    low_speed_yield_waiver_s: float = 12.0  # ASSUMPTION: allow up to 12 s of waived speed deficit between periods of normal progress; verify scripted waits remain unchanged.
+    low_speed_cost_per_second: float = 0.2  # ASSUMPTION: double the full ungated deficit cost within the in-corridor reward bound.
     off_lane_cost_per_meter_second: float = 0.05  # ASSUMPTION: one metre outside for ten seconds costs 0.5 reward; integrate lane-distance exposure.
+    off_road_cost_per_meter_second: float = 0.10  # ASSUMPTION: one metre beyond the roadway for ten seconds adds one reward unit of cost.
     steer_delta_coef: float = 0.025  # ASSUMPTION: squared radian tracking cost; audit against bang-bang.
 
     # Ego (blue sedan) cruising legally on a green light in the right lane.
@@ -84,7 +86,7 @@ class ScenarioConfig:
     ego_speed: float = 12.48560445  # ASSUMPTION: canonical pose from feasible seed 10; verify coupled filter.
     ego_max_speed: float = 14.0
 
-    # Tight tailgater (amber coupe) glued 3.0-4.5 m behind ego with 0.42 s lag.
+    # Canonical aggressive follower; randomized episodes sample driver response.
     tailgater_gap: float = 3.29075453  # ASSUMPTION: canonical pose from feasible seed 10; verify coupled filter.
     tailgater_x: float = -19.69075453  # ASSUMPTION: canonical pose from feasible seed 10; verify coupled filter.
     tailgater_y: float = -1.80000000  # ASSUMPTION: canonical pose from feasible seed 10; verify coupled filter.
@@ -142,7 +144,7 @@ class ScenarioConfig:
     sidewalk_dart_dist: float = 15.19460110  # ASSUMPTION: canonical pose from feasible seed 10; verify coupled filter.
     sidewalk_target_y: float = -1.79527850  # ASSUMPTION: canonical pose from feasible seed 10; verify coupled filter.
 
-    max_episode_steps: int = 1500  # ASSUMPTION: 30 s at default 50 Hz gives braking and yielding room; extend if valid waits still time out.
+    max_episode_steps: int = 3000  # HARD LIMIT: requested 60 s safety cap at 50 Hz.
 
 
 @dataclass(frozen=True)
@@ -192,6 +194,11 @@ class EpisodeParams:
     interaction_x: float = 65.0  # ASSUMPTION: pedestrian conflict lies inside shoulder opening.
     dive_speed: float = 3.2  # ASSUMPTION: cyclist lateral servo target in m/s.
     ped_reactions: tuple[float, ...] = (0.0, 0.4, 0.0, 0.4, 0.2)  # ASSUMPTION: individual trigger offsets, meters.
+    regime: str = "C"
+    tailgater_reaction_s: float = 0.42  # ASSUMPTION: canonical delayed driver; random episodes sample the delay.
+    tailgater_braking: float = 6.2  # ASSUMPTION: canonical maximum deceleration in m/s²; verify physical stopping distance.
+    tailgater_aggressiveness: float = 0.9  # ASSUMPTION: unitless short-headway preference; sampled per episode.
+    sidewalk_merge: bool = True
     runner_mode: str = "swerve_left"
     ped_mode: str = "ns"
 
@@ -235,6 +242,7 @@ class EpisodeParams:
             sidewalk_cyc_speed=cfg.sidewalk_cyc_speed,
             sidewalk_dart_dist=cfg.sidewalk_dart_dist,
             sidewalk_target_y=cfg.sidewalk_target_y,
+            tailgater_reaction_s=cfg.tailgater_reaction_s,
             runner_mode="swerve_left",
             ped_mode="ns",
         )

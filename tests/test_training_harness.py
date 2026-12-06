@@ -7,8 +7,7 @@ from pathlib import Path
 import numpy as np
 import torch
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
-from streetcraft import rewards
-from streetcraft.train_ppo import TimedSAC, atomic_checkpoint, load_checkpoint, make_env_fn, make_vec_env, evaluate_policy, source_digest
+from streetcraft.train_ppo import TimedSAC, atomic_checkpoint, load_checkpoint, make_env_fn, make_vec_env, evaluate_policy, source_digest, REWARD_VERSION
 
 
 class TrainingHarnessTests(unittest.TestCase):
@@ -17,7 +16,7 @@ class TrainingHarnessTests(unittest.TestCase):
             path = Path(folder)
             metadata = path/'metadata.json'
             metadata.write_text(json.dumps(dict(
-                reward_version=rewards.ACTIVE_REWARD_VERSION + 1,
+                reward_version=REWARD_VERSION + "-other",
                 source_digest=source_digest(),
             )))
             (path/'manifest.json').write_text(json.dumps({
@@ -36,7 +35,7 @@ class TrainingHarnessTests(unittest.TestCase):
             model.learn(16)  # ASSUMPTION: collect and update before snapshot.
             with tempfile.TemporaryDirectory() as folder:
                 path = atomic_checkpoint(model,norm,Path(folder),dict(algo='sac'))
-                self.assertEqual(json.loads((path/'metadata.json').read_text())['reward_version'], rewards.ACTIVE_REWARD_VERSION)
+                self.assertEqual(json.loads((path/'metadata.json').read_text())['reward_version'], REWARD_VERSION)
                 self.assertEqual((Path(folder)/'latest').read_text(),path.name)
                 (Path(folder)/'step_999.pending').mkdir()  # ASSUMPTION: simulate an unpublished interrupted writer.
                 loaded,resumed = load_checkpoint(path,resume=True)
@@ -90,8 +89,8 @@ class TrainingHarnessTests(unittest.TestCase):
                     for key, value in model.policy.state_dict().items():
                         torch.testing.assert_close(value, loaded.policy.state_dict()[key], rtol=0, atol=0)  # HARD LIMIT: same-host continuation must preserve every policy/target parameter.
                     latest = atomic_checkpoint(loaded, resumed, Path(folder), dict(algo='sac'))
-                    self.assertFalse((first/'replay.pkl').exists())
-                    self.assertTrue((latest/'replay.pkl').exists())
+                    self.assertFalse((first/'replay.npz').exists())
+                    self.assertTrue((latest/'replay.npz').exists())
                     old_model, old_norm = load_checkpoint(first)
                     old_norm.close()
                     with self.assertRaisesRegex(ValueError, 'Replay retired'):

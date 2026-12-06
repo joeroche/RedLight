@@ -2,7 +2,7 @@
 import unittest
 from types import SimpleNamespace
 import numpy as np
-from streetcraft.verify import rollout
+from streetcraft.legacy.verify import rollout
 
 
 class DiagnosticEnv:

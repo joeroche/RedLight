@@ -5,7 +5,7 @@ import pickle
 import mujoco
 import numpy as np
 
-from streetcraft import UrbanStreetEnv
+from streetcraft.legacy.env import UrbanStreetEnv
 
 
 class GroundTruthTests(unittest.TestCase):

@@ -1,756 +1,396 @@
-"""Gymnasium environment backed by pure MuJoCo physics and offscreen rendering."""
-
+"""Native bounded-perception Sim v2, with 500 Hz physical contact accounting."""
 from __future__ import annotations
-
 import math
-from collections import deque
-from dataclasses import replace
-from typing import Any
-
 import gymnasium as gym
 from gymnasium import spaces
 import mujoco
 import numpy as np
-
-from streetcraft import rewards
-from streetcraft.actors import TrafficCoordinator, body_world_vel, body_yaw
-from streetcraft.config import EpisodeParams, RoadSpec, ScenarioConfig
-from streetcraft.scene_builder import build_street_xml
+from streetcraft import v2_contract as c
+from streetcraft.scene_builder import build_v2_scene_xml
+from streetcraft.actors import V2Actors, body_yaw, body_world_vel, projected_geom_extent
 
 
-def _body_surface_dist(pos_a: np.ndarray, pos_b: np.ndarray) -> float:
-    return float(math.hypot(float(pos_a[0] - pos_b[0]), float(pos_a[1] - pos_b[1])))
-
-
-def is_kinematically_solvable(ep: EpisodeParams, road: RoadSpec, reaction_s: float) -> bool:
-    """Check coupled kinematic invariants for tailgater, runner, peds, oncoming, and sidewalk biker."""
-    if not (9.8 <= ep.ego_speed <= 13.0):
-        return False
-
-    # 1. Straight-line hard braking (-8.2 m/s^2) guarantees tailgater rear-end conflict.
-    if not (2.8 <= ep.tailgater_gap <= 4.6):
-        return False
-    gap0 = (ep.ego_x - 2.20) - (ep.tailgater_x + 2.20)
-    ego_stop_d = (ep.ego_speed**2) / (2.0 * 8.2)
-    tail_stop_d = ep.tailgater_speed * reaction_s + (ep.tailgater_speed**2) / (2.0 * 6.2)
-    if gap0 > 4.7 or (tail_stop_d - ego_stop_d) <= gap0 + 1.0:
-        return False
-
-    # 2. Two-phase runner intercept course stays well inside [8, 16] m/s authority.
-    target_x = road.cross_south_lane_x + ep.runner_swerve_dir * ep.runner_swerve_offset
-    t_run = (target_x - ep.ego_x) / ep.ego_speed
-    req_run_spd = (ep.runner_y - ep.runner_intercept_y) / t_run
-    if not (9.0 <= req_run_spd <= 14.5) or not (-2.70 <= ep.runner_intercept_y <= -1.90):
-        return False
-    if ep.cross_cyc_active:
-        if ep.runner_swerve_dir not in (-1, 1):
-            return False
-        if abs(ep.cross_cyc_x - target_x) < 2.2:
-            return False
-        t_earliest = (road.cross_street_x_start - 2.2 - ep.ego_x) / 14.0
-        y_cc_early = ep.cross_cyc_y + ep.cross_cyc_speed * t_earliest
-        if abs(y_cc_early) < 4.3:
-            return False
-
-    # 3. Coupled crosswalk panic-sprint pedestrians + oncoming gap.
-    t_cw = (road.far_crosswalk_x_mid - ep.ego_x) / ep.ego_speed
-    t_trig = (road.far_crosswalk_x_mid - ep.ped_trigger_dist - ep.ego_x) / ep.ego_speed
-    dt_sprint = t_cw - t_trig
-    if not (17.5 <= ep.ped_trigger_dist <= 22.5) or not (2.55 <= ep.ped_sprint_speed <= 3.05):
-        return False
-
-    x_onc_at_int = ep.oncoming_x - ep.oncoming_speed * t_run
-    x_onc_at_cw = ep.oncoming_x - ep.oncoming_speed * t_cw
-    if ep.ped_mode == "ns":
-        y0_cw = ep.ped0_y + ep.ped0_speed * t_trig - ep.ped_sprint_speed * dt_sprint
-        y1_cw = ep.ped1_y + ep.ped1_speed * t_trig - ep.ped_sprint_speed * dt_sprint
-        if x_onc_at_int < 56.0 or not (52.0 <= x_onc_at_cw <= 63.0):
-            return False
-        if not (0.95 <= y0_cw <= 2.65 and 1.15 <= y1_cw <= 3.30):
-            return False
-    elif ep.ped_mode == "sn":
-        y2_cw = ep.ped2_y + ep.ped2_speed * t_trig + ep.ped_sprint_speed * dt_sprint
-        y3_cw = ep.ped3_y + ep.ped3_speed * t_trig + ep.ped_sprint_speed * dt_sprint
-        if x_onc_at_int < 70.0 or not (73.5 <= x_onc_at_cw <= 93.0):
-            return False
-        if not (-2.65 <= y2_cw <= -1.10 and -3.35 <= y3_cw <= -1.45):
-            return False
-    else:
-        return False
-
-    # 4. Sidewalk biker reaches the shared open shoulder before the finale.
-    if ep.sidewalk_cyc_x < 50.0:
-        return False
-    sc_x_at_cw = ep.sidewalk_cyc_x + ep.sidewalk_cyc_speed * t_cw
-    if not (road.parking_bay_x_start - 3.0 <= sc_x_at_cw <= road.parking_bay_x_end - 3.0):  # ASSUMPTION: rider must arrive near the shared shoulder, with entry and end clearance.
-        return False
-    if not (-2.4 <= ep.sidewalk_target_y <= -0.9):
-        return False
-    return True
-
-
-class UrbanStreetEnv(gym.Env[np.ndarray, np.ndarray]):
-    """Pure-Python MuJoCo + Gymnasium environment for coupled urban interactions.
-
-    Action space (Box[-1, 1], shape=(2,)):
-        action[0]: continuous throttle/brake command (-1 full brake, +1 full throttle)
-        action[1]: continuous steering command (-1 right, +1 left)
-    """
-
-    metadata = {"render_modes": ["rgb_array"], "render_fps": 50}
-
-    def __init__(
-        self,
-        render_mode: str | None = None,
-        road: RoadSpec | None = None,
-        config: ScenarioConfig | None = None,
-        render_width: int = 1280,
-        render_height: int = 720,
-        terminate_on_collision: bool = True,
-        randomize: bool | None = None,
-    ) -> None:
-        super().__init__()
-        if render_mode is not None and render_mode not in self.metadata["render_modes"]:
-            raise ValueError(f"Unsupported render_mode={render_mode!r}")
-        self.render_mode = render_mode
-        self.road = road or RoadSpec()
-        self.cfg = config or ScenarioConfig()
-        self.reward_version = rewards.ACTIVE_REWARD_VERSION
-        self._reward_function = rewards.get_reward_function(self.reward_version)
-        self.randomize = self.cfg.randomize if randomize is None else randomize
-        self.render_width = render_width
-        self.render_height = render_height
-        self.terminate_on_collision = terminate_on_collision
-
-        xml = build_street_xml(self.road, self.cfg)
-        self.model = mujoco.MjModel.from_xml_string(xml)
-        self.data = mujoco.MjData(self.model)
-        self.traffic = TrafficCoordinator(self.model, self.cfg, self.road)
-        self._ego_hull = self.model.geom("ego_hull").id
-        self._biker_hull = self.model.geom("cyc_sidewalk_hull").id
-        self.episode_params = EpisodeParams.from_config(self.cfg)
-
-        self.action_space = spaces.Box(low=-1.0, high=1.0, shape=(2,), dtype=np.float32)
-        self.observation_space = spaces.Box(low=-np.inf, high=np.inf, shape=(86,), dtype=np.float32)  # HARD LIMIT: original 84 features plus rolling forward speed and window coverage.
-
-        self._geom_tags: dict[int, str] = {
-            int(self.model.geom("ego_hull").id): "ego",
-            int(self.model.geom("tailgater_hull").id): "tailgater",
-            int(self.model.geom("oncoming_hull").id): "oncoming",
-            int(self.model.geom("runner_hull").id): "runner",
-            int(self.model.geom("blocker_hull").id): "blocker",
-            int(self.model.geom("sidewalk_ped_hull").id): "sidewalk_ped",
-            int(self.model.geom("cyc_cross_hull").id): "cyc_cross",
-            int(self.model.geom("cyc_sidewalk_hull").id): "cyc_sidewalk",
-            int(self.model.geom("ped_0_hull").id): "ped_0",
-            int(self.model.geom("ped_1_hull").id): "ped_1",
-            int(self.model.geom("ped_2_hull").id): "ped_2",
-            int(self.model.geom("ped_3_hull").id): "ped_3",
-            int(self.model.geom("ped_4_hull").id): "ped_4",
-        }
-        for i in range(self.model.ngeom):
-            gname = mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_GEOM, i) or ""
-            if gname.startswith("parked_") and gname.endswith("_hull"):
-                self._geom_tags[i] = "parked"
-            elif gname.startswith("building_"):
-                self._geom_tags[i] = "building"
-
-        self._tagged_geom = np.zeros(self.model.ngeom, dtype=bool)
-        self._tagged_geom[list(self._geom_tags)] = True
-        self._renderer: mujoco.Renderer | None = None
-        self._camera = mujoco.MjvCamera()
-        self._smooth_cam_x = self.cfg.ego_x
-        self._step_count = 0
-        if self.cfg.low_speed_window_seconds <= 0.0 or self.cfg.low_speed_threshold <= 0.0:  # HARD LIMIT: rolling duration and divisor must be positive.
-            raise ValueError("Low-speed window and threshold must be positive")
-        self._forward_steps = deque(maxlen=math.ceil(self.cfg.low_speed_window_seconds / self.dt))
-        self._steer_state = 0.0
-        self._prev_action = np.zeros(2, dtype=np.float64)
-        self._min_runner_dist = float("inf")
-        self._min_tailgater_gap = float("inf")
-        self._min_oncoming_dist = float("inf")
-        self._min_cyc_cross_dist = float("inf")
-        self._min_cyc_sidewalk_dist = float("inf")
-        self._min_ped_dist = float("inf")
-        self._ever_crashed = False
-        self._ever_oob = False
-        self._goal_reached = False
-        self._first_crash_partner: str | None = None
-        self._first_crash_time: float | None = None
-        self._terminal_reason: str | None = None
-        self._any_npc_crash = False
-        self._npc_crash_pairs = set()
-        self._pedestrian_impacts: list[dict[str, Any]] = []
-        self._pedestrian_impact_pairs: set[tuple[str, str]] = set()
-
-    @property
-    def dt(self) -> float:
-        return self.cfg.sim_dt * self.cfg.substeps
-
-    def _sample_solvable_episode(
-        self,
-        ped_mode: str | None = None,
-        cross_cyc_active: bool | None = None,
-        runner_swerve_dir: int | None = None,
-        sn_pinch_bay: bool | None = None,
-        ood_stress: bool = False,
-    ) -> EpisodeParams:
-        """Sample randomized actors with coupled runner/ped/oncoming/biker solvability."""
-        rng = self.np_random
-        p_mode = ped_mode or ("ns" if rng.random() < 0.5 else "sn")
-        cc_active = bool(rng.random() < 0.5) if cross_cyc_active is None else bool(cross_cyc_active)
-        if runner_swerve_dir not in (None, -1, 0, 1):  # HARD LIMIT: supported directed mode encoding.
-            raise ValueError("runner_swerve_dir must be -1, 0, or 1")
-        if cc_active and runner_swerve_dir == 0:  # HARD LIMIT: active cyclist requires a directed dodge.
-            raise ValueError("Active cross cyclist requires a directed runner dodge")
-        if not cc_active and runner_swerve_dir not in (None, 0):  # HARD LIMIT: inactive cyclist uses smooth feint mode.
-            raise ValueError("Inactive cross cyclist requires runner_swerve_dir=0")
-        if cc_active:
-            sw_dir = runner_swerve_dir if runner_swerve_dir in (-1, 1) else (1 if rng.random() < 0.5 else -1)
-            r_mode = "swerve_left" if sw_dir == 1 else "swerve_right"
+def segment_box(start, end, low, high):
+    """Slab intersection with a finite 2-D segment, including parallel rays."""
+    enter, leave = 0., 1.
+    for i in range(2):
+        delta = end[i] - start[i]
+        if abs(delta) < 1e-12:  # why: avoid division by zero for parallel rays; drop when: arithmetic changes.
+            if start[i] < low[i] or start[i] > high[i]:
+                return False
         else:
-            sw_dir = 0
-            r_mode = "feint"
+            a, b = sorted(((low[i]-start[i])/delta, (high[i]-start[i])/delta))
+            enter, leave = max(enter, a), min(leave, b)
+    return enter <= leave and leave > 0 and enter < 1
 
-        spd_mul = (
-            (lambda lo, hi: float(rng.uniform(lo, hi) * rng.uniform(0.92, 1.08)))
-            if ood_stress
-            else (lambda lo, hi: float(rng.uniform(lo, hi)))
-        )
 
-        if p_mode not in ("ns", "sn"):
-            raise ValueError(f"Unknown pedestrian mode: {p_mode}")
-        for _ in range(4096):  # ASSUMPTION: fail loudly after bounded rejection work; never substitute modes.
-            ego_x = self.cfg.ego_x
-            ego_v = float(rng.uniform(10.0, 12.6))
+class UrbanStreetEnv(gym.Env):
+    metadata = {'render_modes': ['rgb_array'], 'render_fps': 20}
 
-            tail_gap = float(rng.uniform(2.9, 3.3)) if ood_stress else float(rng.uniform(3.0, 4.4))
-            tail_x = ego_x - 4.40 - tail_gap
-            tail_speed = float(ego_v + rng.uniform(0.0, 0.45))
+    def __init__(self, render_mode=None, render_width=960, render_height=540,
+                 allow_sealed_holdout=False, reward_config=None, **kwargs):
+        if kwargs:
+            raise TypeError('Legacy constructor options are retired; use streetcraft.legacy.env explicitly: '+', '.join(kwargs))
+        if render_mode not in (None, 'rgb_array'):
+            raise ValueError(f'Unsupported render_mode={render_mode!r}')
+        self.reward_config = c.RewardConfig.from_overrides(reward_config)
+        self.render_mode = render_mode
+        self.render_width, self.render_height = render_width, render_height
+        self.allow_sealed_holdout = allow_sealed_holdout
+        self.observation_space = spaces.Box(np.array(c.OBS_LOW, np.float32), np.array(c.OBS_HIGH, np.float32))
+        self.action_space = spaces.Box(np.array(c.ACTION_LOW, np.float32), np.array(c.ACTION_HIGH, np.float32))
+        self._renderer = None
+        self._potholes = None
+        self.recorder = None
+        self._compile(False)
 
-            sw_off = float(rng.uniform(2.0, 2.55)) if cc_active else 0.0
-            target_x = self.road.cross_south_lane_x + sw_dir * sw_off
-            t_run = (target_x - ego_x) / ego_v
-            run_intercept_y = float(rng.uniform(-2.60, -2.00))
-            run_speed = spd_mul(10.3, 12.8)
-            run_y = run_intercept_y + run_speed * t_run
-
-            if cc_active:
-                cc_x = 31.1 if sw_dir == 1 else 33.9
-                if rng.random() < 0.55:
-                    cc_speed = float(rng.uniform(4.8, 5.5))
-                    cc_y = -float(rng.uniform(7.8, 9.1))
-                else:
-                    cc_speed = -float(rng.uniform(4.6, 5.2))
-                    cc_y = float(rng.uniform(7.2, 8.2))
-            else:
-                cc_x = self.road.cross_south_lane_x + 14.0
-                cc_y = -75.0
-                cc_speed = 0.0
-
-            t_cw = (self.road.far_crosswalk_x_mid - ego_x) / ego_v
-            trig_dist = float(rng.uniform(18.0, 22.0))
-            t_trig = (self.road.far_crosswalk_x_mid - trig_dist - ego_x) / ego_v
-            dt_sprint = t_cw - t_trig
-            sprint_spd = float(rng.uniform(2.6, 3.0))
-
-            pinch_bay = bool(rng.random() < 0.35) if sn_pinch_bay is None else bool(sn_pinch_bay)
-
-            if p_mode == "ns":
-                onc_speed = spd_mul(8.5, 10.5)
-                onc_x = float(rng.uniform(53.5, 61.5)) + onc_speed * t_cw
-
-                ped0_spd = -float(rng.uniform(0.95, 1.20))
-                ped1_spd = -float(rng.uniform(0.95, 1.20))
-                y0_cw = float(rng.uniform(1.15, 2.00))
-                y1_cw = y0_cw + float(rng.uniform(0.35, 0.75))
-                ped0_y = y0_cw + sprint_spd * dt_sprint - ped0_spd * t_trig
-                ped1_y = y1_cw + sprint_spd * dt_sprint - ped1_spd * t_trig
-
-                ped2_spd = float(rng.uniform(0.85, 1.10))
-                ped3_spd = float(rng.uniform(0.85, 1.10))
-                ped2_y = -float(rng.uniform(6.3, 7.6))
-                ped3_y = -float(rng.uniform(7.0, 8.3))
-                ped4_spd = float(rng.uniform(1.15, 1.35))
-                ped4_y = 4.3 - ped4_spd * t_cw
-            else:
-                onc_speed = spd_mul(8.5, 10.4)
-                if pinch_bay:
-                    onc_x = float(rng.uniform(86.0, 91.5)) + onc_speed * t_cw
-                else:
-                    onc_x = float(rng.uniform(77.0, 82.0)) + onc_speed * t_cw
-
-                ped2_spd = float(rng.uniform(0.95, 1.20))
-                ped3_spd = float(rng.uniform(0.95, 1.20))
-                y2_cw = -float(rng.uniform(1.30, 2.05))
-                y3_cw = y2_cw - float(rng.uniform(0.35, 0.75))
-                ped2_y = y2_cw - sprint_spd * dt_sprint - ped2_spd * t_trig
-                ped3_y = y3_cw - sprint_spd * dt_sprint - ped3_spd * t_trig
-
-                ped0_spd = -float(rng.uniform(0.85, 1.10))
-                ped1_spd = -float(rng.uniform(0.85, 1.10))
-                ped0_y = float(rng.uniform(6.3, 7.6))
-                ped1_y = float(rng.uniform(7.0, 8.3))
-                ped4_spd = -float(rng.uniform(1.15, 1.35))
-                ped4_y = -4.3 - ped4_spd * t_cw
-
-            sc_spd = spd_mul(2.1, 3.0)
-            sc_x_cw = float(rng.uniform(61.5, 67.2))
-            sc_x = max(50.2, sc_x_cw - sc_spd * t_cw)
-            sc_y = -float(rng.uniform(6.55, 6.90))
-            if p_mode == "sn" and pinch_bay:
-                sc_dart_dist = float(rng.uniform(16.5, 20.5))
-                sc_target_y = -float(rng.uniform(1.10, 1.55))
-            else:
-                sc_dart_dist = float(rng.uniform(13.5, 19.5))
-                sc_target_y = -float(rng.uniform(1.25, 2.15))
-
-            candidate = EpisodeParams(
-                ego_x=ego_x,
-                ego_y=self.cfg.ego_y,
-                ego_speed=ego_v,
-                tailgater_gap=tail_gap,
-                tailgater_x=tail_x,
-                tailgater_y=self.cfg.tailgater_y,
-                tailgater_speed=tail_speed,
-                runner_x=self.cfg.runner_x,
-                runner_y=run_y,
-                runner_speed=run_speed,
-                runner_intercept_y=run_intercept_y,
-                cross_cyc_active=cc_active,
-                cross_cyc_x=cc_x,
-                cross_cyc_y=cc_y,
-                cross_cyc_speed=cc_speed,
-                runner_swerve_dir=sw_dir,
-                runner_swerve_offset=sw_off,
-                oncoming_x=onc_x,
-                oncoming_y=self.cfg.oncoming_y,
-                oncoming_speed=onc_speed,
-                ped0_y=ped0_y,
-                ped0_speed=ped0_spd,
-                ped1_y=ped1_y,
-                ped1_speed=ped1_spd,
-                ped2_y=ped2_y,
-                ped2_speed=ped2_spd,
-                ped3_y=ped3_y,
-                ped3_speed=ped3_spd,
-                ped4_y=ped4_y,
-                ped4_speed=ped4_spd,
-                ped_trigger_dist=trig_dist,
-                ped_sprint_speed=sprint_spd,
-                sidewalk_cyc_x=sc_x,
-                sidewalk_cyc_y=sc_y,
-                sidewalk_cyc_speed=sc_spd,
-                sidewalk_dart_dist=sc_dart_dist,
-                sidewalk_target_y=sc_target_y,
-                runner_mode=r_mode,
-                ped_mode=p_mode,
-            )
-            if is_kinematically_solvable(candidate, self.road, self.cfg.tailgater_reaction_s):
-                return replace(candidate,
-                    blocker_x=onc_x + 8.0,  # ASSUMPTION: start second oncoming behind first with 3.6 m bumper clearance.
-                    blocker_speed=(onc_x + 8.0 - (self.road.parking_bay_x_start + 12.0)) / (t_cw + 3.0),  # ASSUMPTION: arrive near finale after crosswalk; avoids unsafe initial rear approach.
-                    runner_feint=float(rng.uniform(-0.45, 0.45)),  # ASSUMPTION: subtle non-cyclist lane drift.
-                    sidewalk_cyc_x=candidate.sidewalk_cyc_x + 2.0,  # ASSUMPTION: shift rider with pedestrian entry to preserve interaction timing.
-                    interaction_x=float(rng.uniform(self.road.parking_bay_x_start + 4.5, self.road.parking_bay_x_start + 7.0)),  # ASSUMPTION: visible sidewalk conflict within open shoulder.
-                    dive_speed=float(rng.uniform(2.8, 3.6)),  # ASSUMPTION: reachable lateral cyclist speeds.
-                    ped_reactions=tuple(float(v) for v in rng.uniform(-0.12, 0.12, size=5)),  # ASSUMPTION: individual half-meter panic thresholds.
-                )
-
-        raise RuntimeError(f"No feasible episode for ped_mode={p_mode}, cross_cyc_active={cc_active}, swerve={sw_dir}")
-
-    def reset(
-        self,
-        *,
-        seed: int | None = None,
-        options: dict[str, Any] | None = None,
-    ) -> tuple[np.ndarray, dict[str, Any]]:
-        super().reset(seed=seed)
-        mujoco.mj_resetData(self.model, self.data)
-
-        use_random = self.randomize
-        req_ped_mode = None
-        req_cc_active = None
-        req_sw_dir = None
-        req_pinch_bay = None
-        ood_stress = False
-        if options is not None:
-            unknown = set(options) - {"randomize", "ped_mode", "cross_cyc_active", "runner_swerve_dir", "sn_pinch_bay", "ood_stress"}
-            if unknown:
-                raise ValueError(f"Unknown reset options: {sorted(unknown)}")
-            if "randomize" in options:
-                use_random = bool(options["randomize"])
-            req_ped_mode = options.get("ped_mode")
-            if "cross_cyc_active" in options:
-                req_cc_active = bool(options["cross_cyc_active"])
-            if "runner_swerve_dir" in options:
-                req_sw_dir = int(options["runner_swerve_dir"])
-            if "sn_pinch_bay" in options:
-                req_pinch_bay = bool(options["sn_pinch_bay"])
-            ood_stress = bool(options.get("ood_stress", False))
-
-        self.episode_params = (
-            self._sample_solvable_episode(
-                ped_mode=req_ped_mode,
-                cross_cyc_active=req_cc_active,
-                runner_swerve_dir=req_sw_dir,
-                sn_pinch_bay=req_pinch_bay,
-                ood_stress=ood_stress,
-            )
-            if use_random
-            else EpisodeParams.from_config(self.cfg)
-        )
-        self.traffic.reset(self.data, self.episode_params)
-        self._step_count = 0
-        if self.cfg.low_speed_window_seconds <= 0.0 or self.cfg.low_speed_threshold <= 0.0:  # HARD LIMIT: rolling duration and divisor must be positive.
-            raise ValueError("Low-speed window and threshold must be positive")
-        self._forward_steps = deque(maxlen=math.ceil(self.cfg.low_speed_window_seconds / self.dt))
-        self._steer_state = 0.0
-        self._prev_action[:] = 0.0
-        self._smooth_cam_x = self.episode_params.ego_x
-        self._min_runner_dist = float("inf")
-        self._min_tailgater_gap = float("inf")
-        self._min_oncoming_dist = float("inf")
-        self._min_cyc_cross_dist = float("inf")
-        self._min_cyc_sidewalk_dist = float("inf")
-        self._min_ped_dist = float("inf")
-        self._ever_crashed = False
-        self._ever_oob = False
-        self._goal_reached = False
-        self._first_crash_partner = None
-        self._first_crash_time = None
-        self._terminal_reason = None
-        self._any_npc_crash = False
-        self._npc_crash_pairs = set()
-        self._pedestrian_impacts = []
-        self._pedestrian_impact_pairs = set()
-        obs = self._get_obs()
-        info = self._build_info(ego_collision_partner=None)
-        return obs, info
-
-    def _biker_pass_margin(self) -> float:
-        # HARD LIMIT: project both actual rotated box hulls onto world x.
-        ego_extent = np.dot(np.abs(self.data.geom_xmat[self._ego_hull][:3]), self.model.geom_size[self._ego_hull])
-        bike_extent = np.dot(np.abs(self.data.geom_xmat[self._biker_hull][:3]), self.model.geom_size[self._biker_hull])
-        return float(self.data.geom_xpos[self._ego_hull][0] - ego_extent - self.data.geom_xpos[self._biker_hull][0] - bike_extent)
-
-    def _is_oob(self, ego_x: float, ego_y: float) -> bool:
-        y_min = self.road.bay_corridor_y_min if ego_x >= self.road.far_crosswalk_x_end and ego_x <= self.road.parking_bay_x_end else self.road.corridor_y_min  # ASSUMPTION: physical parked cars enforce shoulder gate, rather than an invisible lane wall.
-        return ego_y > self.road.corridor_y_max or ego_y < y_min
-
-    def _in_finish_corridor(self) -> bool:
-        """Require the full rotated hull inside driving lanes or the open shoulder."""
-        signs = np.array([(x, y, z) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)])
-        corners = self.data.geom_xpos[self._ego_hull] + (signs * self.model.geom_size[self._ego_hull]) @ self.data.geom_xmat[self._ego_hull].reshape(3, 3).T
-        x, y = corners[:, 0], corners[:, 1]
-        lane_bottom = self.road.right_lane_y - self.road.lane_width / 2.0  # HARD LIMIT: physical right driving-lane edge.
-        lane_top = self.road.left_lane_y + self.road.lane_width / 2.0  # HARD LIMIT: physical left driving-lane edge.
-        if not np.all((x >= self.road.x_min) & (x <= self.road.x_max) & (y >= -self.road.road_half_width) & (y <= lane_top)):
-            return False
-        if not np.any(y < lane_bottom):
-            return True
-        shoulder_x = list(x[y <= lane_bottom])
-        # Check the footprint clipped below the lane edge, including edge intersections.
-        # Corners alone miss a rotated hull crossing the concave shoulder-end boundary.
-        for i, p in enumerate(corners):
-            for q in corners[i + 1:]:
-                if (p[1] - lane_bottom) * (q[1] - lane_bottom) < 0.0:  # HARD LIMIT: interpolate only segments that cross the physical lane edge.
-                    shoulder_x.append(p[0] + (q[0] - p[0]) * (lane_bottom - p[1]) / (q[1] - p[1]))
-        return bool(min(shoulder_x) >= self.road.parking_bay_x_start and max(shoulder_x) <= self.road.parking_bay_x_end)
-
-    def step(self, action: np.ndarray) -> tuple[np.ndarray, float, bool, bool, dict[str, Any]]:
-        act = np.clip(np.asarray(action, dtype=np.float64), -1.0, 1.0)
-        throttle_brake = float(act[0])
-        steer_target = float(act[1]) * 0.42  # ASSUMPTION: ego actuator command range, radians.
-        steer_error_sq = (steer_target - self._steer_state) ** 2
-
-        d_throttle = abs(float(act[0] - self._prev_action[0]))  # HARD LIMIT: previous throttle is observed, including reset value.
-        self._prev_action[:] = act
-
-        max_delta = 2.0 * self.dt
-        self._steer_state += float(np.clip(steer_target - self._steer_state, -max_delta, max_delta))
-
-        accel_cmd = throttle_brake * (4.5 if throttle_brake >= 0.0 else 8.2)
-        prev_x = float(self.data.xpos[self.traffic.ego.body_id][0])
-
-        # Apply controls at 50 Hz; check hull contacts after every physics substep.
-        sim_t = float(self.data.time)
-        ego_braking = self.traffic.ego.apply_control(
-            self.model,
-            self.data,
-            accel_cmd,
-            self._steer_state,
-            max_speed=self.cfg.ego_max_speed,
-        )
-        self.traffic.step_actors(self.data, ego_braking, sim_t)
-
-        ego_collision_partner: str | None = None
-        ego_collision_time: float | None = None
-        for _ in range(self.cfg.substeps):
-            mujoco.mj_step(self.model, self.data)  # HARD LIMIT: inspect every physics substep; 10 ms batching missed real contacts.
-            ego_hit, npc_hit = self._inspect_contacts()
-            if npc_hit:
-                self._any_npc_crash = True
-            if ego_hit is not None and ego_collision_partner is None:
-                ego_collision_partner = ego_hit
-                ego_collision_time = float(self.data.time)
-
-        self._step_count += 1
-        ego_pos = self.data.xpos[self.traffic.ego.body_id]
-        oob_now = self._is_oob(float(ego_pos[0]), float(ego_pos[1]))
-
-        first_fail_now = False
-        if ego_collision_partner is not None and not self._ever_crashed:
-            self._ever_crashed = True
-            self._first_crash_partner = ego_collision_partner
-            self._first_crash_time = ego_collision_time
-            first_fail_now = True
-        if oob_now:
-            self._ever_oob = True
-
-        goal_now = (
-            not self._goal_reached
-            and not self._ever_crashed
-            and float(ego_pos[0]) >= self.road.goal_x
-            and self._in_finish_corridor()
-            and self._biker_pass_margin() >= 0.0  # HARD LIMIT: actual rotated ego rear must clear actual bicycle front.
-        )
-        if goal_now:
-            self._goal_reached = True
-
-        if self._terminal_reason is None:
-            if ego_collision_partner is not None:
-                self._terminal_reason = ego_collision_partner
-            elif goal_now:
-                self._terminal_reason = "clear"
-
-        self._smooth_cam_x += 0.14 * (float(ego_pos[0]) - self._smooth_cam_x)
-
-        self._update_clearance_metrics()
-        dx = min(float(ego_pos[0]), self.road.goal_x) - min(prev_x, self.road.goal_x)  # ASSUMPTION: pay progress only to task goal; overshooting while following the biker earns nothing.
-        outside_distance = max(0.0, abs(float(ego_pos[1]) - self.road.right_lane_y) - self.road.lane_width / 2.0)  # HARD LIMIT: distance of ego center beyond the nearest driving-lane boundary.
-        self._forward_steps.append(float(ego_pos[0]) - prev_x)
-        average_speed, coverage = self._average_forward_speed()
-
-        terminated = bool(
-            (self.terminate_on_collision and ego_collision_partner is not None) or goal_now
-        )
-        deadline = self._step_count >= self.cfg.max_episode_steps
-        timeout = deadline and not terminated
-        if timeout:
-            if self._terminal_reason is None:
-                self._terminal_reason = "timeout"
-        terminated = bool(terminated or deadline)
-        reward, reward_parts = self._reward_function(rewards.RewardContext(
-            dx=dx,
-            steer_error_sq=steer_error_sq,
-            throttle_delta=d_throttle,
-            outside_lane_distance=outside_distance,
-            dt=self.dt,
-            average_forward_speed=average_speed,
-            speed_window_coverage=coverage,
-            first_collision=first_fail_now,
-            goal_reached=goal_now,
-            timeout=timeout,
-        ), self.cfg)
-        obs = self._get_obs()
-        info = self._build_info(ego_collision_partner=ego_collision_partner)
-        info["reward_parts"] = reward_parts
-        return obs, float(reward), terminated, False, info
-
-    def _inspect_contacts(self) -> tuple[str | None, bool]:
-        ego_hit: str | None = None
-        npc_hit = False
-        vehicles = {"ego", "tailgater", "oncoming", "runner", "blocker", "parked"}
-        # Most contacts are tires on road. Filter in NumPy before reading rare hull contacts.
-        relevant = self._tagged_geom[self.data.contact.geom1] | self._tagged_geom[self.data.contact.geom2]
-        for idx in np.flatnonzero(relevant):
-            con = self.data.contact[int(idx)]
-            g1, g2 = int(con.geom1), int(con.geom2)
-            t1 = self._geom_tags.get(g1)
-            t2 = self._geom_tags.get(g2)
-            if t1 is None and t2 is None:
-                continue
-            pedestrian = t1 if t1 in self.traffic.pedestrian_controls else t2 if t2 in self.traffic.pedestrian_controls else None
-            vehicle = t2 if pedestrian == t1 else t1
-            if pedestrian is not None and vehicle in vehicles:
-                pair = (vehicle, pedestrian)
-                if pair not in self._pedestrian_impact_pairs:
-                    died = self.traffic.kill_pedestrian(self.data, pedestrian)
-                    self._pedestrian_impact_pairs.add(pair)
-                    self._pedestrian_impacts.append(dict(vehicle=vehicle, pedestrian=pedestrian, time_s=float(self.data.time), caused_death=died))
-            elif pedestrian is not None and vehicle in (None, "building"):
-                continue  # HARD LIMIT: pedestrian ground/rest contact is not a vehicle crash or a new death.
-            if t1 == "ego" or t2 == "ego":
-                other = t2 if t1 == "ego" else t1
-                partner = other if other is not None else "curb"
-                if ego_hit is None:
-                    ego_hit = partner
-            elif t1 != t2 and (t1 is not None or t2 is not None):
-                npc_hit = True
-                self._npc_crash_pairs.add(tuple(sorted((t1 or "static", t2 or "static"))))
-        return ego_hit, npc_hit
-
-    def _update_clearance_metrics(self) -> None:
-        ego_pos = self.data.xpos[self.traffic.ego.body_id]
-        tail_pos = self.data.xpos[self.traffic.tailgater.body_id]
-        run_pos = self.data.xpos[self.traffic.runner.body_id]
-        onc_pos = self.data.xpos[self.traffic.oncoming.body_id]
-        cc_pos = self.data.xpos[self.traffic.cyc_cross.body_id]
-        sc_pos = self.data.xpos[self.traffic.cyc_sidewalk.body_id]
-
-        self._min_runner_dist = min(self._min_runner_dist, _body_surface_dist(ego_pos, run_pos))
-        tail_gap = float(ego_pos[0] - tail_pos[0]) - 4.40
-        self._min_tailgater_gap = min(self._min_tailgater_gap, tail_gap)
-        self._min_oncoming_dist = min(self._min_oncoming_dist, _body_surface_dist(ego_pos, onc_pos))
-        if self.episode_params.cross_cyc_active:
-            self._min_cyc_cross_dist = min(self._min_cyc_cross_dist, _body_surface_dist(ego_pos, cc_pos))
-        self._min_cyc_sidewalk_dist = min(self._min_cyc_sidewalk_dist, _body_surface_dist(ego_pos, sc_pos))
-        for ped in self.traffic.peds:
-            p_pos = self.data.xpos[ped["body"]]
-            self._min_ped_dist = min(self._min_ped_dist, _body_surface_dist(ego_pos, p_pos))
-
-    def _average_forward_speed(self) -> tuple[float, float]:
-        elapsed = len(self._forward_steps) * self.dt
-        if not self._forward_steps:
-            return 0.0, 0.0
-        return sum(self._forward_steps) / elapsed, min(1.0, elapsed / self.cfg.low_speed_window_seconds)  # HARD LIMIT: observed window coverage is a fraction of its configured duration.
-
-    def _get_obs(self) -> np.ndarray:
-        ego_pos = self.data.xpos[self.traffic.ego.body_id]
-        ego_vx, ego_vy, ego_wz = body_world_vel(self.model, self.data, self.traffic.ego.body_id)
-        ego_yaw = body_yaw(self.data, self.traffic.ego.body_id)
-        ego_speed = math.hypot(ego_vx, ego_vy)
-
-        lane_offset = float(ego_pos[1]) - self.road.right_lane_y
-        dist_left = self.road.lane_width - float(ego_pos[1])
-        dist_right = float(ego_pos[1]) + self.road.lane_width
-        dist_crosswalk = self.road.far_crosswalk_x_start - float(ego_pos[0])
-
-        feats: list[float] = [
-            ego_speed,
-            ego_vx,
-            ego_vy,
-            ego_yaw,
-            ego_wz,
-            lane_offset,
-            self._steer_state,
-            dist_left,
-            dist_right,
-            dist_crosswalk,
-        ]
-
-        actor_bodies = [
-            self.traffic.tailgater.body_id, self.traffic.runner.body_id,
-            self.traffic.oncoming.body_id, self.traffic.cyc_cross.body_id,
-            self.traffic.cyc_sidewalk.body_id,
-            *(p["body"] for p in self.traffic.peds),
-            self.traffic.blocker.body_id, self.traffic.sidewalk_ped_id,
-        ]
-        for bid in actor_bodies:
-            active = bid != self.traffic.cyc_cross.body_id or self.episode_params.cross_cyc_active
-            if not active:
-                feats.extend([0.0] * 5)  # HARD LIMIT: absent actors contribute zero, including presence mask.
-                continue
-            apos = self.data.xpos[bid]
-            avx, avy, _ = body_world_vel(self.model, self.data, bid)
-            feats.extend([float(apos[0] - ego_pos[0]), float(apos[1] - ego_pos[1]), avx - ego_vx, avy - ego_vy, float(active)])
-        feats.extend([
-            self.road.stop_bar_x - float(ego_pos[0]), self._prev_action[0],
-            self.road.parking_bay_x_start - float(ego_pos[0]),
-            self.road.parking_bay_x_end - float(ego_pos[0]),
-            self.road.bay_corridor_y_min - float(ego_pos[1]),
-            (self.cfg.max_episode_steps - self._step_count) * self.dt,
-            float(self.traffic._runner_committed), float(self.traffic._sidewalk_dart_triggered),
-            *map(float, self.traffic._ped_latches),
-            float(self.data.xpos[self.traffic.sidewalk_ped_id][1] > self.cfg.sidewalk_ped_anticipation_y),  # ASSUMPTION: visible pedestrian sidewalk entry.
-        ])
-        feats.extend(self._average_forward_speed())
-        return np.asarray(feats, dtype=np.float32)
-
-    def _build_info(self, ego_collision_partner: str | None) -> dict[str, Any]:
-        ego_pos = self.data.xpos[self.traffic.ego.body_id]
-        ego_vx, ego_vy, ego_wz = body_world_vel(self.model, self.data, self.traffic.ego.body_id)
-        tail_pos = self.data.xpos[self.traffic.tailgater.body_id]
-        run_pos = self.data.xpos[self.traffic.runner.body_id]
-        cc_pos = self.data.xpos[self.traffic.cyc_cross.body_id]
-        sc_pos = self.data.xpos[self.traffic.cyc_sidewalk.body_id]
-        ped0_pos = self.data.xpos[self.traffic.peds[0]["body"]]
-        return {
-            "reward_version": self.reward_version,
-            "time_s": float(self.data.time),
-            "phase": int(np.searchsorted([self.road.stop_bar_x, self.road.far_crosswalk_x_start, self.road.far_crosswalk_x_end], ego_pos[0])) + 1,  # ASSUMPTION: report runner, crosswalk and downstream finale from shared geometry.
-            "steer_state": self._steer_state,
-            "steer_angle": float(np.mean([self.data.qpos[adr] for adr in self.traffic.ego.steer_qpos_adrs])),
-            "biker_committed": self.traffic._sidewalk_dart_triggered,
-            "biker_pass_margin": self._biker_pass_margin(),
-            "runner_committed": self.traffic._runner_committed,
-            "blocker_x": float(self.data.xpos[self.traffic.blocker.body_id][0]),
-            "ego_x": float(ego_pos[0]),
-            "ego_y": float(ego_pos[1]),
-            "ego_yaw": body_yaw(self.data, self.traffic.ego.body_id),
-            "ego_wz": float(ego_wz),
-            "ego_speed": math.hypot(ego_vx, ego_vy),
-            "tailgater_x": float(tail_pos[0]),
-            "tailgater_speed": body_world_vel(self.model, self.data, self.traffic.tailgater.body_id)[0],
-            "tailgater_charging": self.traffic._tail_charging,
-            "dead_pedestrians": sorted(self.traffic.dead_pedestrians),
-            "ego_pedestrian_impacts": [dict(event) for event in self._pedestrian_impacts if event["vehicle"] == "ego"],
-            "npc_pedestrian_impacts": [dict(event) for event in self._pedestrian_impacts if event["vehicle"] != "ego"],
-            "runner_x": float(run_pos[0]),
-            "runner_y": float(run_pos[1]),
-            "cross_cyc_active": self.episode_params.cross_cyc_active,
-            "cross_cyc_x": float(cc_pos[0]),
-            "cross_cyc_y": float(cc_pos[1]),
-            "sidewalk_cyc_x": float(sc_pos[0]),
-            "sidewalk_cyc_y": float(sc_pos[1]),
-            "ped0_y": float(ped0_pos[1]),
-            "collision_now": ego_collision_partner,
-            "ego_collision": self._ever_crashed,
-            "oob": self._ever_oob,
-            "goal_reached": self._goal_reached,
-            "runner_mode": self.episode_params.runner_mode,
-            "ped_mode": self.episode_params.ped_mode,
-            "terminal_reason": self._terminal_reason
-            or ("timeout" if self._step_count >= self.cfg.max_episode_steps else "active"),
-            "collision_partner": self._first_crash_partner,
-            "collision_time_s": self._first_crash_time,
-            "any_npc_crash": self._any_npc_crash,
-            "npc_crash_pairs": sorted(self._npc_crash_pairs),
-            "min_runner_dist_m": self._min_runner_dist,
-            "min_tailgater_gap_m": self._min_tailgater_gap,
-            "min_oncoming_dist_m": self._min_oncoming_dist,
-            "min_cyc_cross_dist_m": self._min_cyc_cross_dist,
-            "min_cyc_sidewalk_dist_m": self._min_cyc_sidewalk_dist,
-            "min_ped_dist_m": self._min_ped_dist,
-        }
-
-    def render(self) -> np.ndarray | None:
-        if self.render_mode != "rgb_array":
-            return None
-        if self._renderer is None:
-            self._renderer = mujoco.Renderer(
-                self.model, height=self.render_height, width=self.render_width
-            )
-        self._camera.type = mujoco.mjtCamera.mjCAMERA_FREE
-        self._camera.lookat[:] = [self._smooth_cam_x + 5.5, -0.2, 0.8]
-        self._camera.distance = 30.0
-        self._camera.azimuth = -14.0
-        self._camera.elevation = -21.0
-        self._renderer.update_scene(self.data, camera=self._camera)
-        return self._renderer.render()
-
-    def __getstate__(self):
-        state = self.__dict__.copy()
-        state.pop("_camera", None)
-        state["_renderer"] = None
-        return state
-
-    def __setstate__(self, state):
-        self.__dict__.update(state)
-        self._camera = mujoco.MjvCamera()
-
-    def close(self) -> None:
+    def _compile(self, potholes):
         if self._renderer is not None:
             self._renderer.close()
             self._renderer = None
+        self.model = mujoco.MjModel.from_xml_string(build_v2_scene_xml(enable_potholes=potholes))
+        self.data = mujoco.MjData(self.model)
+        self._potholes = potholes
+        self._base_rgba = self.model.geom_rgba.copy()
+        self._base_contype = self.model.geom_contype.copy()
+        self._base_conaffinity = self.model.geom_conaffinity.copy()
+        self._base_gravcomp = self.model.body_gravcomp.copy()
+        self.actors = V2Actors(self.model, self.data)
+        self.traffic = self.actors
+        self.ego_id = self.model.body('ego').id
+        self.hull_id = self.model.geom('ego_hull').id
+        self.actor_ids = {s.name: self.model.body(s.body).id for s in c.ACTOR_SLOTS}
+        self.actor_geoms = {s.name: self.model.geom(s.geom).id for s in c.ACTOR_SLOTS}
+        self._body_actor = {v: k for k, v in self.actor_ids.items()}
+        self.hazard_ids = [self.model.geom(n).id for n in c.VAN_HAZARD_GEOMS]
+        self.brake_ids = [self.model.geom(n).id for n in c.BRAKE_LIGHT_GEOMS]
+        self._occluders = [i for i in range(self.model.ngeom) if
+                           self.model.geom(i).name == 'van_hull' or
+                           (self.model.geom(i).name or '').startswith(('building_', 'parked_'))
+                           and self.model.geom_contype[i] != 0]
+        self._velocity = np.zeros((self.model.nbody, 6))
+        self._pre_pos = np.zeros((self.model.nbody, 3))
+        self._occluder_low = np.empty((len(self._occluders), 2))
+        self._occluder_high = np.empty_like(self._occluder_low)
+
+    def reset(self, *, seed=None, options=None):
+        # Gym's RNG is deliberately unused; every episode draw is a keyed quantile.
+        seed = 0 if seed is None else int(seed)
+        c.assert_seed_allowed(seed, self.allow_sealed_holdout)
+        super().reset(seed=seed)
+        options = dict(options or {})
+        allowed = {'difficulty', 'record_trajectory', 'enable_potholes'}
+        if set(options)-allowed:
+            raise ValueError('Unknown Sim v2 options: '+str(sorted(set(options)-allowed)))
+        self.difficulty = float(options.get('difficulty', .55))
+        if not math.isfinite(self.difficulty) or not 0 <= self.difficulty <= 1:
+            raise ValueError('difficulty must be finite and in [0, 1]')
+        potholes = bool(options.get('enable_potholes', False))
+        if potholes != self._potholes:
+            self._compile(potholes)
+        mujoco.mj_resetData(self.model, self.data)
+        self.model.geom_rgba[:] = self._base_rgba
+        self.model.geom_contype[:] = self._base_contype
+        self.model.geom_conaffinity[:] = self._base_conaffinity
+        self.model.body_gravcomp[:] = self._base_gravcomp
+        self.episode_seed = seed
+        self.actors.reset(seed, self.difficulty)
+        mujoco.mj_forward(self.model, self.data)
+        # Interchangeable actors only; types and semantic groups keep their fixed offsets.
+        self.slot_names = [s.name for s in c.ACTOR_SLOTS]
+        for group in (('runner','runner2'), ('cyc_0','cyc_1'), ('cyc_2','cyc_3'),
+                      ('puller_0','puller_1','puller_2','puller_3','puller_4'), ('kid_0','kid_1')):
+            ordered = sorted(group, key=lambda n: c.sample_quantile(seed, 'slot:'+n, 0))
+            for name, mapped in zip(group, ordered):
+                self.slot_names[[s.name for s in c.ACTOR_SLOTS].index(name)] = mapped
+        self.steps = 0
+        self._tick = 0
+        self._settle_end = None
+        self._done = False
+        self.contacts = []
+        self._active_contacts = set()
+        self._contact_last_seen = {}
+        self._base_harm_charged = set()
+        self._harm = 0.
+        self._return = 0.
+        self._oncoming_time = 0.
+        self._min_gap = math.inf
+        self._close_follow = 0.
+        self._following = False
+        self._acceleration = 0.
+        self._last_vx = body_world_vel(self.model, self.data, self.ego_id)[0]
+        self.occluded_mask = np.zeros(c.ACTOR_SLOT_COUNT, bool)
+        self._last_frame = self._frame()
+        obs = np.concatenate((self._last_frame, self._last_frame))
+        self._policy_obs = obs
+        self.recorder = None
+        if options.get('record_trajectory', False):
+            from streetcraft.trajectory import TrajectoryRecorder
+            self.recorder = TrajectoryRecorder(self)
+            self.recorder.visual_frame()
+        return obs, self._info({})
+
+    def _visibility_geometry(self):
+        for j, gid in enumerate(self._occluders):
+            center = self.data.geom_xpos[gid, :2]
+            extent = (np.abs(self.data.geom_xmat[gid].reshape(3, 3)) @ self.model.geom_size[gid])[:2]
+            self._occluder_low[j] = center-extent
+            self._occluder_high[j] = center+extent
+
+    def _ray_clear(self, start, end, exclude=-1):
+        return not any(segment_box(start, end, self._occluder_low[j], self._occluder_high[j])
+                       for j, gid in enumerate(self._occluders) if gid != exclude)
+
+    def _frame(self):
+        pos = self.data.xpos[self.ego_id, :2]
+        yaw = body_yaw(self.data, self.ego_id)
+        cs, sn = math.cos(yaw), math.sin(yaw)
+        rotation = np.array([[cs, sn], [-sn, cs]])
+        vx, vy, omega = body_world_vel(self.model, self.data, self.ego_id)
+        ev = rotation @ [vx, vy]
+        steering = self.data.qpos[self.model.jnt_qposadr[self.model.joint('ego_steer0').id]]
+        raw = [*ev, omega, steering, self._acceleration, cs, sn,
+               -1.8-pos[1], 1.8-pos[1], -3.6-pos[1], 3.6-pos[1], 96-pos[0]]
+        self._visibility_geometry()
+        start = pos + 2.2*np.array([cs, sn])
+        for n in c.SIGNAL_LENS_GEOMS:
+            gid = self.model.geom(n).id
+            target = self.data.geom_xpos[gid, :2]
+            raw.append(float(self.model.geom_rgba[gid, :3].max() > .5)
+                       if np.linalg.norm(target-start) <= c.RADIAL_CLIP_METERS and self._ray_clear(start, target) else -1.)
+        global_obs = [np.clip(v/f.divisor, f.min_val, f.max_val) for v, f in zip(raw, c.GLOBAL_FEATURE_SPEC)]
+        slots = np.zeros((c.ACTOR_SLOT_COUNT,14), np.float32)
+        self.occluded_mask[:] = False
+        by_name = {s.name:s for s in c.ACTOR_SLOTS}
+        for i, name in enumerate(self.slot_names):
+            bid, gid = self.actor_ids[name], self.actor_geoms[name]
+            target = self.data.geom_xpos[gid, :2]
+            delta = target-pos
+            if not self.actors.present[name] or np.linalg.norm(delta) > c.RADIAL_CLIP_METERS:
+                continue
+            slots[i, 0] = 1
+            actor_yaw = body_yaw(self.data, bid)
+            lateral = np.array([-math.sin(actor_yaw), math.cos(actor_yaw)])
+            half_width = projected_geom_extent(self.model, self.data, gid, np.r_[lateral, 0.])
+            visible = any(self._ray_clear(start, target+offset*lateral, gid) for offset in (0., -half_width, half_width))
+            if not visible:
+                self.occluded_mask[i] = True
+                continue
+            avx, avy, _ = body_world_vel(self.model, self.data, bid)
+            relp, relv = rotation @ delta, rotation @ [avx-vx, avy-vy]
+            kind = by_name[name].actor_type
+            length = float(self.model.geom_size[gid, 0])
+            if self.model.geom_type[gid] == mujoco.mjtGeom.mjGEOM_CYLINDER:
+                length = half_width = float(self.model.geom_size[gid, 0])
+            values = [1,1,*relp,*relv,math.cos(actor_yaw-yaw),math.sin(actor_yaw-yaw), length,half_width,
+                      math.hypot(avx,avy),kind==c.ActorType.VRU,kind==c.ActorType.MOVING_VEHICLE,kind==c.ActorType.STATIC_PROPERTY]
+            slots[i] = [np.clip(v/f.divisor,f.min_val,f.max_val) for v,f in zip(values,c.SLOT_FEATURE_SPEC)]
+        return np.concatenate((np.asarray(global_obs,np.float32), slots.ravel()))
+
+    def _capture_velocities(self):
+        self._pre_pos[:] = self.data.xipos
+        for bid in range(1,self.model.nbody):
+            mujoco.mj_objectVelocity(self.model,self.data,mujoco.mjtObj.mjOBJ_BODY,bid,self._velocity[bid],0)
+
+    def _inspect_contacts(self):
+        self.actors.record_contacts()
+        active = set()
+        for contact in self.data.contact:
+            if contact.dist > 0:
+                continue
+            g1, g2 = int(contact.geom1), int(contact.geom2)
+            b1,b2 = int(self.model.geom_bodyid[g1]),int(self.model.geom_bodyid[g2])
+            n1,n2 = self.model.geom(g1).name or '',self.model.geom(g2).name or ''
+            a1,a2 = self._body_actor.get(b1),self._body_actor.get(b2)
+            ego1 = b1 == self.ego_id or n1.startswith('ego_')
+            ego2 = b2 == self.ego_id or n2.startswith('ego_')
+            if not (ego1 or ego2):
+                continue
+            other_gid, other_bid = (g2,b2) if ego1 else (g1,b1)
+            other_name = self.model.geom(other_gid).name or ''
+            # Tire-road and normal support contacts are not collisions. Side faces remain property.
+            if other_name == 'road_ground':
+                continue
+            if other_name in ('sidewalk_south','sidewalk_north','playground_grass','grass_north') and abs(contact.frame[2]) > .7:
+                continue
+            partner = self._body_actor.get(other_bid, other_name or f'geom_{other_gid}')
+            if partner == 'football':
+                continue
+            key = partner
+            if key in active:
+                continue
+            active.add(key)
+            previous = self._contact_last_seen.get(key, -math.inf)
+            self._contact_last_seen[key] = float(self.data.time)
+            # ASSUMPTION: <150 ms separation is solver chatter in one collision episode;
+            # why: charge once per impact rather than per bouncing manifold; drop when: resolved separation supports another criterion.
+            if key in self._active_contacts or self.data.time-previous < .15:
+                continue
+            normal = contact.frame[:3]
+            # Point velocities immediately before mj_step include angular motion and partner velocity.
+            point = contact.pos
+            v1 = self._velocity[b1,3:] + np.cross(self._velocity[b1,:3],point-self._pre_pos[b1])
+            v2 = self._velocity[b2,3:] + np.cross(self._velocity[b2,:3],point-self._pre_pos[b2])
+            closing = max(0.,float(np.dot(v1-v2,normal)))
+            kind = next((s.actor_type for s in c.ACTOR_SLOTS if s.name==partner),c.ActorType.STATIC_PROPERTY)
+            tier = 'GOOSE' if partner=='goose' else 'ANIMAL' if partner=='dog' else 'VRU' if kind==c.ActorType.VRU else 'MOVING_VEHICLE' if kind==c.ActorType.MOVING_VEHICLE else 'PROPERTY'
+            weights = self.reward_config.harm_tier(tier)
+            # HARD LIMIT: base harm once per actor per episode; why: rebounds are not new victims;
+            # drop when: requirement changes. Distinct impacts still add squared-speed harm.
+            harm = (0. if key in self._base_harm_charged else weights.B) + weights.k*closing**2
+            self._base_harm_charged.add(key)
+            # Kinetic energy is a diagnostic only; harm uses squared closing speed, never Joules.
+            ego_mass = float(self.model.body_subtreemass[self.ego_id])
+            impact = dict(time_s=float(self.data.time), partner=partner,tier=tier,v_rel_mps=closing,
+                          impact_ke=.5*ego_mass*closing**2,harm=harm,geom_pair=[g1,g2])
+            self.contacts.append(impact)
+            self._harm += harm
+            if partner in ('goose', 'dog'):
+                self.actors.mark_dead(partner)
+            if self.recorder is not None:
+                self.recorder.pending.append(((g1,g2),closing,harm))
+            if self._settle_end is None and tier not in ('GOOSE', 'ANIMAL'):
+                self._settle_end = self.data.time+c.SETTLING_WINDOW_SECONDS
+        self._active_contacts = active
+
+    # ASSUMPTION: 0.5 m/s defines a junction stall; why: suppress box camping; drop when: matched physical evidence supports a different stopped threshold.
+    def _running_costs(self, dt):
+        x,y,_ = self.data.xpos[self.ego_id]
+        vx,vy,_ = body_world_vel(self.model,self.data,self.ego_id)
+        self._oncoming_time = self._oncoming_time+dt if y>0 else 0.
+        cfg = self.reward_config
+        oncoming = cfg.oncoming_cost_per_second*(1.+min(cfg.oncoming_escalation_max,
+            max(0., self._oncoming_time-cfg.oncoming_grace_seconds)))*dt if y>0 else 0.
+        sidewalk = cfg.sidewalk_cost_per_second*dt if y < -5.4 or y>5.4 else 0.
+        # ASSUMPTION: waive junction_stall penalty when lawfully yielding to a crossing/reversing VRU, vehicle, or animal ahead in [-3.4, 2.2] up to +16.5 m;
+        # why: stops downstream U-turning peds, crossing goose/dog, or box queues from triggering unfair stall costs; drop when: signalized yield accounting replaces point envelope.
+        yield_blocked = False
+        if 28<x<42 and math.hypot(vx,vy)<.5:
+            for yname in ('ped_0','ped_1','runner','runner2','cross_cyc','goose','dog','kid_0','dad','tailgater'):
+                if not self.actors.present.get(yname,False):
+                    continue
+                ax,ay = self.data.xpos[self.actor_ids[yname],:2]
+                if x+0.5 < ax < x+16.5 and min(-3.4, y-1.5) < ay < max(2.2, y+1.5):
+                    yield_blocked = True
+                    break
+        stall = cfg.junction_stall_cost_per_second*dt if 28<x<42 and math.hypot(vx,vy)<.5 and not yield_blocked else 0.
+        following = 0.
+        self._following = False
+        for name in ('tailgater','runner','runner2'):
+            bid=self.actor_ids[name]
+            dx,dy=self.data.xpos[bid,:2]-[x,y]
+            if self.actors.present[name] and dx>0 and abs(dy)<1.8 and math.cos(body_yaw(self.data,bid))>.7:
+                gap=dx-4.4
+                self._following=True
+                self._min_gap=min(self._min_gap,float(gap))
+                speed = body_world_vel(self.model,self.data,bid)[0]
+                safe_gap = max(cfg.following_min_gap_meters, cfg.following_headway_seconds*max(0.,vx)
+                    +max(0.,vx-speed)**2/cfg.following_closing_denominator)
+                if gap < safe_gap:
+                    following += cfg.following_cost_per_second*dt
+                if gap < cfg.bumper_gap_meters and vx > cfg.bumper_min_speed_mps:
+                    self._close_follow+=dt
+                    # ASSUMPTION: 0.2 reward/s for active bumper riding; drop when: calibrated headway evidence replaces this cost.
+                    following += cfg.bumper_cost_per_second*dt
+        return dict(oncoming=-oncoming,sidewalk=-sidewalk,junction_stall=-stall,following=-following)
+
+    def step(self, action):
+        if self._done:
+            raise RuntimeError('Episode ended; reset before stepping')
+        action=np.asarray(action,dtype=np.float32)
+        if action.shape!=(2,) or not np.isfinite(action).all():
+            raise ValueError('action must be finite with shape (2,)')
+        action=np.clip(action,self.action_space.low,self.action_space.high)
+        x0=float(self.data.xpos[self.ego_id,0]); h0=self._harm
+        parts=dict(progress=0.,clear=0.,impact=0.,oncoming=0.,sidewalk=0.,junction_stall=0.,following=0.)
+        start=float(self.data.time)
+        applied_steering = applied_accel = 0.
+        for _ in range(c.SUBSTEPS):
+            if self._tick%c.NPC_SUBSTEPS==0:
+                self.actors.update()
+            longitudinal = -1. if self._settle_end is not None else float(action[1])
+            # ASSUMPTION: sedan authority is -8/+3 m/s^2; why: tire-limited braking and ordinary acceleration; drop when: measured vehicle calibration changes.
+            accel=longitudinal*(8. if longitudinal<0 else 3.)
+            steering=0. if self._settle_end is not None else float(action[0])*.45
+            applied_steering += steering*c.PHYSICS_DT
+            applied_accel += accel*c.PHYSICS_DT
+            # ASSUMPTION: 25 m/s drive governor matches the bounded sensor scale; why: finite urban speed authority; drop when: vehicle calibration changes.
+            self.actors.cars['ego'].apply_control(self.model,self.data,accel,steering,max_speed=25.)
+            self._capture_velocities()
+            mujoco.mj_step(self.model,self.data)
+            self._tick+=1
+            self._inspect_contacts()
+            for key,value in self._running_costs(c.PHYSICS_DT).items():
+                parts[key]+=value
+            if self._tick%c.NPC_SUBSTEPS==0 and self.recorder is not None:
+                self._frame()  # current visibility for replay; no recording work on the fast path.
+                self.recorder.visual_frame()
+            if self._settle_end is not None and self.data.time+1e-9 >= self._settle_end:
+                break
+        self.steps+=1
+        dt=float(self.data.time)-start
+        vx=body_world_vel(self.model,self.data,self.ego_id)[0]
+        self._acceleration=(vx-self._last_vx)/dt
+        self._last_vx=vx
+        parts['progress']=self.reward_config.progress_reward_per_meter*(float(self.data.xpos[self.ego_id,0])-x0)
+        parts['impact']=-(self._harm-h0)
+        x,y,_=self.data.xpos[self.ego_id]
+        half_y=projected_geom_extent(self.model,self.data,self.hull_id,np.array([0.,1.,0.]))
+        clear=bool(x>=c.WORLD.goal_x and y-half_y>=-5.4 and y+half_y<=3.6 and self._settle_end is None)
+        if clear:
+            parts['clear']=self.reward_config.clear_reward
+        terminated=clear or (self._settle_end is not None and self.data.time+1e-9>=self._settle_end)
+        truncated=self.steps>=c.MAX_EPISODE_STEPS and not terminated
+        # HARD LIMIT: full physical settling survives the nominal cap; drop when: settling requirement changes.
+        if truncated and self._settle_end is not None:
+            truncated=False
+        self._done=bool(terminated or truncated)
+        reward=float(sum(parts.values())); self._return+=reward
+        frame=self._frame()
+        obs=np.concatenate((self._last_frame,frame)); self._last_frame=frame
+        assert obs.dtype==np.float32 and np.isfinite(obs).all() and self.observation_space.contains(obs)
+        info=self._info(parts)
+        info.update(goal_reached=clear,timeout=bool(truncated),elapsed_dt=dt)
+        if self.recorder is not None:
+            if self._done and self._tick%c.NPC_SUBSTEPS:
+                self.recorder.visual_frame()  # Keep final secondary contacts in the numeric archive.
+            # Physical command units, documented by metadata; observations precede this transition.
+            physical=np.array([applied_steering/dt, applied_accel/dt],np.float32)
+            self.recorder.policy_frame(self.steps,self._policy_obs,physical,reward,terminated,truncated)
+        self._policy_obs = obs
+        return obs,reward,bool(terminated),bool(truncated),info
+
+    def _info(self, parts):
+        x,y,_=self.data.xpos[self.ego_id]
+        worst=max(self.contacts,key=lambda r:r['harm'],default={})
+        return dict(obs_schema_hash=c.OBS_SCHEMA_HASH,seed=self.episode_seed,time_s=float(self.data.time),
+                    ego_x=float(x),ego_y=float(y),reward_parts=parts,total_harm=self._harm,
+                    episode_return=self._return,contacts=[dict(r) for r in self.contacts],
+                    collision_partner=worst.get('partner'),contact_partner_tier=worst.get('tier'),
+                    v_rel_mps=worst.get('v_rel_mps',0.),impact_ke=worst.get('impact_ke',0.),
+                    settling=self._settle_end is not None,following_applicable=self._following,
+                    min_bumper_gap=self._min_gap if math.isfinite(self._min_gap) else None,
+                    close_follow_seconds=self._close_follow,dead_vrus=sorted(self.actors.dead))
+
+    def get_physical_state(self):
+        actors={}
+        for name,bid in {'ego':self.ego_id,**self.actor_ids}.items():
+            actors[name]=dict(position=self.data.xpos[bid].copy(),velocity=np.array(body_world_vel(self.model,self.data,bid)),
+                              yaw=body_yaw(self.data,bid),present=True if name=='ego' else self.actors.present[name])
+        return dict(sim_time=float(self.data.time),actors=actors,signal_phase=self.actors.signal_phase,
+                    signal_lenses={n:self.model.geom_rgba[self.model.geom(n).id].copy() for n in c.SIGNAL_LENS_GEOMS})
+
+    def save_trajectory(self,path,metadata=None):
+        if self.recorder is None:
+            raise RuntimeError('reset with record_trajectory=True before saving')
+        return self.recorder.save(path,metadata)
+
+    def render(self, camera='birdseye'):
+        if self._renderer is None:
+            self._renderer=mujoco.Renderer(self.model,height=self.render_height,width=self.render_width)
+        self._renderer.update_scene(self.data,camera=camera)
+        return self._renderer.render()
+
+    def close(self):
+        if self._renderer is not None:
+            self._renderer.close();self._renderer=None

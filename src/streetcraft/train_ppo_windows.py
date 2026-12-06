@@ -1,6 +1,7 @@
 """Windows SB3 training with resumable checkpoints and bounded file-lock retries.
 
-Uses the same learning, evaluation, and checkpoint format as train_ppo. File
+Uses the legacy simulator with opt-in versioned rewards and the original
+Windows pickle checkpoint format. Native Sim v2 uses a separate learner. File
 flushes use writable handles; directory fsync is omitted on Windows. Temporary
 Windows access/sharing violations during publication are retried for 10 seconds.
 """
@@ -26,8 +27,8 @@ from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
 from streetcraft import rewards
 from streetcraft.config import ScenarioConfig
-from streetcraft.env import UrbanStreetEnv
-from streetcraft.video import record_scenario
+from streetcraft.legacy.env import UrbanStreetEnv
+from streetcraft.legacy.video import record_scenario
 
 CASES = tuple((p, c, d, b) for p in ("ns", "sn") for c, d in ((True, 1), (True, -1), (False, 0)) for b in ((False, True) if p == "sn" else (False,)))  # HARD LIMIT: explicit mode matrix, no obsolete runner labels.
 
@@ -52,7 +53,8 @@ def case_options(index):
 
 def make_env_fn(seed=0, randomize=True):
     def build():
-        env = UrbanStreetEnv(config=ScenarioConfig(randomize=randomize))
+        env = UrbanStreetEnv(config=ScenarioConfig(randomize=randomize),
+                             reward_version=rewards.ACTIVE_REWARD_VERSION)
         env.reset(seed=seed)
         return env
     return build
@@ -71,7 +73,7 @@ def make_rl_policy_fn(model, vec_norm):
 
 
 def evaluate_policy(model, vec_norm, seeds, randomize=True, stratified=True, ood_stress=False):
-    env = UrbanStreetEnv(randomize=randomize)
+    env = UrbanStreetEnv(randomize=randomize, reward_version=rewards.ACTIVE_REWARD_VERSION)
     policy = make_rl_policy_fn(model, vec_norm)
     rows = []
     try:
@@ -135,8 +137,9 @@ def evaluate_policy(model, vec_norm, seeds, randomize=True, stratified=True, ood
 
 def source_digest():
     digest = hashlib.sha256()
-    for path in sorted(Path(__file__).parent.glob('*.py')):
-        digest.update(path.name.encode())
+    source_root = Path(__file__).parent
+    for path in sorted(source_root.rglob('*.py')):
+        digest.update(path.relative_to(source_root).as_posix().encode())
         digest.update(path.read_bytes())
     return digest.hexdigest()
 
@@ -400,7 +403,8 @@ def main():
                     selected.append(clears[0])
                 for row in selected:
                     name=f"sac_seed_{row['seed']}_{row['reason']}.mp4"
-                    record_scenario(policy,args.video_dir/name,seed=row['seed'],options=row['options'])
+                    record_scenario(policy,args.video_dir/name,seed=row['seed'],options=row['options'],
+                                    reward_version=rewards.ACTIVE_REWARD_VERSION)
             print(json.dumps(report,indent=2))
         finally:
             norm.close()

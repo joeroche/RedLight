@@ -6,12 +6,17 @@ from unittest.mock import patch
 
 import numpy as np
 
-from streetcraft import ScenarioConfig, UrbanStreetEnv, rewards
+from streetcraft import UrbanStreetEnv, rewards
+from streetcraft.config import ScenarioConfig
+from streetcraft.v2_contract import RewardConfig
 
 
 class RewardTests(unittest.TestCase):
     def setUp(self):
-        self.config = ScenarioConfig()
+        # HARD LIMIT: why: retain the upstream reward fixture independently of later legacy defaults; drop when: this archived reward contract changes.
+        self.config = ScenarioConfig(steer_delta_coef=0.025,
+            off_lane_cost_per_meter_second=0.05,low_speed_cost_per_second=0.10,
+            low_speed_threshold=4.0)
         self.context = rewards.RewardContext(
             dx=0.2, steer_error_sq=0.16, throttle_delta=0.5,
             outside_lane_distance=1.5, dt=0.02,
@@ -75,20 +80,56 @@ class RewardTests(unittest.TestCase):
                         average_forward_speed=speed, speed_window_coverage=coverage), self.config)
                     self.assertAlmostEqual(parts["low_speed"], multiplier * base["low_speed"])
 
-    def test_new_versions_select_real_environment_rewards(self):
-        for version, penalty in ((2, -16.0), (3, -12.0), (4, -12.0)):
+    def test_legacy_selector_does_not_change_native_v2(self):
+        outcomes = []
+        for version in (1, 2, 3, 4, 999):
             with self.subTest(version=version), patch.object(rewards, "ACTIVE_REWARD_VERSION", version):
-                env = UrbanStreetEnv(config=ScenarioConfig(randomize=False, max_episode_steps=1))
+                env = UrbanStreetEnv(reward_config=RewardConfig())
                 try:
-                    env.reset(seed=0)
-                    _, reward, terminated, truncated, info = env.step(np.zeros(2))
-                    self.assertEqual(info["reward_version"], version)
-                    self.assertEqual(info["reward_parts"]["terminal"], penalty)
-                    self.assertAlmostEqual(reward, sum(info["reward_parts"].values()))
-                    self.assertTrue(terminated)
-                    self.assertFalse(truncated)
+                    obs, _ = env.reset(seed=6000,options={"difficulty": 0.2})
+                    self.assertEqual(env.reward_config,RewardConfig())
+                    following,reward,terminated,truncated,info = env.step(np.zeros(2))
+                    outcomes.append((obs,following,reward,terminated,truncated,info["total_harm"]))
                 finally:
                     env.close()
+        for outcome in outcomes[1:]:
+            np.testing.assert_array_equal(outcome[0],outcomes[0][0])
+            np.testing.assert_array_equal(outcome[1],outcomes[0][1])
+            self.assertEqual(outcome[2:],outcomes[0][2:])
+
+    def test_constant_can_select_registered_standalone_reward(self):
+        def alternate_reward(context, config):
+            self.assertTrue(context.timeout)
+            return 123.0, {"custom": 123.0}
+        with patch.object(rewards,"ACTIVE_REWARD_VERSION",2), \
+                patch.dict(rewards.REWARD_FUNCTIONS,{2:alternate_reward}):
+            function = rewards.get_reward_function(rewards.ACTIVE_REWARD_VERSION)
+            self.assertEqual(function(replace(self.context,timeout=True),self.config),
+                             (123.0,{"custom":123.0}))
+
+    def test_unknown_legacy_helper_version_rejected(self):
+        with self.assertRaisesRegex(ValueError,"Unknown reward version 999"):
+            rewards.get_reward_function(999)
+
+    def test_windows_legacy_environment_opts_into_versioned_rewards(self):
+        from streetcraft.legacy.env import UrbanStreetEnv as LegacyEnv
+
+        for version in (2, 3, 4):
+            with self.subTest(version=version):
+                env = LegacyEnv(config=replace(self.config, randomize=False,
+                                              max_episode_steps=1), reward_version=version)
+                try:
+                    _, info = env.reset(seed=0)
+                    self.assertEqual(info['reward_version'], version)
+                    _, reward, terminated, truncated, info = env.step(np.zeros(2))
+                    penalty = -16.0 if version == 2 else -12.0
+                    self.assertEqual(info['reward_parts']['terminal'], penalty)
+                    self.assertAlmostEqual(reward, sum(info['reward_parts'].values()))
+                    self.assertFalse(terminated)
+                    self.assertTrue(truncated)
+                finally:
+                    env.close()
+
 
     def test_v4_stall_penalty_is_tenfold_v3_and_time_based(self):
         for speed in (-2.0, 0.0, 1.0, 2.0, 4.0, 8.0):
@@ -106,6 +147,7 @@ class RewardTests(unittest.TestCase):
             reward, _ = rewards.reward_v4(replace(context, dt=dt), self.config)
             self.assertAlmostEqual(reward / dt, -2.0)
 
+
     def test_v4_rewards_lane_progress_without_paying_for_parking_or_reversing(self):
         for dx in (-0.2, 0.0, 0.2):
             with self.subTest(dx=dx):
@@ -119,30 +161,6 @@ class RewardTests(unittest.TestCase):
                                        0.10 * dx + inside['low_speed'] - v3['low_speed'])
         self.assertIs(rewards.get_reward_function(4), rewards.reward_v4)
 
-    def test_constant_selects_registered_reward_and_preserves_deadline(self):
-        def alternate_reward(context, config):
-            self.assertTrue(context.timeout)
-            return 123.0, {"custom": 123.0}
-
-        with patch.object(rewards, "ACTIVE_REWARD_VERSION", 2), \
-                patch.dict(rewards.REWARD_FUNCTIONS, {2: alternate_reward}):
-            env = UrbanStreetEnv(config=ScenarioConfig(randomize=False, max_episode_steps=1))
-            try:
-                _, info = env.reset(seed=0)
-                self.assertEqual(info["reward_version"], 2)
-                _, reward, terminated, truncated, info = env.step(np.zeros(2))
-                self.assertEqual(reward, 123.0)
-                self.assertEqual(info["reward_parts"], {"custom": 123.0})
-                self.assertTrue(terminated)
-                self.assertFalse(truncated)
-                self.assertEqual(info["terminal_reason"], "timeout")
-            finally:
-                env.close()
-
-    def test_unknown_version_fails_when_environment_is_created(self):
-        with patch.object(rewards, "ACTIVE_REWARD_VERSION", 999):
-            with self.assertRaisesRegex(ValueError, "Unknown reward version 999"):
-                UrbanStreetEnv()
 
 
 if __name__ == "__main__":

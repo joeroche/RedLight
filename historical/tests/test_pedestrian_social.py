@@ -2,7 +2,7 @@
 import unittest
 import numpy as np
 from streetcraft import ScenarioConfig, UrbanStreetEnv
-from streetcraft.actors import pedestrian_social_speed
+from streetcraft.legacy.actors import pedestrian_social_speed
 
 
 def rollout(social, leader_speed, seconds=2.0):
@@ -61,8 +61,8 @@ class LaneIntervalCostTests(unittest.TestCase):
                 self.assertFalse(terminated)
                 if step < 99:
                     self.assertEqual(info['reward_parts']['low_speed'], 0.0)
-            self.assertAlmostEqual(info['reward_parts']['low_speed'], -0.002)  # HARD LIMIT: accepted 0.1 reward/s multiplied by 20 ms.
-            self.assertAlmostEqual(float(obs[-2]), 0.0, places=5)
-            self.assertEqual(float(obs[-1]), 1.0)
+            self.assertAlmostEqual(info['reward_parts']['low_speed'], -0.004)  # HARD LIMIT: configured 0.2 reward/s multiplied by 20 ms.
+            self.assertAlmostEqual(float(obs[84]), 0.0, places=5)
+            self.assertEqual(float(obs[85]), 1.0)
         finally:
             env.close()
