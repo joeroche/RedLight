@@ -1,0 +1,1 @@
+construction_cone_stripe = cone(0.103,0.079,0.09,segs=12,z0=0.23) | mat("construction_cone_stripe",color=(0.96, 0.95, 0.83, 1),roughness=0.68) | flat()

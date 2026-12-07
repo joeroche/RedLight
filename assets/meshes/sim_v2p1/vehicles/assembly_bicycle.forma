@@ -1,0 +1,12 @@
+# HARD LIMIT: why: Sim v2.1 meter, Z-up and pivot contract; drop when: requirement changes.
+bike_frame = cyl(0.025,0.44045431091090487,segs=8) | rot(0,87.39743779750019,0.0) | move(-0.34, 0.0, 0.35) | add(cyl(0.025,0.6161168720299744,segs=8) | rot(0,35.75388725443675,0.0) | move(-0.38, 0.0, 0.59)) | add(cyl(0.025,0.4866210024238576,segs=8) | rot(0,9.46232220802565,180.0) | move(-0.16, 0.0, 0.6)) | add(cyl(0.025,0.552268050859363,segs=8) | rot(0,84.8055710922652,0.0) | move(0.07499999999999998, 0.0, 0.865)) | add(cyl(0.025,0.6324555320336759,segs=8) | rot(0,55.30484646876604,0.0) | move(0.14, 0.0, 0.54)) | add(cyl(0.025,0.17720045146669355,segs=8) | rot(0,16.38954033403479,180.0) | move(0.375, 0.0, 0.8049999999999999)) | add(cyl(0.021,0.14,segs=8) | rot(0,0.0,0.0) | move(-0.2, 0.0, 0.9099999999999999)) | add(box(0.24, 0.14, 0.055) | move(-0.23, 0, 1.0)) | add(cyl(0.019,0.24,segs=8) | rot(0,90.0,90.0) | move(-0.12, 0.0, 0.36)) | mat("paint",color=(0.88, 0.29, 0.045),alpha=1,metallic=0.2,roughness=0.55)
+# HARD LIMIT: why: Sim v2.1 meter, Z-up and pivot contract; drop when: requirement changes.
+bike_fork_bars = cyl(0.019,0.412310562561766,segs=8) | rot(0,157.16634582208246,0.0) | move(0.08000000000000002, -0.045, -0.18999999999999997) | add(cyl(0.019,0.412310562561766,segs=8) | rot(0,157.16634582208246,0.0) | move(0.08000000000000002, 0.045, -0.18999999999999997)) | add(cyl(0.022,0.3080584360149873,segs=8) | rot(0,13.134022306396353,180.0) | move(-0.035, 0.0, 0.15)) | add(cyl(0.019,0.58,segs=8) | rot(0,90.0,90.0) | move(-0.07, 0.0, 0.3)) | mat("metal",color=(0.55, 0.62, 0.69),alpha=1,metallic=0.55,roughness=0.55) | move(.40,0,.72)
+# HARD LIMIT: why: Sim v2.1 meter, Z-up and pivot contract; drop when: requirement changes.
+_bike_wheel_tire = pipe(.34,.30,.06,segs=20) | rot(90,0,0) | mat("rubber",color=(0.035, 0.045, 0.06),alpha=1,metallic=0,roughness=0.55)
+bike_wheel_tire_0 = _bike_wheel_tire | move(-0.56, 0, 0.34)
+bike_wheel_tire_1 = _bike_wheel_tire | move(0.56, 0, 0.34)
+# HARD LIMIT: why: combined wheel <= 400 triangles; drop when: requirement changes.
+_bike_wheel_rim = pipe(0.3,0.265,0.04,segs=12) | rot(90,0,0) | add(cyl(.035,.05,segs=8,axis=y)) | add(box(0.26,.026,.018) | move(0.13,0,0) | rot(0,0,0)) | add(box(0.26,.026,.018) | move(0.13,0,0) | rot(0,120,0)) | add(box(0.26,.026,.018) | move(0.13,0,0) | rot(0,240,0)) | mat("metal",color=(0.55,0.62,0.69),metallic=.55)
+bike_wheel_rim_0 = _bike_wheel_rim | move(-0.56, 0, 0.34)
+bike_wheel_rim_1 = _bike_wheel_rim | move(0.56, 0, 0.34)

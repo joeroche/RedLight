@@ -1,0 +1,1 @@
+construction_cone = box(0.38,0.38,0.045,z0=0) | add(cone(0.15,0.025,0.48,segs=12,z0=0.04)) | mat("construction_cone",color=(1, 0.24, 0.025, 1),roughness=0.68) | flat()

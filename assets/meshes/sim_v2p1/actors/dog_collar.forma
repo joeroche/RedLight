@@ -1,0 +1,1 @@
+dog_collar = pipe(0.141,0.117,0.03,segs=12) | scale(0.9,1,1) | rot(0,90,0) | move(0.235,0,0.35) | mat("dog_collar",color=(0.04, 0.42, 0.64, 1),roughness=0.86) | flat()

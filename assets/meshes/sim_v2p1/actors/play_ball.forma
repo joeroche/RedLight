@@ -1,0 +1,1 @@
+play_ball = sphere(0.12,segs=10) | mat("play_ball",color=(0.96, 0.91, 0.73, 1),roughness=0.68) | flat()
