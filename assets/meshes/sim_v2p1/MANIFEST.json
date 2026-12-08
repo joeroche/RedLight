@@ -1,0 +1,6159 @@
+{
+  "schema_version": "sim_v2p1_manifest_v1",
+  "units": "m",
+  "frame": "+X forward, +Y left, +Z up",
+  "total_obj_count": 109,
+  "vehicles_obj_count": 31,
+  "actors_obj_count": 78,
+  "combined_mujoco_check": {
+    "mujoco_version": "4.0.1",
+    "meshes_loaded": 109,
+    "warnings": 0,
+    "mj_forward_ok": true
+  },
+  "assets": [
+    {
+      "name": "bike_fork_bars",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/bike_fork_bars.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/bike_fork_bars.forma",
+      "tris": 140,
+      "verts": 76,
+      "aabb_min": [
+        -0.091425,
+        -0.29,
+        -0.387373
+      ],
+      "aabb_max": [
+        0.177511,
+        0.29,
+        0.319
+      ],
+      "rgba": [
+        0.55,
+        0.62,
+        0.69,
+        1
+      ],
+      "material_kind": "metal",
+      "pivot": [
+        0.4,
+        0,
+        0.72
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "1fa7520c77bf0d6f293ef7a9496ccc8c12e951d7b98c5525e1da4a31b2ba0510",
+      "source_sha256": "975d4a5c04d5c1ae744c6f5a6ec9fbfddad3be21370c10522067da208400220c",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 3
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "bike_frame",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/bike_frame.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/bike_frame.forma",
+      "tris": 270,
+      "verts": 133,
+      "aabb_min": [
+        -0.580288,
+        -0.12,
+        0.315026
+      ],
+      "aabb_max": [
+        0.423984,
+        0.12,
+        1.0275
+      ],
+      "rgba": [
+        0.88,
+        0.29,
+        0.045,
+        1
+      ],
+      "material_kind": "paint",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "5f0f369d6c8db28dca039b27176cbb18cab686403f544ef1f01fa6b0c528206c",
+      "source_sha256": "12bdc4d6bbc8e4f9ef599c84c84d20b72ea13175254ec58241b3ef400da90a00",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 1
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "bike_wheel_rim",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/bike_wheel_rim.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/bike_wheel_rim.forma",
+      "tris": 176,
+      "verts": 90,
+      "aabb_min": [
+        -0.3,
+        -0.025,
+        -0.3
+      ],
+      "aabb_max": [
+        0.3,
+        0.025,
+        0.3
+      ],
+      "rgba": [
+        0.55,
+        0.62,
+        0.69,
+        1
+      ],
+      "material_kind": "metal",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "431cb26d7cdbfdf72e3cf7032cff2acee5d94cfd25f10ebef34169960030dbdb",
+      "source_sha256": "601e2be823066fa4f3bfb06e966a079e096c80ebceb2e16c8d20e8db89d26209",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 2
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "bike_wheel_tire",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/bike_wheel_tire.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/bike_wheel_tire.forma",
+      "tris": 160,
+      "verts": 80,
+      "aabb_min": [
+        -0.34,
+        -0.03,
+        -0.34
+      ],
+      "aabb_max": [
+        0.34,
+        0.03,
+        0.34
+      ],
+      "rgba": [
+        0.035,
+        0.045,
+        0.06,
+        1
+      ],
+      "material_kind": "rubber",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "bf456103d8c6b03f2c75866622daf9a6d917a426cbc4f567c23283b3b1a06b73",
+      "source_sha256": "3f7c6754903740aa33492ebb6fe24f872477ac75e387f3f8c951b00812dd015a",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 1
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "ego_chassis",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/ego_chassis.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/ego_chassis.forma",
+      "tris": 536,
+      "verts": 278,
+      "aabb_min": [
+        -2.18,
+        -0.89,
+        0.17
+      ],
+      "aabb_max": [
+        2.18,
+        0.89,
+        1.4875
+      ],
+      "rgba": [
+        0.035,
+        0.24,
+        0.72,
+        1
+      ],
+      "material_kind": "paint",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "a1be1e671e88225b99a37116979268022c734ff4703ee167c44023638d1364a9",
+      "source_sha256": "595c92fa12626a43fe97f0952239cdb61ecc92af10504620448e3fcd25236b86",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 7
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "ego_glass",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/ego_glass.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/ego_glass.forma",
+      "tris": 72,
+      "verts": 48,
+      "aabb_min": [
+        -1.126587,
+        -0.752,
+        0.876372
+      ],
+      "aabb_max": [
+        1.265986,
+        0.752,
+        1.378628
+      ],
+      "rgba": [
+        0.2,
+        0.4,
+        0.53,
+        0.28
+      ],
+      "material_kind": "glass",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "9052b3110c01a94ef72a8252bcdeef26967936a75523ba3b027e680cc281107d",
+      "source_sha256": "7d3317bbd5a473b0d1c5c03aa7c5ef21f0d095d7a1af2d2e708acc7ebb2c4f0f",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 6
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "ego_headlamps",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/ego_headlamps.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/ego_headlamps.forma",
+      "tris": 24,
+      "verts": 16,
+      "aabb_min": [
+        2.1275,
+        -0.73,
+        0.5825
+      ],
+      "aabb_max": [
+        2.1725,
+        0.73,
+        0.6575
+      ],
+      "rgba": [
+        0.88,
+        0.94,
+        1,
+        1
+      ],
+      "material_kind": "emissive",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "83eab515c16c064d22b903a75c6d6a6ab7be0ae52c1bd1c9ef46e31fddb9b322",
+      "source_sha256": "0bec732c9d4cfbc99ef00199bc0169dfa4106ac85902d4d796fa497fc5271eb8",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 2
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "ego_interior",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/ego_interior.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/ego_interior.forma",
+      "tris": 276,
+      "verts": 152,
+      "aabb_min": [
+        -1.085,
+        -0.746847,
+        0.4
+      ],
+      "aabb_max": [
+        1.287326,
+        0.746847,
+        1.414639
+      ],
+      "rgba": [
+        0.075,
+        0.085,
+        0.1,
+        1
+      ],
+      "material_kind": "interior",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "a0d314458dfe985a979addf6d0f716a0a746671ee2dcd46ee2b89803adeaefd0",
+      "source_sha256": "1853e8b3d4d6d1a0132b69f4b3cf03c50f8144ebad4a9a2092a01d87db854d28",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 8
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "ego_rim",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/ego_rim.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/ego_rim.forma",
+      "tris": 184,
+      "verts": 94,
+      "aabb_min": [
+        -0.265,
+        -0.06,
+        -0.265
+      ],
+      "aabb_max": [
+        0.265,
+        0.06,
+        0.265
+      ],
+      "rgba": [
+        0.55,
+        0.62,
+        0.69,
+        1
+      ],
+      "material_kind": "metal",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "8c28d5054ea49cc653a9fdc0109a59c4ccfb0d58d6a3eb4544e00321e3a88e73",
+      "source_sha256": "6c04583e957c13732a9773b33b09249af82732a692e4f696fbfd61693fb1628c",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 2
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "ego_taillamps",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/ego_taillamps.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/ego_taillamps.forma",
+      "tris": 24,
+      "verts": 16,
+      "aabb_min": [
+        -2.1725,
+        -0.725,
+        0.635
+      ],
+      "aabb_max": [
+        -2.1275,
+        0.725,
+        0.725
+      ],
+      "rgba": [
+        0.85,
+        0.025,
+        0.045,
+        1
+      ],
+      "material_kind": "emissive",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "f0a68bde6359163be6976e66f411df1174128a34d01e07bbdd31363a76c4a30d",
+      "source_sha256": "6b85fd350bd5148b80c9d782aacc19a3ea7eaa65e617d13c22d2d01dc99f0d20",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 2
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "ego_tire",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/ego_tire.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/ego_tire.forma",
+      "tris": 128,
+      "verts": 64,
+      "aabb_min": [
+        -0.35,
+        -0.11,
+        -0.35
+      ],
+      "aabb_max": [
+        0.35,
+        0.11,
+        0.35
+      ],
+      "rgba": [
+        0.035,
+        0.045,
+        0.06,
+        1
+      ],
+      "material_kind": "rubber",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "a3cda7ccc9204a6188d315d51d79ded98795aefa84343004c2b8b485aaeb5c9f",
+      "source_sha256": "a21eb72872f4246a3ddf3276364f354898acfd6051db29b4575c779e32f32333",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 1
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "ego_trim",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/ego_trim.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/ego_trim.forma",
+      "tris": 112,
+      "verts": 72,
+      "aabb_min": [
+        -2.1975,
+        -0.8975,
+        0.2475
+      ],
+      "aabb_max": [
+        2.1975,
+        0.8975,
+        0.998417
+      ],
+      "rgba": [
+        0.035,
+        0.045,
+        0.06,
+        1
+      ],
+      "material_kind": "trim",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "085fea1ef4e3612c3c4139e1e7c2f35889b8d2073361ff4aa1ff48e992bcf8ae",
+      "source_sha256": "78510ace88168606a481493a78e0baddc20685c8f8e55c3e351764d10909d272",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 8
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "sedan_body",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/sedan_body.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/sedan_body.forma",
+      "tris": 616,
+      "verts": 302,
+      "aabb_min": [
+        -2.18,
+        -0.875,
+        0.17
+      ],
+      "aabb_max": [
+        2.18,
+        0.875,
+        1.4525
+      ],
+      "rgba": [
+        0.55,
+        0.16,
+        0.12,
+        1
+      ],
+      "material_kind": "paint",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "c758216475211adec93adff5a76ba2a244869a494627a54f36352e3fd3ac8538",
+      "source_sha256": "50616da2e940fad4eebe658257307ef95a958b6f82bfe2913f90409ce535c432",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 3
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "sedan_glass",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/sedan_glass.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/sedan_glass.forma",
+      "tris": 72,
+      "verts": 48,
+      "aabb_min": [
+        -1.156626,
+        -0.752,
+        0.895586
+      ],
+      "aabb_max": [
+        0.965433,
+        0.752,
+        1.384414
+      ],
+      "rgba": [
+        0.2,
+        0.4,
+        0.53,
+        0.5
+      ],
+      "material_kind": "glass",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "5e5708323c07b01813386e9eb4b267d370180a8a11b9978a82ed521a9fae98f1",
+      "source_sha256": "9eea3b55109943e57a0041efde0c847de624a8f976300dbc8df6ae256fc79b9a",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 6
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "sedan_lamps",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/sedan_lamps.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/sedan_lamps.forma",
+      "tris": 48,
+      "verts": 32,
+      "aabb_min": [
+        -2.1775,
+        -0.725,
+        0.57
+      ],
+      "aabb_max": [
+        2.1775,
+        0.725,
+        0.71
+      ],
+      "rgba": [
+        0.96,
+        0.77,
+        0.38,
+        1
+      ],
+      "material_kind": "emissive",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "2638151630643d6d3fbaac421134972c634256bbca50dcbf99b18077998e4cbc",
+      "source_sha256": "1e99216653489b7cde5cdc2882853fcf2e17b1272fd11db56e29a9d46a2e1083",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 4
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "sedan_trim",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/sedan_trim.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/sedan_trim.forma",
+      "tris": 48,
+      "verts": 32,
+      "aabb_min": [
+        -2.18,
+        -0.88,
+        0.24
+      ],
+      "aabb_max": [
+        2.18,
+        0.88,
+        0.495
+      ],
+      "rgba": [
+        0.035,
+        0.045,
+        0.06,
+        1
+      ],
+      "material_kind": "trim",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "ecde6f90a5de5ed0a3cd0e627515dc251a99b854211219c5faf8c927f12dd607",
+      "source_sha256": "67365547cfcf6a2f81a14653c19cd4dc3afbc35d81d9be83a86440cf8683a8ba",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 4
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "signal_head",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/signal_head.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/signal_head.forma",
+      "tris": 206,
+      "verts": 105,
+      "aabb_min": [
+        -0.16,
+        -3.21,
+        4.3
+      ],
+      "aabb_max": [
+        0.33,
+        -2.79,
+        5.44
+      ],
+      "rgba": [
+        0.065,
+        0.075,
+        0.09,
+        1
+      ],
+      "material_kind": "signal_housing",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "6bf250173a2949bf0c58ed947ad16db6383fc8228bbb5f6739b476fabe9ec759",
+      "source_sha256": "21bea4ef406c98c611af5303d2c7df046ce9dd394c9558a182f46905e766f160",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 1
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "signal_pole",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/signal_pole.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/signal_pole.forma",
+      "tris": 138,
+      "verts": 71,
+      "aabb_min": [
+        -0.15,
+        -3.2,
+        0.0
+      ],
+      "aabb_max": [
+        0.15,
+        0.15,
+        5.655
+      ],
+      "rgba": [
+        0.22,
+        0.25,
+        0.27,
+        1
+      ],
+      "material_kind": "metal",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "45d5b244066e34a09ee0df584df3d5e63358531d633d5602f28d4baccdca27aa",
+      "source_sha256": "aa2c98a57b1f85eab551d297ba59a0699dab77fdfaad17c367f9a26455207936",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 1
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "streetlamp_lamp",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/streetlamp_lamp.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/streetlamp_lamp.forma",
+      "tris": 24,
+      "verts": 16,
+      "aabb_min": [
+        -0.26,
+        -1.69,
+        5.4125
+      ],
+      "aabb_max": [
+        0.26,
+        -0.87,
+        5.57
+      ],
+      "rgba": [
+        0.9,
+        0.79,
+        0.48,
+        1
+      ],
+      "material_kind": "emissive",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "d8eb184690db45cdffc6c295793b731ab5bb119061ca24d4ad2e9c64dffa07f0",
+      "source_sha256": "54129aa6967cf36b6ea3114f93423d3f82ba0aed2cb1314e24ab9072f706a45f",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 2
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "streetlamp_pole",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/streetlamp_pole.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/streetlamp_pole.forma",
+      "tris": 134,
+      "verts": 69,
+      "aabb_min": [
+        -0.14,
+        -1.16514,
+        0.0
+      ],
+      "aabb_max": [
+        0.14,
+        0.14,
+        5.549747
+      ],
+      "rgba": [
+        0.12,
+        0.17,
+        0.21,
+        1
+      ],
+      "material_kind": "metal",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "24f786c6449a411b8da090e311f98d158ae9826a8147bace58a85a09fc23c965",
+      "source_sha256": "7a51c47d13abb2b4007f4df8f3342dc4332fed7d3aadff456b2db8a15f3864c5",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 1
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "suv_body",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/suv_body.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/suv_body.forma",
+      "tris": 592,
+      "verts": 294,
+      "aabb_min": [
+        -2.18,
+        -0.875,
+        0.17
+      ],
+      "aabb_max": [
+        2.18,
+        0.875,
+        1.7525
+      ],
+      "rgba": [
+        0.23,
+        0.38,
+        0.29,
+        1
+      ],
+      "material_kind": "paint",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "84c5e581b04f8967a78462b8fe9a16271e1fa52d4847e99a3e9efcc3d04429b2",
+      "source_sha256": "a61cc9bfbfadc681a3b9e44072a5742523d4a76412b375534ef941dbfcb20026",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 3
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "suv_glass",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/suv_glass.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/suv_glass.forma",
+      "tris": 72,
+      "verts": 48,
+      "aabb_min": [
+        -1.15686,
+        -0.752,
+        0.89687
+      ],
+      "aabb_max": [
+        0.966261,
+        0.752,
+        1.68313
+      ],
+      "rgba": [
+        0.2,
+        0.4,
+        0.53,
+        0.5
+      ],
+      "material_kind": "glass",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "7fbdb6aeb01de98a9ffde35e5e7867fa41991746f2d80dda80c11306ee5a5d10",
+      "source_sha256": "80f94f9a34a9447465fb4d577c612ab53105f7d9c588ee5fa925999e17f6655d",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 6
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "suv_lamps",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/suv_lamps.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/suv_lamps.forma",
+      "tris": 48,
+      "verts": 32,
+      "aabb_min": [
+        -2.1775,
+        -0.725,
+        0.57
+      ],
+      "aabb_max": [
+        2.1775,
+        0.725,
+        0.71
+      ],
+      "rgba": [
+        0.96,
+        0.77,
+        0.38,
+        1
+      ],
+      "material_kind": "emissive",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "8d1e67ff0b7b1d8fb0b92444115a2d3e01a91f00496daeebb0cdb9821e0a9031",
+      "source_sha256": "400ed5e7163bfdd01c876475ef6ba55f716b8feb6d9c0175a5f4709d36788ba4",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 4
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "suv_trim",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/suv_trim.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/suv_trim.forma",
+      "tris": 48,
+      "verts": 32,
+      "aabb_min": [
+        -2.18,
+        -0.88,
+        0.24
+      ],
+      "aabb_max": [
+        2.18,
+        0.88,
+        0.495
+      ],
+      "rgba": [
+        0.035,
+        0.045,
+        0.06,
+        1
+      ],
+      "material_kind": "trim",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "b4fc7a54a5d38c86f82863986694e134100251e0d34ff6be8ac1f0e9eafe5d37",
+      "source_sha256": "a0002feb3442195ce681536f6e95c902aa4c9f51a364e0d3e4d228fc59843297",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 4
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "traffic_rim",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/traffic_rim.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/traffic_rim.forma",
+      "tris": 184,
+      "verts": 94,
+      "aabb_min": [
+        -0.265,
+        -0.06,
+        -0.265
+      ],
+      "aabb_max": [
+        0.265,
+        0.06,
+        0.265
+      ],
+      "rgba": [
+        0.55,
+        0.62,
+        0.69,
+        1
+      ],
+      "material_kind": "metal",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "c1a50807ced468f9ab5f40162cdd1485771bcbc877c806524fca54daf65fd694",
+      "source_sha256": "80fbd4aea4f96d69ac72e98486f1919b702c62d9cb8c21c4d991f5ba63eea741",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 2
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "traffic_tire",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/traffic_tire.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/traffic_tire.forma",
+      "tris": 128,
+      "verts": 64,
+      "aabb_min": [
+        -0.35,
+        -0.11,
+        -0.35
+      ],
+      "aabb_max": [
+        0.35,
+        0.11,
+        0.35
+      ],
+      "rgba": [
+        0.035,
+        0.045,
+        0.06,
+        1
+      ],
+      "material_kind": "rubber",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "f2f09e33fc6c2d7d5ec61e5035eee4ba912a5cef9afbce56a5a8856040e132a6",
+      "source_sha256": "9b415da579fef7d6e144bbb209246ca0fdc0a20a7a5cf4786f1811640871238f",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 1
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "van_body",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/van_body.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/van_body.forma",
+      "tris": 352,
+      "verts": 172,
+      "aabb_min": [
+        -2.6,
+        -0.984,
+        0.17
+      ],
+      "aabb_max": [
+        2.6,
+        0.984,
+        2.45
+      ],
+      "rgba": [
+        0.82,
+        0.79,
+        0.65,
+        1
+      ],
+      "material_kind": "paint",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "aca628cf73087ef20ee3d13fce828ffcd2b6a9ec9fb93b6869ea59dc8d3ac8a9",
+      "source_sha256": "a6d83f883549c35090ad266680b0f5fca150598c03826240f736530a1533d6a1",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 1
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "van_glass",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/van_glass.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/van_glass.forma",
+      "tris": 36,
+      "verts": 24,
+      "aabb_min": [
+        0.65,
+        -0.989,
+        1.274546
+      ],
+      "aabb_max": [
+        2.544387,
+        0.989,
+        2.395454
+      ],
+      "rgba": [
+        0.18,
+        0.3,
+        0.36,
+        0.65
+      ],
+      "material_kind": "glass",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "f9a7019b4460ed437b443ee72fa001d1979c4a7f172bd415754ff70e131a6f8e",
+      "source_sha256": "2bb240ec33566dffbed6dd7b049bdb6934b09e51bd4e15c09f698990264c6603",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 3
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "van_hazards",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/van_hazards.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/van_hazards.forma",
+      "tris": 48,
+      "verts": 32,
+      "aabb_min": [
+        -2.6,
+        -0.89,
+        0.93
+      ],
+      "aabb_max": [
+        2.6,
+        0.89,
+        1.11
+      ],
+      "rgba": [
+        1,
+        0.43,
+        0.025,
+        1
+      ],
+      "material_kind": "emissive",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "75a43c95480016a24c0ddd89b02061281446776d0d677c3fcacc36e10fc594cf",
+      "source_sha256": "0d92d50c2d2e870be46d54f3c534bf352984f1994716dc8b8800bdb37637c3f1",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 4
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "van_stripe",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/van_stripe.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/van_stripe.forma",
+      "tris": 24,
+      "verts": 16,
+      "aabb_min": [
+        -2.52,
+        -0.998,
+        1.11
+      ],
+      "aabb_max": [
+        1.28,
+        0.998,
+        1.25
+      ],
+      "rgba": [
+        0.91,
+        0.28,
+        0.065,
+        1
+      ],
+      "material_kind": "paint",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "ad856f2a18304fd40f6e62a2c9b665de0d638b6268b1102dacf03380a3a4c854",
+      "source_sha256": "5c86b06c61b9916b83cca51b58b600ea1c5b91176128a97a28826440c62b74b9",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 2
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "van_trim",
+      "rel_path": "assets/meshes/sim_v2p1/vehicles/van_trim.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/vehicles/van_trim.forma",
+      "tris": 84,
+      "verts": 56,
+      "aabb_min": [
+        -2.6,
+        -1.0,
+        0.2
+      ],
+      "aabb_max": [
+        2.6,
+        1.0,
+        1.8125
+      ],
+      "rgba": [
+        0.035,
+        0.045,
+        0.06,
+        1
+      ],
+      "material_kind": "trim",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "sha256": "8e206489d14facbee9f9ec3f4f6f41baa62bf56d5ddd0813c7a420e924eb18fa",
+      "source_sha256": "7309df56af26fd1cf6c385cdee017a5d76671273bce56953fc28ad6e17aeb416",
+      "forma_eval": {
+        "ok": true,
+        "watertight": true,
+        "non_manifold_edges": 0,
+        "non_manifold_verts": 0,
+        "boundary_edges": 0,
+        "degenerate_faces": 0,
+        "consistent_winding": true,
+        "components": 7
+      },
+      "mujoco_load": {
+        "version": "4.0.1",
+        "warnings": [],
+        "warning_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "dad_torso",
+      "rel_path": "assets/meshes/sim_v2p1/actors/dad_torso.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/dad_torso.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.17,
+        0.28,
+        0.46,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "world",
+        "pos": [
+          0,
+          0,
+          0.92
+        ]
+      },
+      "tris": 236,
+      "verts": 120,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.042299125309579945,
+      "components": 1,
+      "aabb_min": [
+        -0.14,
+        -0.23,
+        0.0
+      ],
+      "aabb_max": [
+        0.14,
+        0.23,
+        0.56
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "dad_torso"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "2a8f5126f1610c903b57dce671d64ccb82cbd18388945e1cad2277bc80da57e0",
+      "source_sha256": "c484c587a420be22a9da12c37e0fb2c0354986b3c109ae8f582500075de50161"
+    },
+    {
+      "name": "dad_head",
+      "rel_path": "assets/meshes/sim_v2p1/actors/dad_head.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/dad_head.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.78,
+        0.46,
+        0.29,
+        1
+      ],
+      "material_kind": "skin",
+      "attachment": {
+        "parent": "dad_torso",
+        "pos": [
+          0,
+          0,
+          0.6200000000000001
+        ]
+      },
+      "tris": 254,
+      "verts": 129,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.006441773246037691,
+      "components": 1,
+      "aabb_min": [
+        -0.08508,
+        -0.1012,
+        -0.06
+      ],
+      "aabb_max": [
+        0.125188,
+        0.1012,
+        0.26
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "dad_head"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "cb2f255c29896d7d68f341ca11e59688c307837413213564d1190f7e8044c314",
+      "source_sha256": "05614f853def248b9c7dba9db7c9cfa22d350f4eb973b2848cc6778645b27e61"
+    },
+    {
+      "name": "dad_hair",
+      "rel_path": "assets/meshes/sim_v2p1/actors/dad_hair.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/dad_hair.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.115,
+        0.071,
+        0.054,
+        1
+      ],
+      "material_kind": "hair",
+      "attachment": {
+        "parent": "dad_head",
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.001580704540021624,
+      "components": 1,
+      "aabb_min": [
+        -0.101357,
+        -0.104742,
+        0.1976
+      ],
+      "aabb_max": [
+        0.085357,
+        0.104742,
+        0.26
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "dad_hair"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "f15fe88a98391aaa79db87bbc0dc273da6668526c6a44fab111cc48003629d30",
+      "source_sha256": "5b025a4da4bc60642ce054011ca48c1a0066e67728f7a0400dfa13163dccccab"
+    },
+    {
+      "name": "dad_upper_arm_l",
+      "rel_path": "assets/meshes/sim_v2p1/actors/dad_upper_arm_l.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/dad_upper_arm_l.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.17,
+        0.28,
+        0.46,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "dad_torso",
+        "pos": [
+          0,
+          0.2093,
+          0.52
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0031738303246366846,
+      "components": 1,
+      "aabb_min": [
+        -0.0667,
+        -0.0667,
+        -0.3
+      ],
+      "aabb_max": [
+        0.0667,
+        0.0667,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "dad_upper_arm_l"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "fa5f1490eeaca5eccf19de5fec722154eaa991998d19fd00984d39f289c8d257",
+      "source_sha256": "8fe9d83a45d590bf447502cd9396298ec74033c53c192526d7f6823de6ed783e"
+    },
+    {
+      "name": "dad_forearm_l",
+      "rel_path": "assets/meshes/sim_v2p1/actors/dad_forearm_l.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/dad_forearm_l.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.78,
+        0.46,
+        0.29,
+        1
+      ],
+      "material_kind": "skin",
+      "attachment": {
+        "parent": "dad_upper_arm_l",
+        "pos": [
+          0,
+          0,
+          -0.3
+        ]
+      },
+      "tris": 188,
+      "verts": 96,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0014784997579352609,
+      "components": 1,
+      "aabb_min": [
+        -0.048691,
+        -0.049358,
+        -0.28
+      ],
+      "aabb_max": [
+        0.054021,
+        0.049358,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "dad_forearm_l"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "32075717d42da39a79393cda684d12b8e93b11d5e82802b9110af81af09b2ee8",
+      "source_sha256": "720e5a84edb2a4e058a62292941a01436102907f190ce193b28811fd9de192ab"
+    },
+    {
+      "name": "dad_thigh_l",
+      "rel_path": "assets/meshes/sim_v2p1/actors/dad_thigh_l.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/dad_thigh_l.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.075,
+        0.105,
+        0.16,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "dad_torso",
+        "pos": [
+          0,
+          0.1012,
+          0
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.007558376544189581,
+      "components": 1,
+      "aabb_min": [
+        -0.0897,
+        -0.0897,
+        -0.44
+      ],
+      "aabb_max": [
+        0.0897,
+        0.0897,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "dad_thigh_l"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "eca060e0ce64d947ea27c837bb4cb550e501cb238d9119d3bbf5e7a4353f316e",
+      "source_sha256": "1a25627c0df7fd8e5229ba6f98e44b4f24cb6a6fc462585cd1f9d5dee840e84c"
+    },
+    {
+      "name": "dad_shin_l",
+      "rel_path": "assets/meshes/sim_v2p1/actors/dad_shin_l.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/dad_shin_l.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.075,
+        0.105,
+        0.16,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "dad_thigh_l",
+        "pos": [
+          0,
+          0,
+          -0.44
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0037691586293162045,
+      "components": 1,
+      "aabb_min": [
+        -0.060996,
+        -0.059202,
+        -0.42
+      ],
+      "aabb_max": [
+        0.060996,
+        0.059202,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "dad_shin_l"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "b622c4b58afe8a6077a2e2c47ccd1be9fc433e08c7e9ab24dbdf5af18db8a08a",
+      "source_sha256": "6617d449157490b414e032647426cbea9cfd4032454d821dde4d98c49a29351c"
+    },
+    {
+      "name": "dad_shoe_l",
+      "rel_path": "assets/meshes/sim_v2p1/actors/dad_shoe_l.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/dad_shoe_l.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.045,
+        0.055,
+        0.075,
+        1
+      ],
+      "material_kind": "rubber",
+      "attachment": {
+        "parent": "dad_shin_l",
+        "pos": [
+          0,
+          0,
+          -0.42
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0011796103813697875,
+      "components": 1,
+      "aabb_min": [
+        -0.078936,
+        -0.061893,
+        -0.06
+      ],
+      "aabb_max": [
+        0.159666,
+        0.061893,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "dad_shoe_l"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "285c9c706a18c7f92cc955e3fa58e42eafb427cc4bc3760a0fab08c757c5a100",
+      "source_sha256": "1e0be54991963183bf537043e65b8244d3b9cbcb71381ff9707c873b2b37030f"
+    },
+    {
+      "name": "dad_upper_arm_r",
+      "rel_path": "assets/meshes/sim_v2p1/actors/dad_upper_arm_r.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/dad_upper_arm_r.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.17,
+        0.28,
+        0.46,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "dad_torso",
+        "pos": [
+          0,
+          -0.2093,
+          0.52
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0031738303246366846,
+      "components": 1,
+      "aabb_min": [
+        -0.0667,
+        -0.0667,
+        -0.3
+      ],
+      "aabb_max": [
+        0.0667,
+        0.0667,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "dad_upper_arm_r"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "5f5a54611e3865a7963cd59734c256a785150bf54d80044b2eff4dcba6fb7523",
+      "source_sha256": "5788ac4431783a180f6bfe5b3185ed7e73666238cabf0f4c9bc695238bc8ffce"
+    },
+    {
+      "name": "dad_forearm_r",
+      "rel_path": "assets/meshes/sim_v2p1/actors/dad_forearm_r.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/dad_forearm_r.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.78,
+        0.46,
+        0.29,
+        1
+      ],
+      "material_kind": "skin",
+      "attachment": {
+        "parent": "dad_upper_arm_r",
+        "pos": [
+          0,
+          0,
+          -0.3
+        ]
+      },
+      "tris": 188,
+      "verts": 96,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0014784997579352609,
+      "components": 1,
+      "aabb_min": [
+        -0.048691,
+        -0.049358,
+        -0.28
+      ],
+      "aabb_max": [
+        0.054021,
+        0.049358,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "dad_forearm_r"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "709929690608cd4eb79570103bb04425fe77473f5cbb0bc196e4813966322a4e",
+      "source_sha256": "21884724f18a8dbf26474c4e2c9ebc52f977c2ec35d6efea3e0f00f322f5f92d"
+    },
+    {
+      "name": "dad_thigh_r",
+      "rel_path": "assets/meshes/sim_v2p1/actors/dad_thigh_r.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/dad_thigh_r.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.075,
+        0.105,
+        0.16,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "dad_torso",
+        "pos": [
+          0,
+          -0.1012,
+          0
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.007558376544189581,
+      "components": 1,
+      "aabb_min": [
+        -0.0897,
+        -0.0897,
+        -0.44
+      ],
+      "aabb_max": [
+        0.0897,
+        0.0897,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "dad_thigh_r"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "d134f27d4bacdc0eb897bca8cc8bf1a3738a5f1f37a1853bd607b7db76d635f8",
+      "source_sha256": "64e144eba28db7931c1b8caf597ef30a6094b657301633074881ab84c57048d5"
+    },
+    {
+      "name": "dad_shin_r",
+      "rel_path": "assets/meshes/sim_v2p1/actors/dad_shin_r.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/dad_shin_r.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.075,
+        0.105,
+        0.16,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "dad_thigh_r",
+        "pos": [
+          0,
+          0,
+          -0.44
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0037691586293162045,
+      "components": 1,
+      "aabb_min": [
+        -0.060996,
+        -0.059202,
+        -0.42
+      ],
+      "aabb_max": [
+        0.060996,
+        0.059202,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "dad_shin_r"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "3bc34ee7bd7bba3eb80e49e4a62f10d68453d38f364709bb5ad3ff7902798f0b",
+      "source_sha256": "78e99ae205de61ba3c15abfb87ed281f24cd31fee548f60895b55fa001313e10"
+    },
+    {
+      "name": "dad_shoe_r",
+      "rel_path": "assets/meshes/sim_v2p1/actors/dad_shoe_r.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/dad_shoe_r.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.045,
+        0.055,
+        0.075,
+        1
+      ],
+      "material_kind": "rubber",
+      "attachment": {
+        "parent": "dad_shin_r",
+        "pos": [
+          0,
+          0,
+          -0.42
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0011796103813697875,
+      "components": 1,
+      "aabb_min": [
+        -0.078936,
+        -0.061893,
+        -0.06
+      ],
+      "aabb_max": [
+        0.159666,
+        0.061893,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "dad_shoe_r"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "8ab0dfeab3c35a9c1d75836ddf5d5ae583157e6bb72a6cab6b2534e60eda434f",
+      "source_sha256": "b1a2ca105c491173bace8d0ed8d19abf22cdff1325797bbfaf57244b4f6ca901"
+    },
+    {
+      "name": "kid0_torso",
+      "rel_path": "assets/meshes/sim_v2p1/actors/kid0_torso.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/kid0_torso.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        1,
+        0.67,
+        0.035,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "world",
+        "pos": [
+          0,
+          0,
+          0.55
+        ]
+      },
+      "tris": 236,
+      "verts": 120,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.012493401772344958,
+      "components": 1,
+      "aabb_min": [
+        -0.105,
+        -0.157,
+        0.0
+      ],
+      "aabb_max": [
+        0.105,
+        0.157,
+        0.34
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "kid0_torso"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "b769d99da229f0a7d3b59c32b7213a5b743b1b6913f63221106494e9d0dca3b5",
+      "source_sha256": "315a5dd9a178c2dcb43e7c5814d917bb382aa9db5bd91efe95d86cb6b22fc252"
+    },
+    {
+      "name": "kid0_head",
+      "rel_path": "assets/meshes/sim_v2p1/actors/kid0_head.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/kid0_head.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.88,
+        0.59,
+        0.38,
+        1
+      ],
+      "material_kind": "skin",
+      "attachment": {
+        "parent": "kid0_torso",
+        "pos": [
+          0,
+          0,
+          0.34
+        ]
+      },
+      "tris": 236,
+      "verts": 120,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0034525754924791268,
+      "components": 1,
+      "aabb_min": [
+        -0.063237,
+        -0.07693,
+        0.0
+      ],
+      "aabb_max": [
+        0.101161,
+        0.07693,
+        0.258
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "kid0_head"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "2a608475476826a23650e7cb8ea8444076e4e58d5c99edd6bfbc83622e23125e",
+      "source_sha256": "e39ca1ab4229c76d00d947f1b4f56b8700fc0f75f1d1392458d6daff0b0cf3fa"
+    },
+    {
+      "name": "kid0_cap",
+      "rel_path": "assets/meshes/sim_v2p1/actors/kid0_cap.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/kid0_cap.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.035,
+        0.21,
+        0.78,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "kid0_head",
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      },
+      "tris": 188,
+      "verts": 96,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.001486558246648682,
+      "components": 1,
+      "aabb_min": [
+        -0.069237,
+        -0.083084,
+        0.1944
+      ],
+      "aabb_max": [
+        0.153317,
+        0.083084,
+        0.27
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "kid0_cap"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "2fc1ef12c3834efb1a034dc9982393c968c47b4b894f680b5515472d280a48ee",
+      "source_sha256": "36513188c382040a80214afbdc5db906c56f356bb44d7de4d10b991619e0fef7"
+    },
+    {
+      "name": "kid0_upper_arm_l",
+      "rel_path": "assets/meshes/sim_v2p1/actors/kid0_upper_arm_l.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/kid0_upper_arm_l.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        1,
+        0.67,
+        0.035,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "kid0_torso",
+        "pos": [
+          0,
+          0.14287,
+          0.272
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0009378020128348055,
+      "components": 1,
+      "aabb_min": [
+        -0.04553,
+        -0.04553,
+        -0.19024
+      ],
+      "aabb_max": [
+        0.04553,
+        0.04553,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "kid0_upper_arm_l"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "d1b6076f1ea8baef12e2163f92fc77f1762beb3269d70765d572a4ac10bed6ee",
+      "source_sha256": "6e610643d1012c739b4d0be1091524e77a4bd050ffbfc7339df3bf8a0b0643e5"
+    },
+    {
+      "name": "kid0_forearm_l",
+      "rel_path": "assets/meshes/sim_v2p1/actors/kid0_forearm_l.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/kid0_forearm_l.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.88,
+        0.59,
+        0.38,
+        1
+      ],
+      "material_kind": "skin",
+      "attachment": {
+        "parent": "kid0_upper_arm_l",
+        "pos": [
+          0,
+          0,
+          -0.19024
+        ]
+      },
+      "tris": 188,
+      "verts": 96,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0004338203856545357,
+      "components": 1,
+      "aabb_min": [
+        -0.033237,
+        -0.033692,
+        -0.17632
+      ],
+      "aabb_max": [
+        0.040765,
+        0.033692,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "kid0_forearm_l"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "92db17f85ee273a224b6da3c8d5146f9c4d019a5cbf026b35442cc62e8f4364e",
+      "source_sha256": "21e2886acec9d999b337fb70ebdcf9000cc41615bc3d3f7ea274e151868decda"
+    },
+    {
+      "name": "kid0_thigh_l",
+      "rel_path": "assets/meshes/sim_v2p1/actors/kid0_thigh_l.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/kid0_thigh_l.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.075,
+        0.105,
+        0.16,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "kid0_torso",
+        "pos": [
+          0,
+          0.06908,
+          0
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.002041088143309904,
+      "components": 1,
+      "aabb_min": [
+        -0.06123,
+        -0.06123,
+        -0.255
+      ],
+      "aabb_max": [
+        0.06123,
+        0.06123,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "kid0_thigh_l"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "e0a70617b3191c66521d8a45507742236f5ce7d990fb414da5a8fc3e03a53c26",
+      "source_sha256": "5ba94832fbe5caabc06e28374488931da67236a140bda795ba6cb1436bab8481"
+    },
+    {
+      "name": "kid0_shin_l",
+      "rel_path": "assets/meshes/sim_v2p1/actors/kid0_shin_l.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/kid0_shin_l.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.075,
+        0.105,
+        0.16,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "kid0_thigh_l",
+        "pos": [
+          0,
+          0,
+          -0.255
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0010453900142860064,
+      "components": 1,
+      "aabb_min": [
+        -0.041636,
+        -0.040412,
+        -0.25
+      ],
+      "aabb_max": [
+        0.041636,
+        0.040412,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "kid0_shin_l"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "eaf2e480778e2510f50703b26fa88ecf69529d83f0f9dc5bd70cdcbc680f93e8",
+      "source_sha256": "4f35a7bb10c1a5b944428520c48a11a7db91721d4e6599034ad71fbd8ddeed86"
+    },
+    {
+      "name": "kid0_shoe_l",
+      "rel_path": "assets/meshes/sim_v2p1/actors/kid0_shoe_l.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/kid0_shoe_l.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.045,
+        0.055,
+        0.075,
+        1
+      ],
+      "material_kind": "rubber",
+      "attachment": {
+        "parent": "kid0_shin_l",
+        "pos": [
+          0,
+          0,
+          -0.25
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0004122346340986541,
+      "components": 1,
+      "aabb_min": [
+        -0.053882,
+        -0.042249,
+        -0.045
+      ],
+      "aabb_max": [
+        0.108989,
+        0.042249,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "kid0_shoe_l"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "67924e59e6d9d694c606f8a529de2d030588424b54a8480e9a5c677b658b13ff",
+      "source_sha256": "a9a81ffa734e9c96a969dbde3e29eddee938272ed6310c6fb0993b911002bc64"
+    },
+    {
+      "name": "kid0_upper_arm_r",
+      "rel_path": "assets/meshes/sim_v2p1/actors/kid0_upper_arm_r.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/kid0_upper_arm_r.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        1,
+        0.67,
+        0.035,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "kid0_torso",
+        "pos": [
+          0,
+          -0.14287,
+          0.272
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0009378020128348055,
+      "components": 1,
+      "aabb_min": [
+        -0.04553,
+        -0.04553,
+        -0.19024
+      ],
+      "aabb_max": [
+        0.04553,
+        0.04553,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "kid0_upper_arm_r"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "2361ffd1c5c620d39b098dbfc82af989512c439056150e96fbb63f208127f18f",
+      "source_sha256": "6e28e1d30cbb613daaf65570fd2c4320e6fe2f44b378bf96ed9300348afc4e05"
+    },
+    {
+      "name": "kid0_forearm_r",
+      "rel_path": "assets/meshes/sim_v2p1/actors/kid0_forearm_r.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/kid0_forearm_r.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.88,
+        0.59,
+        0.38,
+        1
+      ],
+      "material_kind": "skin",
+      "attachment": {
+        "parent": "kid0_upper_arm_r",
+        "pos": [
+          0,
+          0,
+          -0.19024
+        ]
+      },
+      "tris": 188,
+      "verts": 96,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0004338203856545357,
+      "components": 1,
+      "aabb_min": [
+        -0.033237,
+        -0.033692,
+        -0.17632
+      ],
+      "aabb_max": [
+        0.040765,
+        0.033692,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "kid0_forearm_r"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "3529dfe406e4b3adce36da8c9ffdcaf514de5a31c6c15706c38c864a0f487ad8",
+      "source_sha256": "4c03f046be93c30f236b3dc332dde0640c237953be23830292db64de700edd9d"
+    },
+    {
+      "name": "kid0_thigh_r",
+      "rel_path": "assets/meshes/sim_v2p1/actors/kid0_thigh_r.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/kid0_thigh_r.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.075,
+        0.105,
+        0.16,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "kid0_torso",
+        "pos": [
+          0,
+          -0.06908,
+          0
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.002041088143309904,
+      "components": 1,
+      "aabb_min": [
+        -0.06123,
+        -0.06123,
+        -0.255
+      ],
+      "aabb_max": [
+        0.06123,
+        0.06123,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "kid0_thigh_r"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "1d34553aeb199008e3278efcc4aeef47d85b4a61ffc31f4a15cbee4fad2a7eec",
+      "source_sha256": "40cf948d6df09351a564a6cd6be21edf4d03f8e545f1cc1e0fbc51860c74259b"
+    },
+    {
+      "name": "kid0_shin_r",
+      "rel_path": "assets/meshes/sim_v2p1/actors/kid0_shin_r.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/kid0_shin_r.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.075,
+        0.105,
+        0.16,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "kid0_thigh_r",
+        "pos": [
+          0,
+          0,
+          -0.255
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0010453900142860064,
+      "components": 1,
+      "aabb_min": [
+        -0.041636,
+        -0.040412,
+        -0.25
+      ],
+      "aabb_max": [
+        0.041636,
+        0.040412,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "kid0_shin_r"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "4ea6882e9987c077c2fbc5573981d05dcab00f7accd57bc2fe66a5f02eadeb03",
+      "source_sha256": "3ee12ea7fdefdb430e36cd9e9a5219242521efde17d7ae173cb0c9c74dd594a2"
+    },
+    {
+      "name": "kid0_shoe_r",
+      "rel_path": "assets/meshes/sim_v2p1/actors/kid0_shoe_r.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/kid0_shoe_r.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.045,
+        0.055,
+        0.075,
+        1
+      ],
+      "material_kind": "rubber",
+      "attachment": {
+        "parent": "kid0_shin_r",
+        "pos": [
+          0,
+          0,
+          -0.25
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0004122346340986541,
+      "components": 1,
+      "aabb_min": [
+        -0.053882,
+        -0.042249,
+        -0.045
+      ],
+      "aabb_max": [
+        0.108989,
+        0.042249,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "kid0_shoe_r"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "e77aab48b91ddf1363b835a1ea69d072d49c77517766f541f4ec59b0d3d09b6b",
+      "source_sha256": "93e74b7faad27537eb40a0016d9fe4372b797b68bf5336a5d0737d0c866851c8"
+    },
+    {
+      "name": "kid1_torso",
+      "rel_path": "assets/meshes/sim_v2p1/actors/kid1_torso.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/kid1_torso.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.015,
+        0.67,
+        0.44,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "world",
+        "pos": [
+          0,
+          0,
+          0.6
+        ]
+      },
+      "tris": 236,
+      "verts": 120,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.01497517356967531,
+      "components": 1,
+      "aabb_min": [
+        -0.109,
+        -0.169,
+        0.0
+      ],
+      "aabb_max": [
+        0.109,
+        0.169,
+        0.365
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "kid1_torso"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "7573be0369365edccac1e17c878ea8e9269775fdb8cd0dbb1a652ef40d18c6af",
+      "source_sha256": "9f03ccf26f5a5f409871502d5403b943581ca197723cecddcaac1d88d60fbb39"
+    },
+    {
+      "name": "kid1_head",
+      "rel_path": "assets/meshes/sim_v2p1/actors/kid1_head.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/kid1_head.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.44,
+        0.25,
+        0.16,
+        1
+      ],
+      "material_kind": "skin",
+      "attachment": {
+        "parent": "kid1_torso",
+        "pos": [
+          0,
+          0,
+          0.365
+        ]
+      },
+      "tris": 236,
+      "verts": 120,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0040775924208179565,
+      "components": 1,
+      "aabb_min": [
+        -0.068529,
+        -0.08281,
+        0.0
+      ],
+      "aabb_max": [
+        0.106982,
+        0.08281,
+        0.263
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "kid1_head"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "7702399b7dfd77b4d8f6f55dcc626ea26b4cc8ca562f256d923217cd272c34bc",
+      "source_sha256": "d6cdaf85392d10990d83c8cc5c8db2cd5f9f455cc70b0f658cf8e78b25c5cf21"
+    },
+    {
+      "name": "kid1_hair",
+      "rel_path": "assets/meshes/sim_v2p1/actors/kid1_hair.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/kid1_hair.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.055,
+        0.035,
+        0.03,
+        1
+      ],
+      "material_kind": "hair",
+      "attachment": {
+        "parent": "kid1_head",
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0011194488367049311,
+      "components": 1,
+      "aabb_min": [
+        -0.084392,
+        -0.085708,
+        0.209
+      ],
+      "aabb_max": [
+        0.068392,
+        0.085708,
+        0.275
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "kid1_hair"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "36cbde2d4301f63caced9740715ef7cd2ecd6182392f42053702abbbd42b913c",
+      "source_sha256": "6f21862b02a1fd6fd1c3fabb08fa762d60690fb92c07dd6bfc17d2622e1af36b"
+    },
+    {
+      "name": "kid1_upper_arm_l",
+      "rel_path": "assets/meshes/sim_v2p1/actors/kid1_upper_arm_l.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/kid1_upper_arm_l.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.015,
+        0.67,
+        0.44,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "kid1_torso",
+        "pos": [
+          0,
+          0.15379,
+          0.292
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0011615662898647112,
+      "components": 1,
+      "aabb_min": [
+        -0.04901,
+        -0.04901,
+        -0.20336
+      ],
+      "aabb_max": [
+        0.04901,
+        0.04901,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "kid1_upper_arm_l"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "6f87916169ee6d9e0196a3cf1259eb17379c46d21b6f61ea59aec244c5d48514",
+      "source_sha256": "7db5b3522c6a282ef497e69b4aba7570ae31f26cdd36f9ed77be1a45c8a5edc0"
+    },
+    {
+      "name": "kid1_forearm_l",
+      "rel_path": "assets/meshes/sim_v2p1/actors/kid1_forearm_l.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/kid1_forearm_l.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.44,
+        0.25,
+        0.16,
+        1
+      ],
+      "material_kind": "skin",
+      "attachment": {
+        "parent": "kid1_upper_arm_l",
+        "pos": [
+          0,
+          0,
+          -0.20336
+        ]
+      },
+      "tris": 188,
+      "verts": 96,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0005373328422078972,
+      "components": 1,
+      "aabb_min": [
+        -0.035777,
+        -0.036267,
+        -0.18848
+      ],
+      "aabb_max": [
+        0.042876,
+        0.036267,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "kid1_forearm_l"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "751fc72475379a3582a1a9bf9676238acf3c419cf13b02b6d750d7c48b815891",
+      "source_sha256": "707502b6ae15d497bcf0296bc9b6d91e763d6947c1b360cd582f0a8913cd928c"
+    },
+    {
+      "name": "kid1_thigh_l",
+      "rel_path": "assets/meshes/sim_v2p1/actors/kid1_thigh_l.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/kid1_thigh_l.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.075,
+        0.105,
+        0.16,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "kid1_torso",
+        "pos": [
+          0,
+          0.07436000000000001,
+          0
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.002596881233566261,
+      "components": 1,
+      "aabb_min": [
+        -0.06591,
+        -0.06591,
+        -0.28
+      ],
+      "aabb_max": [
+        0.06591,
+        0.06591,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "kid1_thigh_l"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "1292060c70d7f19a8a1331c659844aae51cc909bfb97f40828536917913af86d",
+      "source_sha256": "95af1a47e29358b6d631d104314d7a00ce02906dad0e2452297bc17e5a8e9b07"
+    },
+    {
+      "name": "kid1_shin_l",
+      "rel_path": "assets/meshes/sim_v2p1/actors/kid1_shin_l.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/kid1_shin_l.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.075,
+        0.105,
+        0.16,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "kid1_thigh_l",
+        "pos": [
+          0,
+          0,
+          -0.28
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0013324451277519763,
+      "components": 1,
+      "aabb_min": [
+        -0.044819,
+        -0.043501,
+        -0.275
+      ],
+      "aabb_max": [
+        0.044819,
+        0.043501,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "kid1_shin_l"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "2b0e9c719075c6ced6bd1a60cce5d5b179a412fdefece1423f88b3ea559c938c",
+      "source_sha256": "e592aafd9c4c8c5609506f59c656942f89501d0c4db5ed9424fc82ad0a7ac752"
+    },
+    {
+      "name": "kid1_shoe_l",
+      "rel_path": "assets/meshes/sim_v2p1/actors/kid1_shoe_l.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/kid1_shoe_l.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.045,
+        0.055,
+        0.075,
+        1
+      ],
+      "material_kind": "rubber",
+      "attachment": {
+        "parent": "kid1_shin_l",
+        "pos": [
+          0,
+          0,
+          -0.275
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0004776589914686523,
+      "components": 1,
+      "aabb_min": [
+        -0.058001,
+        -0.045478,
+        -0.045
+      ],
+      "aabb_max": [
+        0.11732,
+        0.045478,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "kid1_shoe_l"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "46494eaeac74ed6ef6bcdc37deba41564efc82fc161f5449729e568975c29cf1",
+      "source_sha256": "3c3304f0f98edb5591319f278ee0057879a7d355b9e8afb0ba1e10a75981f29c"
+    },
+    {
+      "name": "kid1_upper_arm_r",
+      "rel_path": "assets/meshes/sim_v2p1/actors/kid1_upper_arm_r.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/kid1_upper_arm_r.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.015,
+        0.67,
+        0.44,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "kid1_torso",
+        "pos": [
+          0,
+          -0.15379,
+          0.292
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0011615662898647112,
+      "components": 1,
+      "aabb_min": [
+        -0.04901,
+        -0.04901,
+        -0.20336
+      ],
+      "aabb_max": [
+        0.04901,
+        0.04901,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "kid1_upper_arm_r"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "478bbfe00cc9f22fc825121370848340394296a71ceedfb1de7eff86423b3acb",
+      "source_sha256": "b2543d57e15e187d03dbdf8a842d42e9bf0fe233f9e84d1b4fa0a36d9e0b1263"
+    },
+    {
+      "name": "kid1_forearm_r",
+      "rel_path": "assets/meshes/sim_v2p1/actors/kid1_forearm_r.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/kid1_forearm_r.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.44,
+        0.25,
+        0.16,
+        1
+      ],
+      "material_kind": "skin",
+      "attachment": {
+        "parent": "kid1_upper_arm_r",
+        "pos": [
+          0,
+          0,
+          -0.20336
+        ]
+      },
+      "tris": 188,
+      "verts": 96,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0005373328422078972,
+      "components": 1,
+      "aabb_min": [
+        -0.035777,
+        -0.036267,
+        -0.18848
+      ],
+      "aabb_max": [
+        0.042876,
+        0.036267,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "kid1_forearm_r"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "d13f6e5fca33d055e71e7e668abf3ce96829637abf79af830e0edd33a9a3693d",
+      "source_sha256": "06785f595f6aed4569995317a1da01c7782102127ac10aefcbdad7a2cab37cf3"
+    },
+    {
+      "name": "kid1_thigh_r",
+      "rel_path": "assets/meshes/sim_v2p1/actors/kid1_thigh_r.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/kid1_thigh_r.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.075,
+        0.105,
+        0.16,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "kid1_torso",
+        "pos": [
+          0,
+          -0.07436000000000001,
+          0
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.002596881233566261,
+      "components": 1,
+      "aabb_min": [
+        -0.06591,
+        -0.06591,
+        -0.28
+      ],
+      "aabb_max": [
+        0.06591,
+        0.06591,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "kid1_thigh_r"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "332b00fec2435ec64a8cfd1161fe4de492c7fb4ace4fd0c261e3a37948e84dde",
+      "source_sha256": "a862548bde2449b772527db3c0b7aa3d7a5562a7b48917888e2e31fd7509c62a"
+    },
+    {
+      "name": "kid1_shin_r",
+      "rel_path": "assets/meshes/sim_v2p1/actors/kid1_shin_r.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/kid1_shin_r.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.075,
+        0.105,
+        0.16,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "kid1_thigh_r",
+        "pos": [
+          0,
+          0,
+          -0.28
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0013324451277519763,
+      "components": 1,
+      "aabb_min": [
+        -0.044819,
+        -0.043501,
+        -0.275
+      ],
+      "aabb_max": [
+        0.044819,
+        0.043501,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "kid1_shin_r"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "06c413535809c87196fe3d84471159764c4742d8f9045cd49ddfbcc8158b0ddf",
+      "source_sha256": "de4780deca15c80f501f9bbd97775f33a6a8e8fa3e87590e8d49dabb8b467291"
+    },
+    {
+      "name": "kid1_shoe_r",
+      "rel_path": "assets/meshes/sim_v2p1/actors/kid1_shoe_r.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/kid1_shoe_r.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.045,
+        0.055,
+        0.075,
+        1
+      ],
+      "material_kind": "rubber",
+      "attachment": {
+        "parent": "kid1_shin_r",
+        "pos": [
+          0,
+          0,
+          -0.275
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0004776589914686523,
+      "components": 1,
+      "aabb_min": [
+        -0.058001,
+        -0.045478,
+        -0.045
+      ],
+      "aabb_max": [
+        0.11732,
+        0.045478,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "kid1_shoe_r"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "37ce90051278606100976f903b529ec48c9fab34e9091247516053713c05dc69",
+      "source_sha256": "e8f01d174ebd2845cfd4e39e28cdd190bcfc406adb9b2dafee8172c3ffd2b382"
+    },
+    {
+      "name": "ped_torso",
+      "rel_path": "assets/meshes/sim_v2p1/actors/ped_torso.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/ped_torso.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.46,
+        0.13,
+        0.11,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "world",
+        "pos": [
+          0,
+          0,
+          0.88
+        ]
+      },
+      "tris": 236,
+      "verts": 120,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.034190447025445346,
+      "components": 1,
+      "aabb_min": [
+        -0.13,
+        -0.215,
+        0.0
+      ],
+      "aabb_max": [
+        0.13,
+        0.215,
+        0.55
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "ped_torso"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "78c7272c428cb3bd45e779adca0319afdee65a233a2d3d6cd507b1236d9787bd",
+      "source_sha256": "d992fa02f2ae62b0dc1f41748801e6226a1356026706deb94045f55644775eeb"
+    },
+    {
+      "name": "ped_head",
+      "rel_path": "assets/meshes/sim_v2p1/actors/ped_head.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/ped_head.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.72,
+        0.46,
+        0.31,
+        1
+      ],
+      "material_kind": "skin",
+      "attachment": {
+        "parent": "ped_torso",
+        "pos": [
+          0,
+          0,
+          0.55
+        ]
+      },
+      "tris": 236,
+      "verts": 120,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.00602527851380552,
+      "components": 1,
+      "aabb_min": [
+        -0.07914,
+        -0.0946,
+        0.0
+      ],
+      "aabb_max": [
+        0.118654,
+        0.0946,
+        0.298
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "ped_head"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "7b1e058cf9d841bbe1204c0d4ef61a2ec729d38e259e0e34aec0d052fcb87d80",
+      "source_sha256": "81ff7da3e8a0af0674f2f8fd83e66d14566e4d2a14749c1e33067e0d50969ad1"
+    },
+    {
+      "name": "ped_hair",
+      "rel_path": "assets/meshes/sim_v2p1/actors/ped_hair.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/ped_hair.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.1,
+        0.075,
+        0.061,
+        1
+      ],
+      "material_kind": "hair",
+      "attachment": {
+        "parent": "ped_head",
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      },
+      "tris": 92,
+      "verts": 48,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0014015673288657467,
+      "components": 1,
+      "aabb_min": [
+        -0.095269,
+        -0.097911,
+        0.2356
+      ],
+      "aabb_max": [
+        0.079268,
+        0.097911,
+        0.31
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "ped_hair"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "9f8ca921f5d6ab5d6c01bd5a401ac3c5c81902122c0074ef56d48dc9ff2c090c",
+      "source_sha256": "c7bb2d4afedcd60425e1e3cbc955a39de4e49972b9cab362221c8cedfda863a1"
+    },
+    {
+      "name": "ped_upper_arm_l",
+      "rel_path": "assets/meshes/sim_v2p1/actors/ped_upper_arm_l.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/ped_upper_arm_l.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.46,
+        0.13,
+        0.11,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "ped_torso",
+        "pos": [
+          0,
+          0.19565,
+          0.44000000000000006
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0026380156235529164,
+      "components": 1,
+      "aabb_min": [
+        -0.06235,
+        -0.06235,
+        -0.28536
+      ],
+      "aabb_max": [
+        0.06235,
+        0.06235,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "ped_upper_arm_l"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "8c13ba9c0950801866e430e80fe89a90ed7c5ba84d785b87c5e755bca8139f8e",
+      "source_sha256": "e0a475038abf50fd615ec5a9d3394bd1967361cf1fc716dcba740cbc667be223"
+    },
+    {
+      "name": "ped_forearm_l",
+      "rel_path": "assets/meshes/sim_v2p1/actors/ped_forearm_l.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/ped_forearm_l.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.72,
+        0.46,
+        0.31,
+        1
+      ],
+      "material_kind": "skin",
+      "attachment": {
+        "parent": "ped_upper_arm_l",
+        "pos": [
+          0,
+          0,
+          -0.28536
+        ]
+      },
+      "tris": 188,
+      "verts": 96,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0012203148590926697,
+      "components": 1,
+      "aabb_min": [
+        -0.045515,
+        -0.046139,
+        -0.26448
+      ],
+      "aabb_max": [
+        0.05128,
+        0.046139,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "ped_forearm_l"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "17a51cfa25a10a3a2ffef487315a295f133738be7997f32139088c0e594bf3e1",
+      "source_sha256": "f64261043b6c6b47601f1f59f1923770ac4e3b5205f101d89e94f940fdca6122"
+    },
+    {
+      "name": "ped_thigh_l",
+      "rel_path": "assets/meshes/sim_v2p1/actors/ped_thigh_l.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/ped_thigh_l.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.075,
+        0.105,
+        0.16,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "ped_torso",
+        "pos": [
+          0,
+          0.0946,
+          0
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.006304477496305864,
+      "components": 1,
+      "aabb_min": [
+        -0.08385,
+        -0.08385,
+        -0.42
+      ],
+      "aabb_max": [
+        0.08385,
+        0.08385,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "ped_thigh_l"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "fa3db955e43dee3cfdb48ecd2ef53aa571768803792ed88cfcf4a0d1befa6e48",
+      "source_sha256": "ff295d7b9ee5edba7f8af1af7f90e0a8b9be2451ddf4b8b2e82e3fccc2dfce14"
+    },
+    {
+      "name": "ped_shin_l",
+      "rel_path": "assets/meshes/sim_v2p1/actors/ped_shin_l.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/ped_shin_l.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.075,
+        0.105,
+        0.16,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "ped_thigh_l",
+        "pos": [
+          0,
+          0,
+          -0.42
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.003136739188370576,
+      "components": 1,
+      "aabb_min": [
+        -0.057018,
+        -0.055341,
+        -0.4
+      ],
+      "aabb_max": [
+        0.057018,
+        0.055341,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "ped_shin_l"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "bad9471034e7abb4cba7fe18bd8ef9eaa9069e420b6febe73a809a192af84dfa",
+      "source_sha256": "7839a42b8c4c64130d8ef584d23d79483596848006215f78f1aa173c61876f20"
+    },
+    {
+      "name": "ped_shoe_l",
+      "rel_path": "assets/meshes/sim_v2p1/actors/ped_shoe_l.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/ped_shoe_l.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.045,
+        0.055,
+        0.075,
+        1
+      ],
+      "material_kind": "rubber",
+      "attachment": {
+        "parent": "ped_shin_l",
+        "pos": [
+          0,
+          0,
+          -0.4
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0010307621612983566,
+      "components": 1,
+      "aabb_min": [
+        -0.073788,
+        -0.057856,
+        -0.06
+      ],
+      "aabb_max": [
+        0.149253,
+        0.057856,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "ped_shoe_l"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "f0fe11db5db04f54c384530a04b77539abe23c08cf95ae1f8fffeb92de7cfb1d",
+      "source_sha256": "e8812614822f37c4de504ee888134a0229b8f78a2312e6673d2a6f498a880d37"
+    },
+    {
+      "name": "ped_upper_arm_r",
+      "rel_path": "assets/meshes/sim_v2p1/actors/ped_upper_arm_r.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/ped_upper_arm_r.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.46,
+        0.13,
+        0.11,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "ped_torso",
+        "pos": [
+          0,
+          -0.19565,
+          0.44000000000000006
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0026380156235529164,
+      "components": 1,
+      "aabb_min": [
+        -0.06235,
+        -0.06235,
+        -0.28536
+      ],
+      "aabb_max": [
+        0.06235,
+        0.06235,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "ped_upper_arm_r"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "a49792a4cd4cd8a22026dbb13c68179e5b275b2a0991571d2a97d362ba9b155a",
+      "source_sha256": "e163a0fbab5d74951d2f3fbf200cc3134b2f31c84c8ff3afa394d259c3d331da"
+    },
+    {
+      "name": "ped_forearm_r",
+      "rel_path": "assets/meshes/sim_v2p1/actors/ped_forearm_r.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/ped_forearm_r.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.72,
+        0.46,
+        0.31,
+        1
+      ],
+      "material_kind": "skin",
+      "attachment": {
+        "parent": "ped_upper_arm_r",
+        "pos": [
+          0,
+          0,
+          -0.28536
+        ]
+      },
+      "tris": 188,
+      "verts": 96,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0012203148590926697,
+      "components": 1,
+      "aabb_min": [
+        -0.045515,
+        -0.046139,
+        -0.26448
+      ],
+      "aabb_max": [
+        0.05128,
+        0.046139,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "ped_forearm_r"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "3b17376ec1eab6e36591242caeabe3cd698baaec4b0d90b5899a88b6a45d82ab",
+      "source_sha256": "68b288a1d1b0c6217e10b3fa0e05b3e96fcf8ba2379dbc98a50c4712eaac4d84"
+    },
+    {
+      "name": "ped_thigh_r",
+      "rel_path": "assets/meshes/sim_v2p1/actors/ped_thigh_r.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/ped_thigh_r.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.075,
+        0.105,
+        0.16,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "ped_torso",
+        "pos": [
+          0,
+          -0.0946,
+          0
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.006304477496305864,
+      "components": 1,
+      "aabb_min": [
+        -0.08385,
+        -0.08385,
+        -0.42
+      ],
+      "aabb_max": [
+        0.08385,
+        0.08385,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "ped_thigh_r"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "9de799cd1534aeed2e524ebb431e5085a9aebba6c19a7d8a4349beacadfd63c7",
+      "source_sha256": "8070e26b9d85e185dea3c9933356af8c851b8697fe0860eb6caa76355614652e"
+    },
+    {
+      "name": "ped_shin_r",
+      "rel_path": "assets/meshes/sim_v2p1/actors/ped_shin_r.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/ped_shin_r.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.075,
+        0.105,
+        0.16,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "ped_thigh_r",
+        "pos": [
+          0,
+          0,
+          -0.42
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.003136739188370576,
+      "components": 1,
+      "aabb_min": [
+        -0.057018,
+        -0.055341,
+        -0.4
+      ],
+      "aabb_max": [
+        0.057018,
+        0.055341,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "ped_shin_r"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "0bd9716bc33fd45bc0e2f8050293d87b1bda0d77c052798337d1338624997d3b",
+      "source_sha256": "9ba249ac408e61b934a916a96aa95ea47e40e3acf73d13065321127c086eff0c"
+    },
+    {
+      "name": "ped_shoe_r",
+      "rel_path": "assets/meshes/sim_v2p1/actors/ped_shoe_r.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/ped_shoe_r.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.045,
+        0.055,
+        0.075,
+        1
+      ],
+      "material_kind": "rubber",
+      "attachment": {
+        "parent": "ped_shin_r",
+        "pos": [
+          0,
+          0,
+          -0.4
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0010307621612983566,
+      "components": 1,
+      "aabb_min": [
+        -0.073788,
+        -0.057856,
+        -0.06
+      ],
+      "aabb_max": [
+        0.149253,
+        0.057856,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "ped_shoe_r"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "e8c02cc2d33c6fbce51761b764b3a5ecfdd7dfcc403a7cfd9168eb0a25804b08",
+      "source_sha256": "f91b483d219ef6139d3c618ff1f594a27f0d517a8a17d9aff533cdb65c307906"
+    },
+    {
+      "name": "ped_vest",
+      "rel_path": "assets/meshes/sim_v2p1/actors/ped_vest.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/ped_vest.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.94,
+        0.64,
+        0.11,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "ped_torso",
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.03579466696431637,
+      "components": 1,
+      "aabb_min": [
+        -0.144,
+        -0.227,
+        0.09
+      ],
+      "aabb_max": [
+        0.144,
+        0.227,
+        0.535
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "ped_vest"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "84e5137180dc1c3b8d0aae61b139b580a09d2f786a2ea3f6cfb9cde337befbd7",
+      "source_sha256": "8622bd065d2b6c659a84c5d275be95ff7f25bf4a359666bd3b5ff4278f2cfb28"
+    },
+    {
+      "name": "cyclist_torso",
+      "rel_path": "assets/meshes/sim_v2p1/actors/cyclist_torso.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/cyclist_torso.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.77,
+        0.14,
+        0.24,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "world",
+        "pos": [
+          -0.18,
+          0,
+          0.93
+        ],
+        "rot": [
+          0,
+          35,
+          0
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.02842260378146356,
+      "components": 1,
+      "aabb_min": [
+        -0.125,
+        -0.205,
+        0.0
+      ],
+      "aabb_max": [
+        0.125,
+        0.205,
+        0.51
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "cyclist_torso"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "c7979d393f2def4765650e80d9978da8c45fb80ce28f7c90958f55fd993ed7e8",
+      "source_sha256": "dc8f3c79eaa09d13d6f22356fc8641be2415f9263b6f69462dad4e36e187b7ca"
+    },
+    {
+      "name": "cyclist_head",
+      "rel_path": "assets/meshes/sim_v2p1/actors/cyclist_head.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/cyclist_head.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.75,
+        0.49,
+        0.31,
+        1
+      ],
+      "material_kind": "skin",
+      "attachment": {
+        "parent": "world",
+        "pos": [
+          0.135,
+          0,
+          1.35
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.00601445725681118,
+      "components": 1,
+      "aabb_min": [
+        -0.084,
+        -0.105,
+        0.0
+      ],
+      "aabb_max": [
+        0.128,
+        0.105,
+        0.25
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "cyclist_head"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "22a6a9d68fb0233fb6906bfd3cadb59fcb86ff9e5454ee5f150a967245dd4f44",
+      "source_sha256": "dc308991ff78163af219d3f19e5baaf8004287681f6f45263bdd6089f61112fe"
+    },
+    {
+      "name": "cyclist_helmet",
+      "rel_path": "assets/meshes/sim_v2p1/actors/cyclist_helmet.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/cyclist_helmet.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.95,
+        0.83,
+        0.22,
+        1
+      ],
+      "material_kind": "plastic",
+      "attachment": {
+        "parent": "cyclist_head",
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.004541421648865283,
+      "components": 1,
+      "aabb_min": [
+        -0.122,
+        -0.123,
+        0.17
+      ],
+      "aabb_max": [
+        0.135,
+        0.123,
+        0.285
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "cyclist_helmet"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "55891fa6cc6ae95423545d5717356c57ddbda6f1892b2089fe294eaa24998d0d",
+      "source_sha256": "0a18c3d59da798c9319b82477b58b9220b433e20713313070f103aabd31625c8"
+    },
+    {
+      "name": "cyclist_arms",
+      "rel_path": "assets/meshes/sim_v2p1/actors/cyclist_arms.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/cyclist_arms.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.75,
+        0.49,
+        0.31,
+        1
+      ],
+      "material_kind": "skin",
+      "attachment": {
+        "parent": "world",
+        "pos": [
+          0.035,
+          0,
+          1.28
+        ]
+      },
+      "tris": 280,
+      "verts": 144,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.006132481191463402,
+      "components": 2,
+      "aabb_min": [
+        -0.06,
+        -0.25,
+        -0.39
+      ],
+      "aabb_max": [
+        0.408,
+        0.25,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "cyclist_arms"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "15366bc2139aad4554004e3668f2153fa5ac613a06340ccdb33ab7a1e9a2a4bb",
+      "source_sha256": "d45e89f211872c5a5db5659dfc504851093a1347430f1a1f76de42755683b08f"
+    },
+    {
+      "name": "cyclist_thigh_l",
+      "rel_path": "assets/meshes/sim_v2p1/actors/cyclist_thigh_l.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/cyclist_thigh_l.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.06,
+        0.08,
+        0.12,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "world",
+        "pos": [
+          -0.18,
+          0.115,
+          0.93
+        ],
+        "rot": [
+          0,
+          -58,
+          0
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.007268015261477699,
+      "components": 1,
+      "aabb_min": [
+        -0.084,
+        -0.083,
+        -0.4
+      ],
+      "aabb_max": [
+        0.084,
+        0.083,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "cyclist_thigh_l"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "b152fd11b22b4aad9adff33b2bdf924d7440d0bdf9b85980f3e7d67b138b02ec",
+      "source_sha256": "3f3ea387f9fdc74d8e36cc24777397e71ad3f37d87602baf541e72083e8244b0"
+    },
+    {
+      "name": "cyclist_shin_l",
+      "rel_path": "assets/meshes/sim_v2p1/actors/cyclist_shin_l.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/cyclist_shin_l.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.75,
+        0.49,
+        0.31,
+        1
+      ],
+      "material_kind": "skin",
+      "attachment": {
+        "parent": "cyclist_thigh_l",
+        "pos": [
+          0,
+          0,
+          -0.4
+        ],
+        "rot": [
+          0,
+          87,
+          0
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.004337316310458355,
+      "components": 1,
+      "aabb_min": [
+        -0.064,
+        -0.064,
+        -0.4
+      ],
+      "aabb_max": [
+        0.064,
+        0.064,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "cyclist_shin_l"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "4f2f53724563c3a68df7d5b742be58a74d6b4bb3ae3538129d9bc53ef1b08970",
+      "source_sha256": "a444a160c5003a929570fda4ad19adefd72e2cf2dc3e80db0eb0a94ac5e25311"
+    },
+    {
+      "name": "cyclist_thigh_r",
+      "rel_path": "assets/meshes/sim_v2p1/actors/cyclist_thigh_r.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/cyclist_thigh_r.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.06,
+        0.08,
+        0.12,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "world",
+        "pos": [
+          -0.18,
+          -0.115,
+          0.93
+        ],
+        "rot": [
+          0,
+          -80,
+          0
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.007268015261477699,
+      "components": 1,
+      "aabb_min": [
+        -0.084,
+        -0.083,
+        -0.4
+      ],
+      "aabb_max": [
+        0.084,
+        0.083,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "cyclist_thigh_r"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "a03dac05854835a8e00336f562b3cf6f503dc51176eb37c4b4854d87ea6afa04",
+      "source_sha256": "f87fff4722eaebf89d58a42ae21f840e15d4b8200cba8d0b7e478ee77f2015b8"
+    },
+    {
+      "name": "cyclist_shin_r",
+      "rel_path": "assets/meshes/sim_v2p1/actors/cyclist_shin_r.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/cyclist_shin_r.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.75,
+        0.49,
+        0.31,
+        1
+      ],
+      "material_kind": "skin",
+      "attachment": {
+        "parent": "cyclist_thigh_r",
+        "pos": [
+          0,
+          0,
+          -0.4
+        ],
+        "rot": [
+          0,
+          109,
+          0
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.004337316310458355,
+      "components": 1,
+      "aabb_min": [
+        -0.064,
+        -0.064,
+        -0.4
+      ],
+      "aabb_max": [
+        0.064,
+        0.064,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "cyclist_shin_r"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "574d586cda7a5ebd5a40bea9646dc257b04d3a0be118f9c798d4e4ed02f34b17",
+      "source_sha256": "501c59fcad7627f4b672af63e35a41d3c1f8b09c3f411201f374d7881f9b18e0"
+    },
+    {
+      "name": "play_ball",
+      "rel_path": "assets/meshes/sim_v2p1/actors/play_ball.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/play_ball.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.96,
+        0.91,
+        0.73,
+        1
+      ],
+      "material_kind": "rubber",
+      "attachment": {
+        "parent": "world",
+        "pos": [
+          0,
+          0,
+          0.12
+        ]
+      },
+      "tris": 220,
+      "verts": 112,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0066559231168911845,
+      "components": 1,
+      "aabb_min": [
+        -0.12,
+        -0.114127,
+        -0.12
+      ],
+      "aabb_max": [
+        0.12,
+        0.114127,
+        0.12
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "play_ball"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "b90837e2a8a628ab191365f358e435462c6034442498d47a722f6518e2fad6c2",
+      "source_sha256": "c8df9b28431bec10555936a70544d7d195872393960746eb6e287290cc7b5fa5"
+    },
+    {
+      "name": "construction_cone",
+      "rel_path": "assets/meshes/sim_v2p1/actors/construction_cone.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/construction_cone.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        1,
+        0.24,
+        0.025,
+        1
+      ],
+      "material_kind": "plastic",
+      "attachment": {
+        "parent": "world",
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      },
+      "tris": 62,
+      "verts": 33,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.01906342121039497,
+      "components": 1,
+      "aabb_min": [
+        -0.19,
+        -0.19,
+        0.0
+      ],
+      "aabb_max": [
+        0.19,
+        0.19,
+        0.52
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "construction_cone"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "0ed0830794398337ae97aa54cbe244d16071d93b9ec3dec1fdf2505382e4d7d1",
+      "source_sha256": "8b282f94d02194d988fab1edfd1b1bd4b28a1132ba49b984e09aa7bdaa8167a9"
+    },
+    {
+      "name": "construction_cone_stripe",
+      "rel_path": "assets/meshes/sim_v2p1/actors/construction_cone_stripe.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/construction_cone_stripe.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.96,
+        0.95,
+        0.83,
+        1
+      ],
+      "material_kind": "reflective",
+      "attachment": {
+        "parent": "construction_cone",
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      },
+      "tris": 44,
+      "verts": 24,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.002248829999999999,
+      "components": 1,
+      "aabb_min": [
+        -0.103,
+        -0.103,
+        0.23
+      ],
+      "aabb_max": [
+        0.103,
+        0.103,
+        0.32
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "construction_cone_stripe"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "6531d7ec79096d41657984d0f2ff02fbd8793b3ebf24cdd0132556936c4f0057",
+      "source_sha256": "40556a711c9af61bb7853f7c5247e9480d7aab573c870ae434ec24318da6af96"
+    },
+    {
+      "name": "construction_barrier",
+      "rel_path": "assets/meshes/sim_v2p1/actors/construction_barrier.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/construction_barrier.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        1,
+        0.29,
+        0.035,
+        1
+      ],
+      "material_kind": "plastic",
+      "attachment": {
+        "parent": "world",
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      },
+      "tris": 188,
+      "verts": 96,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.20884097747194727,
+      "components": 1,
+      "aabb_min": [
+        -0.24,
+        -0.7,
+        0.0
+      ],
+      "aabb_max": [
+        0.24,
+        0.7,
+        0.73
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "construction_barrier"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "bffb720522ad51b7d35801e12c76338522d8bbf4edcc642a94468a59d04abf05",
+      "source_sha256": "1b741f2af32e8ce5792ba37e8362fe5f9ddf2dfda815abb13f653a09b660a7ee"
+    },
+    {
+      "name": "construction_barrier_stripe",
+      "rel_path": "assets/meshes/sim_v2p1/actors/construction_barrier_stripe.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/construction_barrier_stripe.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.97,
+        0.94,
+        0.78,
+        1
+      ],
+      "material_kind": "reflective",
+      "attachment": {
+        "parent": "construction_barrier",
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      },
+      "tris": 12,
+      "verts": 8,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0006496000000000031,
+      "components": 1,
+      "aabb_min": [
+        0.103,
+        -0.58,
+        0.45
+      ],
+      "aabb_max": [
+        0.107,
+        0.58,
+        0.59
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "construction_barrier_stripe"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "a6d9d6225c493f537e76863da5dc55b64893247fc56080ebb6d3bcff99e38825",
+      "source_sha256": "27cd9a734bfdc2b54498a409e166b779392532be1b86c6a881f1fbdf19ade92b"
+    },
+    {
+      "name": "wet_concrete_patch",
+      "rel_path": "assets/meshes/sim_v2p1/actors/wet_concrete_patch.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/wet_concrete_patch.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.36,
+        0.39,
+        0.38,
+        1
+      ],
+      "material_kind": "concrete",
+      "attachment": {
+        "parent": "world",
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      },
+      "tris": 92,
+      "verts": 48,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.01651753913648511,
+      "components": 1,
+      "aabb_min": [
+        -0.8,
+        -0.56,
+        0.0
+      ],
+      "aabb_max": [
+        0.8,
+        0.56,
+        0.012
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "wet_concrete_patch"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "db5f8e53ebe37038c656652b15e59aeeda1bd1e059edd3375c946bcd582ee3aa",
+      "source_sha256": "07d76a500eb0d1c23edc14ad850caabf5e6e0a11fa1d7ea9cae66c3b1e95810a"
+    },
+    {
+      "name": "dog_body",
+      "rel_path": "assets/meshes/sim_v2p1/actors/dog_body.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/dog_body.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.53,
+        0.27,
+        0.12,
+        1
+      ],
+      "material_kind": "fur",
+      "attachment": {
+        "parent": "world",
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      },
+      "tris": 188,
+      "verts": 96,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.030437920606010627,
+      "components": 1,
+      "aabb_min": [
+        -0.29,
+        -0.16,
+        0.22
+      ],
+      "aabb_max": [
+        0.27,
+        0.16,
+        0.48
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "dog_body"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "f186217badbd44119bc93b74a84e9a1e4109bdbfebe0aa493a08078e99f0947c",
+      "source_sha256": "6bed7e9990775a1fad10db4d750a923396184d669ee9678d725d4c08d9aa81a9"
+    },
+    {
+      "name": "dog_head",
+      "rel_path": "assets/meshes/sim_v2p1/actors/dog_head.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/dog_head.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.6,
+        0.32,
+        0.14,
+        1
+      ],
+      "material_kind": "fur",
+      "attachment": {
+        "parent": "dog_body",
+        "pos": [
+          0.24,
+          0,
+          0.35
+        ]
+      },
+      "tris": 412,
+      "verts": 208,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.004721903160224938,
+      "components": 1,
+      "aabb_min": [
+        -0.095,
+        -0.1,
+        0.0
+      ],
+      "aabb_max": [
+        0.155,
+        0.1,
+        0.21
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "dog_head"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "6464cc70da8b216b607ee1d925880fdabdce0e6aad3867cb45efd702a34082e8",
+      "source_sha256": "b8e33b3c32685d701235e40d6bf1f99b1325e1765b4a3a87719c1aaad62bddef"
+    },
+    {
+      "name": "dog_collar",
+      "rel_path": "assets/meshes/sim_v2p1/actors/dog_collar.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/dog_collar.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.04,
+        0.42,
+        0.64,
+        1
+      ],
+      "material_kind": "fabric",
+      "attachment": {
+        "parent": "dog_body",
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      },
+      "tris": 96,
+      "verts": 48,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0005015519999999998,
+      "components": 1,
+      "aabb_min": [
+        0.22,
+        -0.141,
+        0.2231
+      ],
+      "aabb_max": [
+        0.25,
+        0.141,
+        0.4769
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "dog_collar"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "e2b61218ab1d5925a5c28d04d0d32de82f1c9f4d1d96504b8d04b0a846748e06",
+      "source_sha256": "a366ece3c87343873de80f7761654189ab6f0195c4662f9d3e47d3932ac6f4a3"
+    },
+    {
+      "name": "dog_tail",
+      "rel_path": "assets/meshes/sim_v2p1/actors/dog_tail.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/dog_tail.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.4,
+        0.19,
+        0.075,
+        1
+      ],
+      "material_kind": "fur",
+      "attachment": {
+        "parent": "dog_body",
+        "pos": [
+          -0.21,
+          0,
+          0.39
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.00026327235285999274,
+      "components": 1,
+      "aabb_min": [
+        -0.163433,
+        -0.0315,
+        -0.020248
+      ],
+      "aabb_max": [
+        0.02413,
+        0.0315,
+        0.094681
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "dog_tail"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "3bedf07cc386d15ee4961e25d463f273a4f884de2bc77f6522de693afa90e325",
+      "source_sha256": "655553d1eee71d001a131dc10ae01b84e48063a4fd6a64621f2948ed6e9edd96"
+    },
+    {
+      "name": "dog_leg",
+      "rel_path": "assets/meshes/sim_v2p1/actors/dog_leg.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/dog_leg.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.5,
+        0.25,
+        0.1,
+        1
+      ],
+      "material_kind": "fur",
+      "attachment": {
+        "parent": "dog_body",
+        "instances": [
+          [
+            0.18,
+            0.1,
+            0.28
+          ],
+          [
+            0.18,
+            -0.1,
+            0.28
+          ],
+          [
+            -0.18,
+            0.1,
+            0.28
+          ],
+          [
+            -0.18,
+            -0.1,
+            0.28
+          ]
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0014631120895230237,
+      "components": 1,
+      "aabb_min": [
+        -0.052,
+        -0.048,
+        -0.28
+      ],
+      "aabb_max": [
+        0.071,
+        0.048,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "dog_leg"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "ec3b22ad994d0ef18a91df9d53fe781a5e45abfd78e6f7c3e050c05cf5281be1",
+      "source_sha256": "a6f653107ff943efac12e057eb94db2fdb93f2bc4c3356cc243d3892f93156c0"
+    },
+    {
+      "name": "goose_body",
+      "rel_path": "assets/meshes/sim_v2p1/actors/goose_body.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/goose_body.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.94,
+        0.94,
+        0.87,
+        1
+      ],
+      "material_kind": "feathers",
+      "attachment": {
+        "parent": "world",
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      },
+      "tris": 332,
+      "verts": 168,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.023325450730642582,
+      "components": 1,
+      "aabb_min": [
+        -0.3,
+        -0.15,
+        0.23
+      ],
+      "aabb_max": [
+        0.293,
+        0.15,
+        0.76
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "goose_body"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "66c872f9cdea104f9ccb0658f8428a6e104082ff76d659348a4c6e41e74e734e",
+      "source_sha256": "6f04c48da07bb08251fecdaeddf734d7bf3c07f6a0180d540afdb343c4ae233b"
+    },
+    {
+      "name": "goose_beak",
+      "rel_path": "assets/meshes/sim_v2p1/actors/goose_beak.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/goose_beak.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.98,
+        0.47,
+        0.035,
+        1
+      ],
+      "material_kind": "beak",
+      "attachment": {
+        "parent": "goose_body",
+        "pos": [
+          0.27,
+          0,
+          0.702
+        ]
+      },
+      "tris": 92,
+      "verts": 48,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0002834723138790312,
+      "components": 1,
+      "aabb_min": [
+        -0.0,
+        -0.035,
+        -0.052
+      ],
+      "aabb_max": [
+        0.1,
+        0.035,
+        0.052
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "goose_beak"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "ec689599b6ce85c5b396d0e156ba5df7f0b5351c408a42af0780e50cb007b08c",
+      "source_sha256": "2254c9f8ddc85cfaa17a4ba72ceb1b7478818e918d5294a4bde1d6644b4441c4"
+    },
+    {
+      "name": "goose_wing_l",
+      "rel_path": "assets/meshes/sim_v2p1/actors/goose_wing_l.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/goose_wing_l.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.8,
+        0.82,
+        0.77,
+        1
+      ],
+      "material_kind": "feathers",
+      "attachment": {
+        "parent": "goose_body",
+        "pos": [
+          0.025,
+          0.125,
+          0.45
+        ],
+        "rot": [
+          9,
+          0,
+          0
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0021367106556866573,
+      "components": 1,
+      "aabb_min": [
+        -0.205,
+        -0.035,
+        -0.2
+      ],
+      "aabb_max": [
+        0.115,
+        0.035,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "goose_wing_l"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "35dd08de7048ee2ffa548f6e151b5583481d8abc50e7dc4b101cae04a6a59ef0",
+      "source_sha256": "1898bf801b4f6e94defb0263f10a96005555ef85d51520e3496388906128a631"
+    },
+    {
+      "name": "goose_wing_r",
+      "rel_path": "assets/meshes/sim_v2p1/actors/goose_wing_r.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/goose_wing_r.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.8,
+        0.82,
+        0.77,
+        1
+      ],
+      "material_kind": "feathers",
+      "attachment": {
+        "parent": "goose_body",
+        "pos": [
+          0.025,
+          -0.125,
+          0.45
+        ],
+        "rot": [
+          -9,
+          0,
+          0
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0021367106556866573,
+      "components": 1,
+      "aabb_min": [
+        -0.205,
+        -0.035,
+        -0.2
+      ],
+      "aabb_max": [
+        0.115,
+        0.035,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "goose_wing_r"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "c5ddf0f949ef423f1b905ba81d12420a97916e05bad8f01cc3a69c9789bc0893",
+      "source_sha256": "38981812cb0c1d098a62fc58261efe5d4b0f77f69a500682cbae48a409e5d33e"
+    },
+    {
+      "name": "goose_leg",
+      "rel_path": "assets/meshes/sim_v2p1/actors/goose_leg.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/goose_leg.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.92,
+        0.39,
+        0.025,
+        1
+      ],
+      "material_kind": "skin",
+      "attachment": {
+        "parent": "goose_body",
+        "instances": [
+          [
+            0,
+            0.061,
+            0.24
+          ],
+          [
+            0,
+            -0.061,
+            0.24
+          ]
+        ]
+      },
+      "tris": 92,
+      "verts": 48,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0002090285729884623,
+      "components": 1,
+      "aabb_min": [
+        -0.023,
+        -0.018,
+        -0.2
+      ],
+      "aabb_max": [
+        0.023,
+        0.018,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "goose_leg"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "ee85eeee8c311ff874ef83572ad4a474ac97246c2e7691b72ec4be720ca9a107",
+      "source_sha256": "5a2b845c91b99109ecc8af84f6fcdfce7cdf5e6f8db8a41f02cb963f826e90f0"
+    },
+    {
+      "name": "goose_foot",
+      "rel_path": "assets/meshes/sim_v2p1/actors/goose_foot.obj",
+      "source_rel_path": "assets/meshes/sim_v2p1/actors/goose_foot.forma",
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "rgba": [
+        0.97,
+        0.45,
+        0.035,
+        1
+      ],
+      "material_kind": "skin",
+      "attachment": {
+        "parent": "goose_leg",
+        "pos": [
+          0,
+          0,
+          -0.2
+        ]
+      },
+      "tris": 140,
+      "verts": 72,
+      "watertight": true,
+      "consistent_winding": true,
+      "non_manifold_edges": 0,
+      "degenerate_faces": 0,
+      "signed_volume": 0.0002645696725074441,
+      "components": 1,
+      "aabb_min": [
+        -0.034,
+        -0.041,
+        -0.04
+      ],
+      "aabb_max": [
+        0.114,
+        0.041,
+        0.0
+      ],
+      "forma_warnings": [],
+      "obj_objects": [
+        "goose_foot"
+      ],
+      "obj_verified": true,
+      "mujoco_loaded": true,
+      "sha256": "cf0505ecf20e18336963bbe6398a081a477cb4818f2fc6cee2d0f74746d0bc64",
+      "source_sha256": "e120a50110f9fdea31c79e157cb0651c49e9652e6e3eb935626d52ac163348db"
+    }
+  ],
+  "vehicles_assembly_placements": {
+    "car_wheels": [
+      [
+        -1.35,
+        -0.82,
+        0.35
+      ],
+      [
+        -1.35,
+        0.82,
+        0.35
+      ],
+      [
+        1.35,
+        -0.82,
+        0.35
+      ],
+      [
+        1.35,
+        0.82,
+        0.35
+      ]
+    ],
+    "bike_wheels": [
+      [
+        -0.56,
+        0,
+        0.34
+      ],
+      [
+        0.56,
+        0,
+        0.34
+      ]
+    ],
+    "bike_fork_bars": [
+      0.4,
+      0,
+      0.72
+    ],
+    "signal_lens_centers": [
+      [
+        0.22,
+        -3,
+        4.53
+      ],
+      [
+        0.22,
+        -3,
+        4.87
+      ],
+      [
+        0.22,
+        -3,
+        5.21
+      ]
+    ]
+  },
+  "vehicles_assembly_budgets": {
+    "ego": {
+      "body_tris": 1044,
+      "wheel_tris": 312,
+      "assembled_tris": 2292,
+      "budget": 4000,
+      "pass": true
+    },
+    "sedan": {
+      "body_tris": 784,
+      "wheel_tris": 312,
+      "assembled_tris": 2032,
+      "budget": 4000,
+      "pass": true
+    },
+    "suv": {
+      "body_tris": 760,
+      "wheel_tris": 312,
+      "assembled_tris": 2008,
+      "budget": 4000,
+      "pass": true
+    },
+    "van": {
+      "body_tris": 544,
+      "wheel_tris": 312,
+      "assembled_tris": 1792,
+      "budget": 4000,
+      "pass": true
+    },
+    "bicycle": {
+      "assembled_tris": 1082,
+      "budget": 1500
+    },
+    "streetlamp": {
+      "assembled_tris": 158,
+      "budget": 1500
+    },
+    "signal": {
+      "assembled_tris": 344,
+      "budget": 1500
+    }
+  },
+  "vehicles_pivot_convention": "Mesh coordinates are local. pivot is the assembly attachment translation. Fork pivot is (0.40,0,0.72); wheel meshes are axle-centered and other parts use the ground frame.",
+  "actors_assemblies": {
+    "dad": {
+      "pelvis_z": 0.92,
+      "neck_z": 1.54,
+      "height_m": 1.8,
+      "leg_lengths": [
+        0.44,
+        0.42,
+        0.06
+      ],
+      "shoulder_local": [
+        0,
+        0.2093,
+        0.52
+      ],
+      "arm_lengths": [
+        0.3,
+        0.28
+      ],
+      "hip_y": 0.1012,
+      "instantiated_tris": 2126,
+      "instantiated_verts": 1089,
+      "aabb_min": [
+        -0.14,
+        -0.276,
+        5.551115123125783e-17
+      ],
+      "aabb_max": [
+        0.159666,
+        0.276,
+        1.8
+      ],
+      "triangle_budget": 2200
+    },
+    "kid0": {
+      "pelvis_z": 0.55,
+      "neck_z": 0.8900000000000001,
+      "height_m": 1.16,
+      "leg_lengths": [
+        0.255,
+        0.25,
+        0.045
+      ],
+      "shoulder_local": [
+        0,
+        0.14287,
+        0.272
+      ],
+      "arm_lengths": [
+        0.19024,
+        0.17631999999999998
+      ],
+      "hip_y": 0.06908,
+      "instantiated_tris": 2156,
+      "instantiated_verts": 1104,
+      "aabb_min": [
+        -0.105,
+        -0.1884,
+        4.163336342344337e-17
+      ],
+      "aabb_max": [
+        0.153317,
+        0.1884,
+        1.1600000000000001
+      ],
+      "triangle_budget": 2200
+    },
+    "kid1": {
+      "pelvis_z": 0.6,
+      "neck_z": 0.965,
+      "height_m": 1.24,
+      "leg_lengths": [
+        0.28,
+        0.275,
+        0.045
+      ],
+      "shoulder_local": [
+        0,
+        0.15379,
+        0.292
+      ],
+      "arm_lengths": [
+        0.20336,
+        0.18847999999999998
+      ],
+      "hip_y": 0.07436000000000001,
+      "instantiated_tris": 2108,
+      "instantiated_verts": 1080,
+      "aabb_min": [
+        -0.109,
+        -0.2028,
+        -6.938893903907228e-17
+      ],
+      "aabb_max": [
+        0.11732,
+        0.2028,
+        1.24
+      ],
+      "triangle_budget": 2200
+    },
+    "ped": {
+      "pelvis_z": 0.88,
+      "neck_z": 1.4300000000000002,
+      "height_m": 1.74,
+      "leg_lengths": [
+        0.42,
+        0.4,
+        0.06
+      ],
+      "shoulder_local": [
+        0,
+        0.19565,
+        0.44000000000000006
+      ],
+      "arm_lengths": [
+        0.28536,
+        0.26448
+      ],
+      "hip_y": 0.0946,
+      "instantiated_tris": 2200,
+      "instantiated_verts": 1128,
+      "aabb_min": [
+        -0.144,
+        -0.258,
+        0.0
+      ],
+      "aabb_max": [
+        0.149253,
+        0.258,
+        1.7400000000000002
+      ],
+      "triangle_budget": 2200
+    },
+    "cyclist": {
+      "saddle_world": [
+        -0.18,
+        0,
+        0.93
+      ],
+      "hand_centers_world": [
+        [
+          0.405,
+          0.19,
+          0.89
+        ],
+        [
+          0.405,
+          -0.19,
+          0.89
+        ]
+      ],
+      "facing": "+X",
+      "note": "Rider only; saddle and bar coordinates are integration anchors.",
+      "instantiated_tris": 1260,
+      "instantiated_verts": 648,
+      "aabb_min": [
+        -0.2701067248717891,
+        -0.25,
+        0.34394393043864296
+      ],
+      "aabb_max": [
+        0.44299999999999995,
+        0.25,
+        1.635
+      ],
+      "triangle_budget": 2200
+    },
+    "dog": {
+      "note": "dog_leg repeated four times; tail and head are separate pivots",
+      "ground_z": 0,
+      "instantiated_tris": 1396,
+      "instantiated_verts": 712,
+      "aabb_min": [
+        -0.373433,
+        -0.16,
+        0.0
+      ],
+      "aabb_max": [
+        0.395,
+        0.16,
+        0.5599999999999999
+      ],
+      "triangle_budget": 1500
+    },
+    "goose": {
+      "note": "goose_leg and goose_foot repeated twice; wing pivots at shoulders",
+      "height_m": 0.76,
+      "ground_z": 0,
+      "instantiated_tris": 1168,
+      "instantiated_verts": 600,
+      "aabb_min": [
+        -0.3,
+        -0.17406528313875866,
+        -2.0816681711721685e-17
+      ],
+      "aabb_max": [
+        0.37,
+        0.17406528313875866,
+        0.76
+      ],
+      "triangle_budget": 1500
+    }
+  },
+  "source_manifests": {
+    "vehicles": "assets/meshes/sim_v2p1/vehicles/vehicles_manifest.json",
+    "actors": "assets/meshes/sim_v2p1/actors/actors_manifest.json"
+  }
+}

@@ -1,0 +1,2 @@
+# HARD LIMIT: why: combined wheel <= 400 triangles; drop when: requirement changes.
+traffic_rim = pipe(0.265,0.23,0.10,segs=12) | rot(90,0,0) | add(cyl(.065,.12,segs=8,axis=y)) | add(box(0.225,.08,.035) | move(0.1125,0,0) | rot(0,0,0)) | add(box(0.225,.08,.035) | move(0.1125,0,0) | rot(0,120,0)) | add(box(0.225,.08,.035) | move(0.1125,0,0) | rot(0,240,0)) | mat("metal",color=(0.55,0.62,0.69),metallic=.55)

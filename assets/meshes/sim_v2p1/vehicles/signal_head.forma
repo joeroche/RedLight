@@ -1,0 +1,2 @@
+# HARD LIMIT: why: Sim v2.1 meter, Z-up and pivot contract; drop when: requirement changes.
+signal_head = box(0.32, 0.42, 1.14) | move(0, -3.0, 4.87) | add(cyl(0.14,0.06,segs=12,axis=x) | move(0.19, -3, 4.53)) | add(box(0.22, 0.34, 0.035) | move(0.22, -3, 4.69)) | add(cyl(0.14,0.06,segs=12,axis=x) | move(0.19, -3, 4.87)) | add(box(0.22, 0.34, 0.035) | move(0.22, -3, 5.03)) | add(cyl(0.14,0.06,segs=12,axis=x) | move(0.19, -3, 5.21)) | add(box(0.22, 0.34, 0.035) | move(0.22, -3, 5.37)) | mat("signal_housing",color=(0.065, 0.075, 0.09),alpha=1,metallic=0,roughness=0.55)
