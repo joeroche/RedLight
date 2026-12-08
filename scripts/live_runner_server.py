@@ -305,21 +305,25 @@ def render_showcase_worker(args,spec):
         cmd=[sys.executable,str(ROOT/'scripts/collect_legal_policy.py'),'--release',str(args.policy_release),
              '--spec',json.dumps(spec),'--archive',str(temp/'rollout.npz'),'--result',str(temp/'result.json')]
         if getattr(args,'allow_intermediate',False):cmd.append('--allow-intermediate')
+        collect_start=time.monotonic()
         subprocess.run(cmd,check=True)
+        collect_seconds=time.monotonic()-collect_start
         result=json.loads((temp/'result.json').read_text())
         archive=cache/f'{args.key}.npz'
         os.replace(temp/'rollout.npz',archive)
-        # HARD LIMIT: why: Joseph requires Cinema v2.1 production at1080p60; drop when: requirement changes.
-        width,height,fps=(640,360,8) if args.smoke else (1920,1080,60)
+        # HARD LIMIT: why: Joseph requires low-latency live replay; drop when: requirement changes.
+        width,height,fps=480,270,10
         label=result['provenance'].get('initialization_provenance',{}).get('evidence_label',POLICIES[spec['policy']])
         if result['provenance'].get('release_stage')=='TEST/STAGING':label+=' · TEST/STAGING'
+        render_start=time.monotonic()
         media=render([archive],temp/'video.mp4',[spec['policy']],pane_labels=[label],camera=spec['camera'],
-                     fps=fps,width=width,height=height)
+                     fps=fps,width=width,height=height,live_fast=True)
         outcome=('VALID_CLEAR' if result.get('valid_clear') else 'ILLEGAL_GOAL' if result.get('physical_goal') else 'RECOVERED' if result['ego_valid_recovery'] else 'CONTACT' if result['harm']>0 else 'TIMEOUT' if result['timeout'] else 'UNRECOVERED')
         receipt=dict(spec=spec,revision=args.revision,provenance=result['provenance'],
             policy_label=label,outcome=outcome,elapsed_s=result['sim_seconds'],
             scene='Unified continuous difficulty' if spec['mode']=='unified' else 'Native v2.1 full street with all seeded actors',comparison=result,
             telemetry_scope='Native ego recovery and all scene contacts/casualties reported separately',
+            rollout_wall_seconds=collect_seconds,render_encode_wall_seconds=time.monotonic()-render_start,
             smoke=args.smoke,**media)
         (temp/'receipt.json').write_text(json.dumps(receipt,allow_nan=False))
         os.replace(temp/'video.mp4',cache/f'{args.key}.mp4')
@@ -486,6 +490,8 @@ def main(argv=None):
             raise
         server = ThreadingHTTPServer(('127.0.0.1', 0), handler_for(runner))
         print(f'Port {args.port} is occupied; selected a free port. Existing process preserved.', flush=True)
+    # ASSUMPTION: why: one cached low-difficulty stage encounter avoids repeated generation; drop when: streaming replaces batch replay.
+    threading.Thread(target=lambda: runner.roll(dict(seed=7000,difficulty=.15,mode='unified',camera='chase',policy='sac')),daemon=True).start()
     url = f'http://127.0.0.1:{server.server_port}'
     print(url, flush=True)
     if not args.no_open:

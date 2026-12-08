@@ -372,9 +372,13 @@ def line3(scene, a, b, radius, color):
 
 
 class Replay:
-    def __init__(self, tr, width, height):
+    def __init__(self, tr, width, height,live_fast=False):
         self.tr, self.width, self.height = tr, width, height
         self.m = mj.MjModel.from_xml_string(build_cinema_v2p1_scene_xml(tr.meta['enable_potholes']))
+        if live_fast:
+            # HARD LIMIT: why: live latency over antialiasing; drop when: requirement changes.
+            self.m.vis.quality.offsamples=0
+            self.m.vis.quality.shadowsize=0
         self.d = mj.MjData(self.m)
         self.d.mocap_pos[:] = tr.meta['mocap_pos']
         self.d.mocap_quat[:] = tr.meta['mocap_quat']
