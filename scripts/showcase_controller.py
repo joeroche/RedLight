@@ -33,6 +33,18 @@ def feedback(observation,lane_offset=0.,speed=11.4):
     longitudinal=np.clip(acceleration/(8. if acceleration<0. else 3.),-1.,1.)
     return np.array([steer,longitudinal],np.float32)
 
+# -----------------------------------------------------------------------------
+# VS CODE WALKTHROUGH: CLASSICAL BASELINE vs. RL vs. RL + CLASSICAL
+# -----------------------------------------------------------------------------
+# 1) Classical (`classical_action`):
+#    No neural net, no reward function. Uses fixed cruise (11.4 m/s) + lane-centering PD steering
+#    (`feedback()`), checking visible actor slots for collision path inside 2.0 s TTC or stopping
+#    distance (`gap < v_rel^2 / 16 + 2.0`) -> commands hard brake (`speed = 0.0`), zero evasive swerve.
+# 2) Pure RL (`arm='direct'`):
+#    Policy outputs raw normalized [steering, acceleration] directly into MuJoCo physics.
+# 3) RL + Classical (`arm='target'`):
+#    Policy outputs bounded tactical targets [+/-4.5 m lane offset, 0..16 m/s speed], which are
+#    tracked smoothly by the exact same causal lane/longitudinal `decode_targets()` PD controller.
 def classical_action(observation):
     """Fixed lane keep plus visible swept-path TTC / stopping-distance braking.
 

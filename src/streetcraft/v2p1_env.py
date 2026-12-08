@@ -324,6 +324,16 @@ class UrbanStreetV2p1Env(gym.Env):
             distance = mujoco.mj_geomDistance(self.model, self.data, self.hull_id, self.actor_geoms['kid_0'], 70., None)
             self._min_clearance = min(self._min_clearance, float(distance))
 
+    # -------------------------------------------------------------------------
+    # VS CODE WALKTHROUGH: SIM v2.1 / v2.2 SHARED BASE REWARD (USED BY PPO & SAC)
+    # -------------------------------------------------------------------------
+    # Every step in both PPO and SAC sums 7 physical base terms before wrapper shaping:
+    #   reward = progress + impact + oncoming + sidewalk + junction_stall + following + clear
+    # Running per-second penalties (_running_costs, integrated at 500 Hz * 0.002s):
+    #   - oncoming:       -0.05/s (escalates up to 5x after 2.25s grace on wrong side y > 0)
+    #   - sidewalk:       -2.00/s when exiting road bounds (|y| > 5.4 m)
+    #   - junction_stall: -0.50/s if speed < 0.5 m/s inside box (28 < x < 42 m), waived when blocked
+    #   - following:      -0.20/s inside safe headway gap, plus -0.20/s active bumper-riding (<2.5 m)
     # ASSUMPTION: 0.5 m/s defines a junction stall; why: suppress box camping; drop when: matched physical evidence supports a different stopped threshold.
     def _running_costs(self, dt):
         x,y,_ = self.data.xpos[self.ego_id]
@@ -405,6 +415,11 @@ class UrbanStreetV2p1Env(gym.Env):
         vx=self._ego_longitudinal_velocity()
         self._acceleration=(vx-self._last_vx)/dt
         self._last_vx=vx
+        # Event-based & terminal base reward terms (shared by both PPO and SAC):
+        #   - progress: +0.10 per meter of forward x displacement
+        #   - impact:   -(harm_new), where HarmTier = B + k * v_rel^2
+        #               VRU=80+2.0*v^2 > Vehicle=20+0.5*v^2 > Property=5+0.1*v^2 > Goose=1.5+0.03*v^2
+        #   - clear:    +20.0 one-time bonus only after 500 consecutive stable ticks (1.0 s) downstream
         parts['progress']=self.reward_config.progress_reward_per_meter*(float(self.data.xpos[self.ego_id,0])-x0)
         parts['impact']=-(self._harm-h0)
         x,y,_=self.data.xpos[self.ego_id]

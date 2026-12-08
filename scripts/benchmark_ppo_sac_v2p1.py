@@ -330,6 +330,16 @@ def main():
     if args.skip_train:
         return
 
+    # -------------------------------------------------------------------------
+    # VS CODE WALKTHROUGH: PPO vs. SAC BENCHMARK PROTOCOL
+    # -------------------------------------------------------------------------
+    # Both PPO and SAC train on the exact same UnifiedDifficultyV2p1Env reward function,
+    # identical 0.0->1.0 difficulty quantiles, and identical 50-seed evaluation bands (d=0.15, d=0.65).
+    # Why PPO struggles vs SAC here:
+    #   - PPO (400k steps, on-policy n_steps=1024, clip=0.2, GAE=0.95) discards past near-miss
+    #     trajectories after each rollout, slowing rare-event evasive credit assignment.
+    #   - SAC (200k steps, off-policy replay buffer, tau=0.005, auto entropy) retains rare recovery
+    #     and collision transitions in replay and keeps multi-modal steering exploration alive.
     # 2. Train PPO on UnifiedDifficultyV2p1Env, then evaluate + record rollouts.
     if args.ppo_steps > 0:
         vec = make_vec(args.n_envs)

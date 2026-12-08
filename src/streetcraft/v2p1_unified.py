@@ -208,6 +208,15 @@ class UnifiedDifficultyV2p1Env(gym.Wrapper):
     def _is_lawfully_waiting(self, obs: np.ndarray) -> bool:
         return lawful_wait_reason(obs, ego_x=float(self.env.data.xpos[self.env.ego_id, 0]), signal_entries=self.env.signal_entries) is not None
 
+    # -------------------------------------------------------------------------
+    # VS CODE WALKTHROUGH: UNIFIED WRAPPER REWARD SHAPING (PPO & SAC BENCHMARK)
+    # -------------------------------------------------------------------------
+    # Applied identically on top of UrbanStreetV2p1Env for both PPO and SAC:
+    #   1) Lawful wait exemption: if stopped for a red signal, queue, or crossing hazard,
+    #      refund base junction_stall so waiting lawfully is strictly cheaper than crashing.
+    #   2) Avoidable open-road stall penalty: if speed < 0.5 m/s OUTSIDE lawful waits
+    #      (and outside the already-charged junction box), subtract -0.50/s to cure 57 s stalls.
+    #   3) Signal legality guard (apply_legality): running a red light revokes the +20.0 clear reward.
     def step(self, action):
         assert_reward_bound(self)
         cmd = safe_decode_targets(self.last_obs, action) if self.use_safe_targets else np.asarray(action, np.float32)
