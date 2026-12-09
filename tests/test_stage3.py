@@ -1,4 +1,4 @@
-"""Stage 3 public seed, lineage, reward repricing and scheduler regression checks."""
+"""Stage 3 public seed, lineage, reward repricing and checkpoint regression checks."""
 import importlib.util
 from pathlib import Path
 import tempfile
@@ -6,15 +6,22 @@ import unittest
 from unittest.mock import patch
 
 import numpy as np
-from streetcraft import ilab
-from streetcraft.exp_graph import edit, node, read_graph
-from streetcraft.sac_rlpd import reprice
-from streetcraft.sweep import ARMS, BASE, branch, inference
-from streetcraft.train_v2 import checkpoint, dump_rollouts, pointer
 from streetcraft.v2_contract import RewardConfig
-from streetcraft.vector_env import make_v2_vec
+
+_HAS_RL = (
+    importlib.util.find_spec("torch") is not None
+    and importlib.util.find_spec("stable_baselines3") is not None
+)
+
+if _HAS_RL:
+    from streetcraft.exp_graph import edit, node, read_graph
+    from streetcraft.sac_rlpd import reprice
+    from streetcraft.sweep import ARMS, BASE, branch, inference
+    from streetcraft.train_v2 import checkpoint, dump_rollouts, pointer, train_standalone
+    from streetcraft.vector_env import make_v2_vec
 
 
+@unittest.skipUnless(_HAS_RL, "Requires [rl] extras: pip install 'RedLight[rl]'")
 class Stage3Tests(unittest.TestCase):
     def test_sb3_algorithm_seed_and_auto_reset_cannot_escape_train_split(self):
         env = make_v2_vec(RewardConfig(), run_seed=1)
@@ -69,6 +76,33 @@ class Stage3Tests(unittest.TestCase):
         second = cfg.progress_reward_per_meter + cfg.clear_reward - 4. - .002*cfg.oncoming_cost_per_second
         np.testing.assert_allclose(result,[first,second],rtol=1e-6)
 
+    def test_reward_repricing_supports_all_five_contact_tiers(self):
+        z = dict(
+            features=np.zeros((5, 4), dtype=np.float32),
+            follow=np.empty((0, 4), dtype=np.float32),
+            oncoming=np.empty((0, 2), dtype=np.float32),
+            impacts=np.array([[0, 0, 1, 1.], [1, 1, 1, 1.], [2, 2, 1, 1.], [3, 3, 1, 2.], [4, 4, 1, 2.]]),
+            physics_dt=.002,
+        )
+        cfg = RewardConfig()
+        result = reprice(z, cfg).ravel()
+        expected = -np.array([
+            cfg.vru_B + cfg.vru_k,
+            cfg.vehicle_B + cfg.vehicle_k,
+            cfg.property_B + cfg.property_k,
+            cfg.goose_B + 2. * cfg.goose_k,
+            cfg.goose_B + 2. * cfg.goose_k,
+        ], dtype=np.float32)
+        np.testing.assert_allclose(result, expected, rtol=1e-6)
+
+    def test_standalone_training_saves_checkpoints_without_graph(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / 'run'
+            train_standalone(out, {'timesteps': 8, 'learning_starts': 2, 'n_envs': 2,
+                                   'buffer_size': 16, 'batch_size': 4, 'eval_seeds_per_band': 1})
+            self.assertTrue((out / 'latest' / 'metadata.json').is_file())
+            self.assertTrue((out / 'best_val' / 'model.zip').is_file())
+
     def test_interrupted_checkpoint_preserves_published_milestones(self):
         class Writer:
             fail = False
@@ -95,70 +129,3 @@ class Stage3Tests(unittest.TestCase):
             self.assertEqual((out/'latest').resolve(), (out/'1M').resolve())
             self.assertEqual((out/'best_val').resolve(), first.resolve())
             self.assertEqual(len(list(out.rglob('model.zip'))), 3)
-
-    def test_packed_gpu_jobs_keep_slots_and_test_every_submission(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root/'source.tar').write_bytes(b'source')
-            graph = root/'graph'
-            graph.mkdir()
-            (graph/'demo_bank.npz').write_bytes(b'test bank')
-            arms = [f'arm{i}' for i in range(5)]
-            with edit(graph) as nodes:
-                for arm in arms:
-                    node(nodes,arm,None,'baseline_run','architecture','packing',BASE,
-                         status='ready_for_ilab',bank_hash=ilab.file_hash(graph/'demo_bank.npz'))
-            opts = dict(arms=arms,partition='unlimited',gpu='a4000',memory='12G',
-                        walltime='24:00:00',python='python',arms_per_gpu=2,gpus_per_job=2)
-            with patch.object(ilab,'command',side_effect=['','12345','','12346']) as command:
-                accepted = ilab.submit(root,opts)
-                self.assertEqual(accepted,{arm:'12345' if i<4 else '12346' for i,arm in enumerate(arms)})
-                self.assertEqual(command.call_count,4)
-                for index,call in enumerate(command.call_args_list):
-                    args = call.args
-                    self.assertIn('gpu:a4000:2',args)
-                    self.assertIn('--test-only' if index%2==0 else '--parsable',args)
-                    self.assertFalse({'-c','--cpus-per-task','--ntasks'} & set(args))
-            rows = read_graph(graph)
-            self.assertEqual([rows[a]['gpu_slot'] for a in arms],[0,1,0,1,0])
-            self.assertEqual([rows[a]['packed_slot'] for a in arms],[0,1,2,3,0])
-
-    def test_refresh_keeps_intentional_stop_reason_when_job_ends(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            with edit(root/'graph') as nodes:
-                for arm,status in [('retired','stopped_dominated'),('live','queued'),('done','complete')]:
-                    node(nodes,arm,None,'baseline_run','architecture','refresh',BASE,
-                         status=status,slurm_job_id='12345')
-            with patch.object(ilab,'command',side_effect=['','12345|CANCELLED|rlab3','0 temporary']):
-                result = ilab.refresh(root,dict(arms=['retired','live','done']))
-            self.assertEqual(result['nodes']['retired']['status'],'stopped_dominated')
-            self.assertEqual(result['nodes']['live']['status'],'failed')
-            self.assertEqual(result['nodes']['done']['status'],'complete')
-
-    def test_quota_and_sbatch_transport_with_temporary_graph(self):
-        path = Path(__file__).resolve().parents[1]/'scripts/launch_ilab_sweep.py'
-        spec = importlib.util.spec_from_file_location('launch',path)
-        launch = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(launch)
-        self.assertEqual(launch.capacity('fs 20 100 120 0 0 0','fs'),(20480,102400))
-        with self.assertRaises(ValueError):
-            launch.capacity('fs 20 0 0 0 0 0','fs')
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            graph = root/'graph'
-            graph.mkdir()
-            (root/'source.tar').write_bytes(b'source')
-            (graph/'demo_bank.npz').write_bytes(b'test bank')
-            with edit(graph) as nodes:
-                node(nodes,'test_arm',None,'baseline_run','architecture','test',BASE,status='ready_for_ilab',
-                     bank_hash=ilab.file_hash(graph/'demo_bank.npz'))
-            opts = dict(arms=['test_arm'],partition='test',gpu='test_A6000',memory='16G',walltime='24:00:00',python='python')
-            with patch.object(ilab,'command',side_effect=['','12345']) as mock:
-                self.assertEqual(ilab.submit(root,opts),{'test_arm':'12345'})
-                self.assertEqual(ilab.submit(root,opts),{'test_arm':'12345'})
-                self.assertEqual(mock.call_count,2)
-                args=mock.call_args.args
-                self.assertNotIn('-c',args)
-                self.assertFalse(any('--cpus-per-task' in a for a in args))
-                self.assertIn('--parsable',args)

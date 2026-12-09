@@ -1,2 +1,0 @@
-# HARD LIMIT: why: Sim v2.1 meter, Z-up and pivot contract; drop when: requirement changes.
-van_stripe = box(3.8, 0.016, 0.14) | move(-0.62, -0.99, 1.18) | add(box(3.8, 0.016, 0.14) | move(-0.62, 0.99, 1.18)) | mat("paint",color=(0.91, 0.28, 0.065),alpha=1,metallic=0.2,roughness=0.55)

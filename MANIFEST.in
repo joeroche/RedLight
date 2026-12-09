@@ -1,0 +1,2 @@
+include scripts/record_v2p1.py
+prune presentation

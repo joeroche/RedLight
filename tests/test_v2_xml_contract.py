@@ -1,7 +1,4 @@
-"""Step 1b activation gate: an available v2 builder must satisfy every check.
-
-No fallback to legacy XML, and no skip for import/compile/contract failures.
-"""
+"""Validate the Sim v2 scene XML and collision geometry."""
 import itertools
 import unittest
 import warnings
@@ -10,12 +7,10 @@ import xml.etree.ElementTree as ET
 import mujoco
 import numpy as np
 
-from streetcraft import scene_builder, v2_contract as c
+from streetcraft import v2_contract as c
+from streetcraft.scene_builder import build_v2_scene_xml
 
-build_v2_scene_xml = getattr(scene_builder, "build_v2_scene_xml", None)
 
-
-@unittest.skipIf(build_v2_scene_xml is None, "Step 1b: build_v2_scene_xml is not available yet")
 class V2XMLContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

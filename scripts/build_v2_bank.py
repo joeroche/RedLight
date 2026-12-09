@@ -14,7 +14,7 @@ from streetcraft.actors import body_world_vel, body_yaw
 from streetcraft.env import UrbanStreetEnv
 from streetcraft.exp_graph import physics_hash
 from streetcraft.v2_contract import PHYSICS_DT, OBS_SCHEMA_HASH, RewardConfig
-from verify_v2_witnesses import PhysicalWitness
+from streetcraft.verify_v2_witnesses import PhysicalWitness
 
 
 class BankEnv(UrbanStreetEnv):

@@ -67,14 +67,22 @@ def hazard_peaks(archive):
         return result
 
 
-def render_archive(archive, output_prefix, duration_s=60., fps=10, width=640, height=360, *, checkpoint=None, audio=True):
+def render_archive(
+    archive, output_prefix, duration_s=60., fps=10, width=640, height=360, *, checkpoint=None, audio=True, mode="fast"
+):
     """Preserve the two-view witness receipt, contact sheets and 1080p peak frames."""
-    from streetcraft.cinema import render_legacy
-    return render_legacy(archive, output_prefix, duration_s, fps, width, height, audio, checkpoint)
+    try:
+        from streetcraft.cinema import render_legacy
+    except ModuleNotFoundError as exc:
+        raise ModuleNotFoundError("Cinema rendering requires [viz] extras: pip install 'RedLight[viz]'") from exc
+    return render_legacy(archive, output_prefix, duration_s, fps, width, height, audio, checkpoint, mode=mode)
 
 
 def main(argv=None):
-    from streetcraft.cinema import main as cinema_main
+    try:
+        from streetcraft.cinema import main as cinema_main
+    except ModuleNotFoundError as exc:
+        raise SystemExit("Cinema rendering requires [viz] extras: pip install 'RedLight[viz]'") from exc
     return cinema_main(argv)
 
 

@@ -1,8 +1,0 @@
-# HARD LIMIT: why: Sim v2.1 meter, Z-up and pivot contract; drop when: requirement changes.
-streetlamp_pole = cyl(0.14,0.22,segs=12,axis=z) | move(0, 0, 0.11) | add(cyl(0.065,5.1,segs=12,axis=z) | move(0, 0, 2.66)) | add(cyl(0.052,1.2020815280171306,segs=8) | rot(0,73.07248693585296,-90.0) | move(0.0, -0.575, 5.325)) | mat("metal",color=(0.12, 0.17, 0.21),alpha=1,metallic=0.55,roughness=0.55)
-# HARD LIMIT: why: Sim v2.1 meter, Z-up and pivot contract; drop when: requirement changes.
-streetlamp_lamp = box(0.52, 0.82, 0.12) | move(0, -1.28, 5.51) | add(box(0.43, 0.69, 0.035) | move(0, -1.28, 5.43)) | mat("emissive",color=(0.9, 0.79, 0.48),alpha=1,metallic=0,roughness=0.55)
-# HARD LIMIT: why: Sim v2.1 meter, Z-up and pivot contract; drop when: requirement changes.
-signal_pole = cyl(0.15,0.23,segs=12,axis=z) | move(0, 0, 0.115) | add(cyl(0.075,5.4,segs=12,axis=z) | move(0, 0, 2.93)) | add(cyl(0.065,3.2,segs=8) | rot(0,90.0,-90.0) | move(0.0, -1.6, 5.59)) | mat("metal",color=(0.22, 0.25, 0.27),alpha=1,metallic=0.55,roughness=0.55) | move(2.5,0,0)
-# HARD LIMIT: why: Sim v2.1 meter, Z-up and pivot contract; drop when: requirement changes.
-signal_head = box(0.32, 0.42, 1.14) | move(0, -3.0, 4.87) | add(cyl(0.14,0.06,segs=12,axis=x) | move(0.19, -3, 4.53)) | add(box(0.22, 0.34, 0.035) | move(0.22, -3, 4.69)) | add(cyl(0.14,0.06,segs=12,axis=x) | move(0.19, -3, 4.87)) | add(box(0.22, 0.34, 0.035) | move(0.22, -3, 5.03)) | add(cyl(0.14,0.06,segs=12,axis=x) | move(0.19, -3, 5.21)) | add(box(0.22, 0.34, 0.035) | move(0.22, -3, 5.37)) | mat("signal_housing",color=(0.065, 0.075, 0.09),alpha=1,metallic=0,roughness=0.55) | move(2.5,0,0)

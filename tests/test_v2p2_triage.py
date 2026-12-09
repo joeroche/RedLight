@@ -128,6 +128,9 @@ class V2p2TriageTests(unittest.TestCase):
         self.assertEqual(e.recorder.policy[-1]['terminated'], term)
 
     def test_sb3_timeout_bootstraps_and_physical_end_does_not(self):
+        import importlib.util
+        if importlib.util.find_spec("stable_baselines3") is None or importlib.util.find_spec("torch") is None:
+            self.skipTest("Requires [rl] extras: pip install 'RedLight[rl]'")
         from stable_baselines3.common.vec_env import DummyVecEnv
         from stable_baselines3.common.buffers import ReplayBuffer
         vec = DummyVecEnv([lambda: TriageRainV2p2Env(rain=False, post_contact_continuation_s=.1)])

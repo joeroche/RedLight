@@ -1,2 +1,0 @@
-# HARD LIMIT: why: Sim v2.1 meter, Z-up and pivot contract; drop when: requirement changes.
-signal_pole = cyl(0.15,0.23,segs=12,axis=z) | move(0, 0, 0.115) | add(cyl(0.075,5.4,segs=12,axis=z) | move(0, 0, 2.93)) | add(cyl(0.065,3.2,segs=8) | rot(0,90.0,-90.0) | move(0.0, -1.6, 5.59)) | mat("metal",color=(0.22, 0.25, 0.27),alpha=1,metallic=0.55,roughness=0.55)

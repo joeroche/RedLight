@@ -1,31 +1,54 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "RedLight"
 version = "0.1.0"
+license = "MIT"
 description = "Pure-Python MuJoCo + Gymnasium urban evasion and maneuvering benchmark"
+readme = "README.md"
+authors = [{name = "RedLight contributors"}]
+keywords = ["reinforcement-learning", "mujoco", "gymnasium", "autonomous-driving", "safety-benchmark"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Science/Research",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 requires-python = ">=3.11"
 dependencies = [
   "gymnasium>=1.0",
-  "mujoco>=3.0",
+  "mujoco>=4.0.1",
   "numpy>=1.26",
 ]
 
+[project.urls]
+Homepage = "https://github.com/joeroche/RedLight"
+Repository = "https://github.com/joeroche/RedLight"
+Issues = "https://github.com/joeroche/RedLight/issues"
+
 [project.optional-dependencies]
 viz = ["Pillow>=10.1"]
+test = ["pytest>=8"]
 rl = [
-  "sb3-contrib>=2.4",
   "stable-baselines3>=2.4",
   "torch>=2.2",
 ]
 
 [project.scripts]
 redlight-render = "streetcraft.video:main"
-redlight-train = "streetcraft.train_ppo:main"
+redlight-train = "streetcraft.train_v2:main"
 streetcraft-render = "streetcraft.video:main"
-streetcraft-train = "streetcraft.train_ppo:main"
+streetcraft-train = "streetcraft.train_v2:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+streetcraft = ["assets/cinema_meshes/*/*.obj"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

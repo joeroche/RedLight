@@ -165,8 +165,8 @@ def reprice(archive, cfg):
     cost += cfg.bumper_cost_per_second * ((gap < cfg.bumper_gap_meters) & (vx > cfg.bumper_min_speed_mps))
     np.add.at(rewards, row.astype(int), -cost * dt)
     row, tier, first, speed2 = archive["impacts"].T
-    base = np.array([cfg.vru_B, cfg.vehicle_B, cfg.property_B])
-    coeff = np.array([cfg.vru_k, cfg.vehicle_k, cfg.property_k])
+    base = np.array([cfg.vru_B, cfg.vehicle_B, cfg.property_B, cfg.goose_B, cfg.goose_B])
+    coeff = np.array([cfg.vru_k, cfg.vehicle_k, cfg.property_k, cfg.goose_k, cfg.goose_k])
     np.add.at(rewards, row.astype(int), -(first * base[tier.astype(int)] + speed2 * coeff[tier.astype(int)]))
     return rewards.astype(np.float32)[:, None]
 

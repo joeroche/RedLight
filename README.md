@@ -1,197 +1,104 @@
-# RedLight (streetcraft) — Sim v2
+# RedLight
 
-MuJoCo + Gymnasium urban defensive recovery. [VISION.md](VISION.md) owns intent;
-[PRD.md](PRD.md) owns behavioral goals. The frozen technical interface is
-[`v2_contract.py`](src/streetcraft/v2_contract.py).
+**A MuJoCo + Gymnasium urban driving benchmark built around 500 Hz rigid-body physics, 70 m occluded raycasts, and a single `0.0–1.0` difficulty dial.**
+
+PyPI package: `RedLight` (`import streetcraft`). See the [slide deck walkthrough](https://github.com/joeroche/RedLight/blob/main/presentation/README.md) and [reward spec](https://github.com/joeroche/RedLight/blob/main/LATEST_SIM_REWARDS.md).
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/joeroche/RedLight/main/presentation/media/cold_open_preview.webp" alt="RedLight cold-open preview: Dad POV to occluded curb dart-out and Driver POV braking recovery" width="760" />
+</p>
+<p align="center">
+  <em>Scripted MuJoCo cinema opener: yard play → occluded curb dart-out → braking recovery.</em>
+</p>
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/joeroche/RedLight/main/presentation/media/sac_qfan_occlusion.webp" alt="70 m occlusion rays and SAC critic Q(s, a) action fan" width="49%" />
+  <img src="https://raw.githubusercontent.com/joeroche/RedLight/main/presentation/media/butterfly_effect_3pane.webp" alt="Same frozen 200k SAC policy across difficulty 0.20, 0.60, and 1.00" width="49%" />
+</p>
+<p align="center">
+  <em>Left: 70 m raycast visibility + frozen SAC critic <code>Q(s, a)</code> action fan (seed <code>6801</code>, <code>d=0.60</code>). Right: same policy scaled across <code>d=0.20</code>, <code>0.60</code>, and <code>1.00</code>.</em>
+</p>
+
+---
+
+## Core Engineering
+
+- **500 Hz rigid-body MuJoCo physics:** 4-wheel dynamics, surface friction, skids, and continuous `v_rel²` collision harm—no kinematic rails or instant stops ([`v2_contract.py`](https://github.com/joeroche/RedLight/blob/main/src/streetcraft/v2_contract.py)).
+- **70 m occluded raycasts:** Three rays per actor hull stop at parked cars, buildings, and delivery vans (`present=1, visible=0` when blocked). Policies see structured vectors only—never RGB pixels or hidden timers.
+- **Deterministic `0.0–1.0` scaling:** Quantile sampling scales traffic speeds, gaps, and hazards smoothly on one axis, backed by SHA-256 observation, reward, and checkpoint contracts ([`sac_rlpd.py`](https://github.com/joeroche/RedLight/blob/main/src/streetcraft/sac_rlpd.py)).
+- **Post-hoc multi-camera Cinema & Q-fan visualizer:** Renders `driver_pov`, `dad_pov`, `birdseye`, `director` cuts, spatial audio, and critic `Q(s, a)` fans strictly from saved `.npz` traces ([`cinema.py`](https://github.com/joeroche/RedLight/blob/main/src/streetcraft/cinema.py)).
+
+---
+
+## Training & Key Results
+
+RedLight benchmarks Behavior Cloning (`initialBC`), on-policy **PPO**, and off-policy **SAC with stratified demonstration replay (RLPD)**—combining twin critic `LayerNorm`, balanced low/medium/high difficulty replay quotas, and an adaptive entropy floor in [`train_v2.py`](https://github.com/joeroche/RedLight/blob/main/src/streetcraft/train_v2.py).
+
+| Benchmark (`50` public seeds, `d = 0.15`) | Policy | Clear Rate | Collisions / Timeouts | Mean Harm |
+|---|---|---:|---:|---:|
+| Base Sim v2 | Behavior Cloning (`initialBC`) | **24%** (`12/50`) | `36` / `2` | `39.36` |
+| Base Sim v2 | **SAC w/ demos (`200k` steps)** | **74%** (`37/50`) | **`7` / `6`** | **`2.76`** |
+
+- **3× higher clear rate, 14× less harm than BC:** Mixing expert braking and evasion demonstrations into replay stopped compounding drift (`39.36 → 2.76` mean harm at `d = 0.15`, and `79.07 → 16.01` at `d = 0.65`).
+- **SAC generalized better and was 2× more sample-efficient than PPO:** Across a matched `1,050`-episode audit (`seeds 7000–7049`), `200k`-step SAC with demo replay beat `400k`-step PPO on harm across every difficulty band (`1.61` vs `3.41` at `d = 0.15`; `7.36` vs `10.34` at `d = 0.65`; `21.24` vs `24.24` at `d = 1.00`). Replaying rare near-miss transitions let off-policy critics learn caution from half the environment steps.
+- **Fixing the wait-vs-crash reward cliff:** Increasing naive stall penalties cut timeouts (`24 → 7`) but doubled crashes (`26 → 43`) by pushing policies to rush intersections. Exempting lawful waits (`red`, `queue`, `hazard`) while charging avoidable mid-road stalls cured tailgating without breaking red-light stops ([`v2p1_unified.py`](https://github.com/joeroche/RedLight/blob/main/src/streetcraft/v2p1_unified.py)).
+- **Future direction — Unified Living Street & Rain Triage (`v2.1` / `v2.2`):** The repo also includes a harder `1,000`-dim benchmark adding parked-car blind spots, strict signal legality, `0.28`-grip rain puddles, and tiered harm weights (`child > adult > vehicle > property`). Rain SAC policies already achieved `0/50` pedestrian hits at `d = 1.0` via vehicle/property tradeoffs; achieving zero-collision clears across the full `living_street` suite is the open next frontier.
+
+---
+
+## Environments
+
+| Environment | Module | Obs | Focus |
+|---|---|---:|---|
+| `UrbanStreetEnv` (Sim v2) | [`env.py`](https://github.com/joeroche/RedLight/blob/main/src/streetcraft/env.py) | `776` | Base 26-slot corridor. Supported by `streetcraft-train`, `streetcraft-render`, and `verify_v2_witnesses`. |
+| `UrbanStreetV2p1Env` / `UnifiedDifficultyV2p1Env` | [`v2p1_env.py`](https://github.com/joeroche/RedLight/blob/main/src/streetcraft/v2p1_env.py), [`v2p1_unified.py`](https://github.com/joeroche/RedLight/blob/main/src/streetcraft/v2p1_unified.py) | `1000` | 34 slots (occluding parked car), articulated limbs, VRU severity tiers, signal legality, lawful-wait shaping. |
+| `TriageRainV2p2Env` | [`v2p2_triage.py`](https://github.com/joeroche/RedLight/blob/main/src/streetcraft/v2p2_triage.py) | `1000` | Wet asphalt (`0.65`) + puddles (`0.28`), `4.0 s` post-crash continuation, tiered triage harm weights. |
+
+---
+
+## Quickstart
+
+Requires Python `>=3.11` (macOS or Linux; set `MUJOCO_GL=egl` or `osmesa` on headless Linux).
 
 ```sh
-.venv/bin/pip install -e '.[rl,viz]'
-.venv/bin/python -m unittest discover -s tests -v
-.venv/bin/python scripts/verify_v2_witnesses.py --out-dir .viz/v2-witnesses
-.venv/bin/streetcraft-render .viz/v2-witnesses/intense.npz --out .viz/replay
+python3 -m venv .venv
+.venv/bin/python -m pip install '.[rl,viz,test]'
+.venv/bin/python -m pytest
 ```
 
-The native environment runs 500 Hz physics, 100 Hz causal NPC updates and
-20 Hz policy control. Normal episodes have a 1,200-step / 60-second cap. A first
-impact starts one second of physical max braking; all secondary contacts still
-charge harm. A contact immediately before the normal cap can extend physical
-settling beyond the cap by at most one second. Cinema accepts at most 60 seconds.
-The settling transition can be shorter than 50 ms. Costs use actual elapsed time.
+Run a public rollout (seeds `9000–9023` are reserved sealed holdouts):
 
 ```python
-from streetcraft import UrbanStreetEnv
+from streetcraft import UrbanStreetEnv, TriageRainV2p2Env
 
 env = UrbanStreetEnv()
-obs, info = env.reset(seed=6000, options={
-    "difficulty": 0.55,
-    "record_trajectory": True,
-    "enable_potholes": False,
-})
-# Normalized [steering, longitudinal]. Negative longitudinal means brake.
-obs, reward, terminated, truncated, info = env.step([0.0, -1.0])
-env.save_trajectory(".viz/example.npz")
-env.close()
+try:
+    obs, info = env.reset(seed=6000, options={"difficulty": 0.55})
+    obs, reward, terminated, truncated, info = env.step([0.0, -1.0])  # [steering, longitudinal]
+    print(obs.shape, reward, terminated, truncated)
+finally:
+    env.close()
+
+rain_env = TriageRainV2p2Env(rain=True)
+obs, info = rain_env.reset(seed=6001, options={"difficulty": 0.65})
+rain_env.close()
 ```
 
-Observations are native `(776,)` float32 arrays. Each 388-value frame contains
-24 ego/map/signal features and 26 actor slots of 14 features. Frames are **oldest,
-current**. Physical divisors and bounds are fixed by the schema. Do not use
-VecNormalize. Actor positions and relative velocities use ego heading axes.
-Three rays to each hull test van, parked-car and building occlusion. Absent or
-out-of-range slots are zero. Hidden slots contain only `present=1, visible=0`.
-Interchangeable actor assignments are shuffled once per seeded episode; the
-archive stores the mapping. No difficulty, time remaining, reaction
-latch, or future fake-out result enters the observation.
-
-NPCs use keyed seed quantiles, timestamped perception delays, physical wheel
-controls and bounded forces. Signals and reactive lights reset each episode.
-The football follows ballistic physics between catches and throws. Family
-reactions require an observed physical curb crossing. Upright human figures use
-force support because the current scene has no articulated contact feet; their
-poses are not teleported during movement. There are no pedestrian hops.
-Cyclists weave, glance, drift and either abort or merge. Human or cyclist vehicle
-contacts disable active balance and locomotion for the rest of that episode.
-
-Harm charges base `B` once per actor per episode, plus `k * v_rel_mps**2` for each separated impact: property `(5, .1)`,
-moving vehicle `(20, .5)`, VRU `(80, 2)`. It is a relative-speed score, not Joules.
-`impact_ke` is a separate diagnostic using ego mass. Solver separations shorter
-than 150 ms remain one contact episode. Progress rewards `0.1` per metre; a valid
-road/shoulder finish adds `20`. Oncoming, sidewalk, junction stall and active
-following and bumper riding costs integrate over actual time. Timeout adds no terminal penalty.
-`info` exposes every impact, components, headway applicability, minimum bumper
-gap, and close-follow duration.
-
-The retired barricade slots now hold `ped_1` and `oncoming2`. The second oncoming
-car follows real traffic in the opposing lane. Both crosswalk pedestrians walk
-through curb cuts. Runner arrivals, traffic spacing, speeds, family reactions,
-and cyclist cues use distinct seeded quantiles. The risky football throw uses
-measured ego approach time. Cyclists slow when they see the family bolt.
-
-`RewardConfig` is a frozen dataclass in `v2_contract.py`. Pass it (or a partial
-field dictionary) as `UrbanStreetEnv(reward_config=...)`. JSON in the environment
-variable `STREETCRAFT_REWARD_CONFIG` supplies defaults; explicit constructor fields
-override it. The witness CLI accepts `--reward-config /absolute/path/weights.json`.
-For example, `{"clear_reward": 25, "oncoming_grace_seconds": 3}` changes those two
-fields. Costs, following thresholds, and tier `B`/`k` weights are configurable.
-Invalid or reversed harm tiers are rejected.
-
-The standalone `streetcraft.rewards` module retains the earlier contributor's
-`RewardContext`, versioned reward calculations (`1`, `2`, `3`, `4`), and registry for
-offline comparisons. These helpers use the legacy `ScenarioConfig`. Their
-`ACTIVE_REWARD_VERSION` constant does not select the native Sim v2 reward or
-change the main legacy trainer's checkpoint reward contract. The separate
-Windows legacy trainer explicitly opts into this registry (see below). Use `RewardConfig` for
-Sim v2. Reward experiments require an isolated worktree and fresh training;
-these alternative calculations do not establish better learned performance.
- Pass the same config to
-`compute_v2_inference_hash(reward_config=...)`; it includes all resolved weights
-and scene/controller sources. Reward changes do not change `OBS_SCHEMA_HASH`.
-
-`StratifiedDemoBank.build(env, controller_factory)` collects 96 episodes, with 32
-in each equal third of `[0, 1]`. Each 64-row demo batch uses quotas `(22, 21, 21)`.
-No side labels are retained. The main legacy trainer and its checkpoint resume tests use numeric
-`replay.npz` archives; no `replay.pkl` is written.
-
-The witness script writes both MP4 views, contact sheets, and 1920x1080 PNGs for
-runner, van, and cyclist peaks. `report.json` records exact peak times and whether
-each hazard was present. An absent bolt/cut-in frame shows the fake-out context.
-Human stride animation runs only in frozen trajectory replay. Witness controllers
-use privileged physical state and are not learned-policy performance evidence.
-
-Recording is opt-in. With it disabled, no recorder or recording buffers exist.
-Archives contain 100 Hz qpos/qvel, lights, masks and event flags; 20 Hz pre-action
-observations, mean applied steering radians and commanded acceleration, rewards
-and endings; contact offsets; the schema hash and JSON metadata. All arrays load
-with `np.load(path, allow_pickle=False)`. Both movies replay the same stored
-trajectory; rendering never advances actors or physics. Telemetry is for replay,
-not policy input. Potholes are currently visual optional scenery, not a validated
-suspension perturbation model.
-
-Witnesses read `get_physical_state()` and are **privileged scripted references**.
-They do not establish learned-policy performance or general recoverability.
-The runner/cyclist/family events are causal and seeded. Difficulty `1.0` has
-natural moving traffic and no staged box-in. Impossible contact may emerge on
-extreme seeds; no witness proves universal recoverability. Public seeds are
-development evidence.
-Seeds `9000–9023` are rejected by default; sealed files remain untouched.
-
-The old 111-value simulator is retired from the default environment and renderer.
-Its isolated checkpoint/policy support remains in `streetcraft.legacy`; see
-[historical/README.md](historical/README.md) and the preserved
-[baseline notes](historical/BASELINE.md). `train_ppo.py` still trains that historical
-runtime; its continuation replay now uses numeric NPZ. Sim v2 requires fresh learner integration,
-new replay, new checkpoints and the frozen schema hash. Old normalization and
-weights are incompatible.
-
-`runs/`, `checkpoints/`, and `.viz/` stay ignored. Keep failed attempts as evidence.
-Notion holds short dated receipts; raw test logs, trajectories, MP4s, and contact
-sheets remain in the repository workspace.
-
-## Stage 3 experiment graph and native SAC
-
-Run the following commands from the repository root. The graph, bank, checkpoint weights and Cinema archives live under the ignored `runs/exp_graph/` directory. On a new checkout, build the bank once with `.venv/bin/python scripts/build_v2_bank.py`, then initialize the graph with `.venv/bin/python scripts/exp_graph.py init`. An existing bank is immutable. The initial graph contains the four architecture arms and four fresh-training swaps.
+Generate a quick witness trace, render an MP4 (`--render-mode fast` by default; `balanced` / `quality` add shadows, MSAA, and rearview inset), or train standalone SAC:
 
 ```sh
-.venv/bin/python scripts/exp_graph.py tree
-.venv/bin/python scripts/exp_graph.py show A_ref_s0
-.venv/bin/python scripts/exp_graph.py diff A_ref_s0 swap_legality_strict --config-only
-.venv/bin/python scripts/exp_graph.py spawn my_swap --parent A_ref_s0 --axis legality \
-  --hypothesis 'Longer oncoming grace permits a short evasive swerve.' \
-  --set '{"reward_config":{"oncoming_grace_seconds":3.5}}'
-.venv/bin/python scripts/launch_ilab_sweep.py --dry-run
-.venv/bin/python scripts/launch_ilab_sweep.py
-.venv/bin/python scripts/launch_ilab_sweep.py --refresh
+# 1-scene witness + fast MP4 render (requires ffmpeg on PATH)
+.venv/bin/python -m streetcraft.verify_v2_witnesses --quick --no-render
+.venv/bin/streetcraft-render .viz/v2-witnesses/intense.npz --out .viz/v2-witnesses/intense.mp4 --camera birdseye --no-audio
+
+# Standalone online SAC (pass --demo-bank for RLPD mixed replay)
+.venv/bin/streetcraft-train --out-dir runs/local_sac --timesteps 20000 --learning-starts 1000 --seed 0
 ```
 
-The launcher checks home storage quota, node resources, typed A6000 GRES, existing jobs and the Python runtime before upload. It accepts an existing cluster interpreter via `--python /absolute/venv/bin/python`. It freezes a checksummed source archive and bank under `~/streetcraft-stage3/`. Each allocation unpacks private source into scratch and writes its own checkpoints. Use `--nodes my_swap` to launch a prepared child. Refresh with the same node selection to pull scheduler states, metrics and remote artifact paths. A job ID with an empty metric table means the evaluation is still pending. The remote preflight receipt records measured quota and scheduler inventory. An ambiguous submission stays marked `submitting` for reconciliation with Slurm.
+For `v2.1`/`v2.2` `.npz` trajectory recording, see [`scripts/record_v2p1.py`](https://github.com/joeroche/RedLight/blob/main/scripts/record_v2p1.py).
 
-The v2 learner uses fixed-scale observations and a three-band witness bank. The bank records physical reward inputs so swaps can recompute demo labels without changing transitions. Each checkpoint stores model weights, optimizers, a SHA-256 checksum, resolved reward settings, per-seed validation and development results, timing, and the minimum twin-critic Q over fixed state/action pairs. Fresh runs use the full learning schedule across all three milestones. The `best_val` and `latest` links share the retained milestone files. The v2 checkpoints support inference and post-hoc evaluation. Exact continuation of the online replay ring is available only in the legacy training path.
+---
 
-```sh
-.venv/bin/streetcraft-train --sim v2 --node A_ref_s0 --child local_example \
-  --timesteps 32 --learning-starts 8 --buffer-size 256 --n-envs 1 --eval-seeds-per-band 1
-.venv/bin/streetcraft-train --sim v2 \
-  --eval-checkpoint runs/exp_graph/checkpoints/local_example/latest \
-  --dump-rollouts runs/exp_graph/rollouts --dev-seeds 7000 --difficulties .2 .7 1
-```
+## License
 
-Add `--render-mp4s` to the rollout command for post-hoc bird's-eye and driver views. The graph records each archive and video on its run, checkpoint and evaluation receipt. A public smoke checks execution and file compatibility. Use the matched 400k, 750k and 1M receipts to assess recovery and late collapse.
-
-**December 3, 2026 local receipt.** Source `c6a7716593fe6df05ae4e5b01c4e485dbc9dd42e` produced the verified Stage 3 run. The frozen bank SHA-256 is `3b043f0b5d67bbe99f694cffa10a4553af765417aff20e7d73d79fba275a9004`. Two independent collections matched on all transition arrays. The witness cleared 74 of 96 episodes. The CPU reference smoke made 48 optimizer updates in 32 online transitions. It collided in all six public evaluation cases. Its three reloaded development trajectories reproduced the recorded returns. See `runs/exp_graph/GRAPH.md`, `runs/exp_graph/checkpoints/A_ref_s0_local_smoke/32/metadata.json`, and `runs/exp_graph/rollouts/`. Batch SSH denied login. The eight 1M-step runs await iLab submission.
-
-
-## Windows legacy training and reward v4
-
-`streetcraft.train_ppo_windows` explicitly uses `streetcraft.legacy.env`, with
-its legacy action and observation layout, and selects the versioned reward using
-`ACTIVE_REWARD_VERSION` in `src/streetcraft/rewards.py` (currently `4`). It does
-not train the native Sim v2 environment. Native Sim v2 continues to use
-`RewardConfig`; the main legacy trainer retains its existing reward contract.
-
-Version 4 has ten times version 3's low-speed cost and four times its lane
-exposure cost. It adds `0.10 * dx` inside the right driving lane, for a total
-`0.25 * dx` progress reward there. Stopping earns no lane-progress bonus;
-reversing in lane subtracts it. The speed deficit still uses a two-second window
-and a 4 m/s threshold. The versioned costs scale `ScenarioConfig`: with the
-current `low_speed_cost_per_second=0.2`, a full stall costs 4 reward/second in v4
-(versus 0.4 in v3). The earlier 0.1 base configuration gives 2 reward/second.
-
-The Windows trainer uses writable file handles for checkpoint flushes, omits
-POSIX directory flushes, and retries Windows access/sharing/lock errors during
-checkpoint renames and live/evaluation-file replacement for up to ten seconds.
-Persistent errors are reported and unpublished checkpoint data is retained.
-It keeps its separate pickle continuation format, including `replay.pkl`;
-these checkpoints cannot be interchanged with the main legacy trainer's NPZ
-checkpoints or native Sim v2 checkpoints.
-
-From PowerShell, with the project installed in `.venv`:
-
-```powershell
-.\.venv\Scripts\python.exe -m streetcraft.train_ppo_windows --algo sac --timesteps 200000 --n-envs 4 --gradient-steps 4 --threads 1 --device cpu --batch-size 256 --buffer-size 200000 --learning-starts 10000 --lr 0.0003 --eval-freq 25000 --seed 0 --out-dir checkpoints/sac_reward_v4_200k_windows_seed0
-```
-
-Use a fresh output directory after this merge: scene, observation, reward, and
-source compatibility checks reject old checkpoints. The Windows trainer's
-default output paths are `checkpoints/sac_stationary_windows` and
-`runs/sac_stationary_windows`. Versioned reward weights are experimental choices,
-not measured improvements in learned performance.
+[MIT License](https://github.com/joeroche/RedLight/blob/main/LICENSE). See [`CONTRIBUTING.md`](https://github.com/joeroche/RedLight/blob/main/CONTRIBUTING.md) before opening a PR.

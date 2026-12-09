@@ -30,7 +30,7 @@ class UrbanStreetEnv(gym.Env):
     def __init__(self, render_mode=None, render_width=960, render_height=540,
                  allow_sealed_holdout=False, reward_config=None, **kwargs):
         if kwargs:
-            raise TypeError('Legacy constructor options are retired; use streetcraft.legacy.env explicitly: '+', '.join(kwargs))
+            raise TypeError('Unsupported constructor option(s): '+', '.join(sorted(kwargs)))
         if render_mode not in (None, 'rgb_array'):
             raise ValueError(f'Unsupported render_mode={render_mode!r}')
         self.reward_config = c.RewardConfig.from_overrides(reward_config)

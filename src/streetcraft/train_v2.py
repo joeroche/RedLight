@@ -1,9 +1,10 @@
-"""Native fixed-scale RLPD training and checkpoint evaluation for Sim v2."""
+"""Native fixed-scale RLPD / SAC training and checkpoint evaluation for Sim v2."""
 import argparse
-from dataclasses import asdict
 from collections import Counter
+from dataclasses import asdict
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import socket
@@ -11,15 +12,73 @@ import subprocess
 import tempfile
 import time
 
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("MKL_NUM_THREADS", "1")
+
 import numpy as np
-import torch
+
+try:
+    import torch
+    from stable_baselines3 import SAC
+except ModuleNotFoundError as exc:
+    raise ModuleNotFoundError("RL training requires [rl] extras: pip install 'RedLight[rl]'") from exc
+
 from streetcraft.env import UrbanStreetEnv
 from streetcraft.exp_graph import DEFAULT_STORE, MILESTONES, edit, file_hash, node, read_graph, physics_hash
-from streetcraft.sac_rlpd import LayerNormSACPolicy, MixedReplayBuffer, StratifiedDemoBank, score_action_fan
-from streetcraft.sweep import BASE, branch, inference
-from streetcraft.train_ppo import CachedTimedSAC
+from streetcraft.sac_rlpd import (
+    CachedEntropyFloorMixin, LayerNormSACPolicy, MixedReplayBuffer, StratifiedDemoBank, score_action_fan,
+)
+from streetcraft.sweep import BASE, branch, changed, inference
 from streetcraft.v2_contract import OBS_SCHEMA_HASH, RewardConfig
 from streetcraft.vector_env import make_v2_vec
+
+
+def linear_value(start, end, remaining):
+    """Linearly interpolate a scalar schedule across SB3 training progress."""
+    return end + (start - end) * remaining
+
+
+class TimedSAC(SAC):
+    """Measure gradient work and checkpoint only complete SAC updates."""
+
+    def __init__(self, *args, ent_coef_min=0.0, ent_coef_min_end=None, **kwargs):  # HARD LIMIT: zero preserves SB3 behavior.
+        self.ent_coef_min = ent_coef_min
+        self.ent_coef_min_end = ent_coef_min_end
+        self.online_clear_count = 0
+        self.random_warmup_clear_count = 0
+        super().__init__(*args, **kwargs)
+
+    def _setup_model(self):
+        super()._setup_model()
+        if self.ent_coef_optimizer is not None and (self.ent_coef_min or self.ent_coef_min_end):
+            self._clamp_entropy_floor()
+            self.ent_coef_optimizer.register_step_post_hook(self._clamp_entropy_floor)
+
+    def _clamp_entropy_floor(self, *_):
+        minimum = self.ent_coef_min
+        if self.ent_coef_min_end is not None:
+            minimum = linear_value(minimum, self.ent_coef_min_end, self._current_progress_remaining)
+        if minimum > 0:  # HARD LIMIT: a zero floor imposes no constraint on positive auto-tuned alpha.
+            floor = self.log_ent_coef.new_tensor(math.log(minimum))
+            if floor.exp().item() < minimum:
+                floor = torch.nextafter(floor, torch.full_like(floor, torch.inf))
+            with torch.no_grad():
+                self.log_ent_coef.clamp_(min=floor)
+
+    def _excluded_save_params(self):
+        return super()._excluded_save_params() + ["runtime_callback"]
+
+    def train(self, gradient_steps, batch_size):
+        started = time.perf_counter()
+        super().train(gradient_steps, batch_size)
+        self.gradient_seconds = getattr(self, "gradient_seconds", 0.0) + time.perf_counter() - started
+        if hasattr(self, "runtime_callback"):
+            self.runtime_callback.maybe_evaluate()
+
+
+class CachedTimedSAC(CachedEntropyFloorMixin, TimedSAC):
+    """Native v2 learner with cached entropy floor and post-update timing."""
 
 # ASSUMPTION: why: compare recovery and extreme harm on matched bands; drop when: a wider fixed suite supersedes it.
 BANDS = (.2, .7, 1.)
@@ -135,31 +194,30 @@ class MilestoneEvaluation:
             self.best = score
             pointer(self.out, 'best_val', path)
         key = run['node_id']
-        cp_key = f'{key}.{step}'
-        with edit(self.store) as nodes:
-            row = nodes[key]
-            row['obs_schema_hash']=OBS_SCHEMA_HASH
-            row['checkpoints'].update({step: str(path), 'latest': str(path)})
-            if best:
-                row['checkpoints']['best_val'] = str(path)
-            row['eval_metrics'][step] = metrics
-            row['q_probe'][step] = stats
-            row.setdefault('timing', {})[step] = {k: meta[k] for k in
-                ('elapsed_seconds', 'transitions_per_second', 'gradient_seconds', 'eval_seconds', 'updates')}
-            cp = node(nodes, cp_key, key, 'checkpoint', row['axis'], f'Frozen policy at {n} transitions.',
-                      status='complete', slurm_job_id=row['slurm_job_id'], checkpoints={step: str(path)},
-                      delta_from_parent={'optimizer_updates': model._n_updates, 'online_transitions': n})
-            cp['model_sha256'] = file_hash(path / 'model.zip')
-            node(nodes, cp_key+'.eval', cp_key, 'eval_receipt', row['axis'], 'Fixed public val/dev and Q probe.',
-                 status='complete', slurm_job_id=row['slurm_job_id'], eval_metrics={step: metrics},
-                 q_probe={step: stats}, receipt=str(path/'metadata.json'),
-                 delta_from_parent={'evaluation': str(path/'metadata.json'), 'probe': stats['states_actions_sha256']})
+        if self.store is not None:
+            cp_key = f'{key}.{step}'
+            with edit(self.store) as nodes:
+                row = nodes[key]
+                row['obs_schema_hash']=OBS_SCHEMA_HASH
+                row['checkpoints'].update({step: str(path), 'latest': str(path)})
+                if best:
+                    row['checkpoints']['best_val'] = str(path)
+                row['eval_metrics'][step] = metrics
+                row['q_probe'][step] = stats
+                row.setdefault('timing', {})[step] = {k: meta[k] for k in
+                    ('elapsed_seconds', 'transitions_per_second', 'gradient_seconds', 'eval_seconds', 'updates')}
+                cp = node(nodes, cp_key, key, 'checkpoint', row['axis'], f'Frozen policy at {n} transitions.',
+                          status='complete', slurm_job_id=row['slurm_job_id'], checkpoints={step: str(path)},
+                          delta_from_parent={'optimizer_updates': model._n_updates, 'online_transitions': n})
+                cp['model_sha256'] = file_hash(path / 'model.zip')
+                node(nodes, cp_key+'.eval', cp_key, 'eval_receipt', row['axis'], 'Fixed public val/dev and Q probe.',
+                     status='complete', slurm_job_id=row['slurm_job_id'], eval_metrics={step: metrics},
+                     q_probe={step: stats}, receipt=str(path/'metadata.json'),
+                     delta_from_parent={'evaluation': str(path/'metadata.json'), 'probe': stats['states_actions_sha256']})
         print(f'{key} steps={n} updates={model._n_updates} val_score={score} Q={stats}', flush=True)
 
 
-def train(store, key, device):
-    run = read_graph(store)[key]
-    config = run['config']
+def _validate_schedule(config):
     n = config['n_envs']
     marks = [s for s in MILESTONES if s <= config['timesteps']] + [config['timesteps']]
     if (n < 1 or any(s % n or s <= config['learning_starts'] for s in marks)
@@ -170,48 +228,101 @@ def train(store, key, device):
     for value in (config['ent_coef_min'], config['ent_coef_min_end']):
         if value is not None and (not np.isfinite(value) or value < 0):
             raise ValueError('Entropy floor must be finite and nonnegative')
-    frozen = os.getenv('STAGE3_REVISION')
-    if frozen is not None:
-        if frozen != run['git_sha']:
-            raise ValueError('Allocation source revision differs from the graph')
-    else:
-        subprocess.run(['git', 'diff', '--quiet', run['git_sha'], '--', 'src/streetcraft'], check=True)
-    if run.get('obs_schema_hash') not in (None,OBS_SCHEMA_HASH):
-        raise ValueError('Graph observation schema differs from current source')
-    bank_path = store / 'demo_bank.npz'
-    if run['bank_hash'] != file_hash(bank_path) or run['inference_hash'] != inference(config):
-        raise ValueError('Frozen bank or inference fingerprint mismatch')
-    out = store / 'checkpoints' / key
-    with edit(store) as nodes:
-        if nodes[key]['status'] not in ('ready_for_ilab', 'queued', 'submitting'):
-            raise ValueError(f'Run already claimed: {key}')
-        out.mkdir(parents=True, exist_ok=False)
-        nodes[key].update(status='running', host=socket.gethostname(), slurm_job_id=os.getenv('SLURM_JOB_ID'))
-        run = nodes[key]
+
+
+def _run_sac_training(store, run, out, device, *, bank_path=None):
+    config = run['config']
     env = None
     try:
-        env = make_v2_vec(config['reward_config'], config['seed'], n)
+        env = make_v2_vec(config['reward_config'], config['seed'], config['n_envs'])
         policy = LayerNormSACPolicy if config['policy'] == 'layernorm' else 'MlpPolicy'
-        model = CachedTimedSAC(policy, env, seed=config['seed'], device=device, train_freq=1,
-                ent_coef='auto', ent_coef_min=config['ent_coef_min'], ent_coef_min_end=config['ent_coef_min_end'],
-                replay_buffer_class=MixedReplayBuffer, replay_buffer_kwargs={'demo_batch_size': config['demo_batch_size']},
-                learning_rate=config['lr'], **{k: config[k] for k in ('buffer_size', 'batch_size',
-                    'learning_starts', 'gradient_steps', 'gamma')})
+        model = CachedTimedSAC(
+            policy, env, seed=config['seed'], device=device, train_freq=1,
+            ent_coef='auto', ent_coef_min=config['ent_coef_min'], ent_coef_min_end=config['ent_coef_min_end'],
+            replay_buffer_class=MixedReplayBuffer, replay_buffer_kwargs={'demo_batch_size': config['demo_batch_size']},
+            learning_rate=config['lr'], **{k: config[k] for k in ('buffer_size', 'batch_size',
+                'learning_starts', 'gradient_steps', 'gamma')},
+        )
         if config['demo_batch_size']:
             model.replay_buffer.attach_demo_bank(StratifiedDemoBank.load(bank_path, config['reward_config']))
         model.runtime_callback = MilestoneEvaluation(model, store, run, out)
         model.learn(config['timesteps'])
         if not (out / 'latest' / 'metadata.json').is_file():
             raise RuntimeError('Final checkpoint missing')
+    finally:
+        if env is not None:
+            env.close()
+
+
+def train(store, key, device):
+    run = read_graph(store)[key]
+    config = run['config']
+    _validate_schedule(config)
+    frozen = os.getenv('STAGE3_REVISION')
+    if frozen is not None:
+        if frozen != run['git_sha']:
+            raise ValueError('Allocation source revision differs from the graph')
+    elif run.get('git_sha') and Path('.git').exists():
+        subprocess.run(['git', 'diff', '--quiet', run['git_sha'], '--', 'src/streetcraft'], check=True)
+    if run.get('obs_schema_hash') not in (None, OBS_SCHEMA_HASH):
+        raise ValueError('Graph observation schema differs from current source')
+    bank_path = store / 'demo_bank.npz'
+    if config['demo_batch_size'] and run['bank_hash'] != file_hash(bank_path):
+        raise ValueError('Frozen bank fingerprint mismatch')
+    if run['inference_hash'] != inference(config):
+        raise ValueError('Frozen inference fingerprint mismatch')
+    out = store / 'checkpoints' / key
+    with edit(store) as nodes:
+        if nodes[key]['status'] not in ('ready', 'ready_for_ilab', 'queued', 'submitting'):
+            raise ValueError(f'Run already claimed: {key}')
+        out.mkdir(parents=True, exist_ok=False)
+        nodes[key].update(status='running', host=socket.gethostname(), slurm_job_id=os.getenv('SLURM_JOB_ID'))
+        run = nodes[key]
+    try:
+        _run_sac_training(store, run, out, device, bank_path=bank_path)
         with edit(store) as nodes:
             nodes[key]['status'] = 'complete'
     except BaseException as exc:
         with edit(store) as nodes:
             nodes[key].update(status='failed', error=repr(exc))
         raise
-    finally:
-        if env is not None:
-            env.close()
+
+
+def train_standalone(out, changes=None, device='cpu', demo_bank=None):
+    """Train Sim v2 SAC directly into ``out`` without initializing an experiment graph."""
+    out = Path(out)
+    if (out / 'latest').exists():
+        raise FileExistsError(f'Checkpoint pointer already exists in {out}; choose a new --out-dir')
+    changes = dict(changes or {})
+    bank_path = Path(demo_bank) if demo_bank is not None else None
+    if 'demo_batch_size' not in changes and bank_path is None:
+        changes['demo_batch_size'] = 0
+        print('[RedLight] No --demo-bank supplied; running online SAC (demo_batch_size=0).', flush=True)
+    config = changed(BASE, changes)
+    _validate_schedule(config)
+    if config['demo_batch_size']:
+        if bank_path is None:
+            bank_path = DEFAULT_STORE / 'demo_bank.npz'
+        if not bank_path.is_file():
+            raise FileNotFoundError(
+                f'Demo bank not found: {bank_path}. Pass --demo-batch-size 0 for online SAC '
+                'or generate one via scripts/build_v2_bank.py'
+            )
+        bank_hash = file_hash(bank_path)
+    else:
+        bank_hash = None
+    out.mkdir(parents=True, exist_ok=True)
+    run = dict(
+        node_id=out.name or 'standalone',
+        git_sha=None,
+        obs_schema_hash=OBS_SCHEMA_HASH,
+        bank_hash=bank_hash,
+        inference_hash=inference(config),
+        config=config,
+        slurm_job_id=None,
+    )
+    _run_sac_training(None, run, out, device, bank_path=bank_path)
+    return out
 
 
 def load_inference_checkpoint(checkpoint_path, device="cpu"):
@@ -280,12 +391,14 @@ def dump_rollouts(checkpoint_path, store, output, seeds, bands, device, render=F
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--store', type=Path, default=DEFAULT_STORE)
-    p.add_argument('--node', default='A_ref_s0')
-    p.add_argument('--child', help='Prepare a fresh training child for the supplied overrides')
+    p.add_argument('--node', help='Initialized experiment graph node ID (omit for standalone training)')
+    p.add_argument('--out-dir', type=Path, help='Output directory for standalone training (default: runs/train)')
+    p.add_argument('--demo-bank', type=Path, help='Optional demo_bank.npz path for mixed replay in standalone runs')
+    p.add_argument('--child', help='Prepare a fresh graph child node for the supplied overrides')
     p.add_argument('--axis', choices=('architecture','legality','harm','exploration'), default='architecture')
     p.add_argument('--hypothesis', default='Evaluate explicit v2 configuration changes.')
     p.add_argument('--device', choices=('cpu','cuda','auto'), default='cpu')
-    p.add_argument('--reward-config', type=json.loads, help='JSON RewardConfig overrides for a fresh child')
+    p.add_argument('--reward-config', type=json.loads, help='JSON RewardConfig overrides')
     for key, value in BASE.items():
         if key != 'reward_config':
             p.add_argument('--'+key.replace('_','-'), type=float if value is None else type(value))
@@ -302,15 +415,19 @@ def main(argv=None):
         return dump_rollouts(args.eval_checkpoint, args.store, args.dump_rollouts, args.dev_seeds,
                              args.difficulties, args.device, args.render_mp4s)
     changes = {k: getattr(args,k) for k in BASE if getattr(args,k) is not None}
-    key = args.node
-    if args.child:
-        with edit(args.store) as nodes:
-            branch(nodes, args.child, key, args.axis, args.hypothesis, changes,
-                   kind='smoke_run' if changes.get('timesteps', BASE['timesteps']) < 400_000 else None)
-        key = args.child
-    elif changes:
-        p.error('Use --child ID to preserve the parent configuration')
-    train(args.store, key, args.device)
+    if args.node or args.child:
+        if args.out_dir or args.demo_bank:
+            p.error('--out-dir and --demo-bank apply to standalone runs without --node or --child')
+        key = args.node or 'A_ref_s0'
+        if args.child:
+            with edit(args.store) as nodes:
+                branch(nodes, args.child, key, args.axis, args.hypothesis, changes,
+                       kind='smoke_run' if changes.get('timesteps', BASE['timesteps']) < 400_000 else None)
+            key = args.child
+        elif changes:
+            p.error('Use --child ID to preserve the parent configuration')
+        return train(args.store, key, args.device)
+    return train_standalone(args.out_dir or Path('runs/train'), changes, args.device, demo_bank=args.demo_bank)
 
 
 if __name__ == '__main__':

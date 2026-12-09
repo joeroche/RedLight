@@ -33,7 +33,7 @@ class UrbanStreetV2p1Env(gym.Env):
         self.capture_hz = self._validate_capture_hz(capture_hz)
         self.record_trajectory = bool(record_trajectory)
         if kwargs:
-            raise TypeError('Legacy constructor options are retired; use streetcraft.legacy.env explicitly: '+', '.join(kwargs))
+            raise TypeError('Unsupported constructor option(s): '+', '.join(sorted(kwargs)))
         if render_mode not in (None, 'rgb_array'):
             raise ValueError(f'Unsupported render_mode={render_mode!r}')
         self.reward_config = c.RewardConfig.from_overrides(reward_config)
@@ -324,10 +324,7 @@ class UrbanStreetV2p1Env(gym.Env):
             distance = mujoco.mj_geomDistance(self.model, self.data, self.hull_id, self.actor_geoms['kid_0'], 70., None)
             self._min_clearance = min(self._min_clearance, float(distance))
 
-    # -------------------------------------------------------------------------
-    # VS CODE WALKTHROUGH: SIM v2.1 / v2.2 SHARED BASE REWARD (USED BY PPO & SAC)
-    # -------------------------------------------------------------------------
-    # Every step in both PPO and SAC sums 7 physical base terms before wrapper shaping:
+    # Sim v2.1 / v2.2 shared base reward components:
     #   reward = progress + impact + oncoming + sidewalk + junction_stall + following + clear
     # Running per-second penalties (_running_costs, integrated at 500 Hz * 0.002s):
     #   - oncoming:       -0.05/s (escalates up to 5x after 2.25s grace on wrong side y > 0)

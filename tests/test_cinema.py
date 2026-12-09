@@ -1,7 +1,9 @@
 """Cinema regression tests use short local fixtures and public seed 7000."""
 
+import importlib.util
 import io
 import json
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -13,31 +15,43 @@ from unittest.mock import patch
 
 import mujoco
 import numpy as np
-from PIL import Image, ImageDraw
 
-from streetcraft import cinema, video
-from streetcraft import v2_contract as c
-from streetcraft.cinema_audio import synthesize, write_wav
-from streetcraft.cinema_scene import (
-    CAMERAS,
-    FAN_ACTIONS,
-    ReplayScene,
-    Trajectory,
-    shadow_polygons,
+_HAS_CINEMA = (
+    importlib.util.find_spec("PIL") is not None
+    and importlib.util.find_spec("torch") is not None
+    and importlib.util.find_spec("stable_baselines3") is not None
+    and shutil.which("ffmpeg") is not None
+    and shutil.which("ffprobe") is not None
 )
-from streetcraft.env import UrbanStreetEnv
-from streetcraft.exp_graph import edit, node
-from streetcraft.sac_rlpd import score_action_fan
-from streetcraft.sweep import inference
-from streetcraft.train_ppo import CachedTimedSAC
-from streetcraft.train_v2 import checkpoint, load_inference_checkpoint
+
+if _HAS_CINEMA:
+    from PIL import Image, ImageDraw
+
+    from streetcraft import cinema, video
+    from streetcraft import v2_contract as c
+    from streetcraft.cinema_audio import synthesize, write_wav
+    from streetcraft.cinema_scene import (
+        CAMERAS,
+        FAN_ACTIONS,
+        RENDER_MODES,
+        ReplayScene,
+        Trajectory,
+        shadow_polygons,
+    )
+    from streetcraft.env import UrbanStreetEnv
+    from streetcraft.exp_graph import edit, node
+    from streetcraft.sac_rlpd import score_action_fan
+    from streetcraft.sweep import inference
+    from streetcraft.train_ppo import CachedTimedSAC
+    from streetcraft.train_v2 import checkpoint, load_inference_checkpoint
 
 
 def streams(path):
-    probe = subprocess.check_output([cinema.resolve_binary("ffprobe"), "-v", "error", "-show_streams", "-of", "json", str(path)])
+    probe = subprocess.check_output(["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(path)])
     return {s["codec_type"]: s for s in json.loads(probe)["streams"]}
 
 
+@unittest.skipUnless(_HAS_CINEMA, "Requires [rl,viz] extras plus ffmpeg and ffprobe")
 class CinemaTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -272,7 +286,7 @@ class CinemaTests(unittest.TestCase):
                 )
             self.assertEqual(set(streams(path)), {"video"})
             subprocess.run(
-                [cinema.resolve_binary("ffmpeg"), "-v", "error", "-xerror", "-i", str(path), "-f", "null", "-"], check=True
+                ["ffmpeg", "-v", "error", "-xerror", "-i", str(path), "-f", "null", "-"], check=True
             )
 
     def test_node_saved_paths_milestones_tamper_and_comparison(self):
@@ -342,6 +356,63 @@ class CinemaTests(unittest.TestCase):
             bad = Path(tmp) / "bad.npz"
             np.savez(bad, seed=np.array([object()], dtype=object))
             with self.assertRaisesRegex(ValueError, "allow_pickle=False"):
+                Trajectory(bad)
+
+    def test_render_modes_default_fast_and_scale_quality(self):
+        tr = Trajectory(self.path)
+        fast = ReplayScene(tr, 960, 540)
+        self.addCleanup(fast.close)
+        self.assertEqual(fast.render_mode, "fast")
+        self.assertEqual((fast.render_w, fast.render_h), (480, 270))
+        with patch.object(fast, "_render_rearview_inset", wraps=fast._render_rearview_inset) as rv:
+            fast.frame(0.05, "driver_pov")
+            rv.assert_not_called()
+        self.assertEqual(int(fast.renderer.scene.flags[mujoco.mjtRndFlag.mjRND_SHADOW]), 0)
+
+        balanced = ReplayScene(tr, 1280, 720, mode="balanced")
+        self.addCleanup(balanced.close)
+        self.assertEqual((balanced.render_w, balanced.render_h), (640, 360))
+        with patch.object(balanced, "_render_rearview_inset", wraps=balanced._render_rearview_inset) as rv:
+            balanced.frame(0.05, "driver_pov")
+            rv.assert_called_once()
+        self.assertEqual(int(balanced.renderer.scene.flags[mujoco.mjtRndFlag.mjRND_SHADOW]), 1)
+
+        quality = ReplayScene(tr, 960, 540, mode="quality")
+        self.addCleanup(quality.close)
+        self.assertEqual((quality.render_w, quality.render_h), (960, 540))
+        self.assertEqual(quality.model.vis.quality.offsamples, 4)
+
+        with self.assertRaisesRegex(ValueError, "Unknown render mode"):
+            ReplayScene(tr, 480, 270, mode="ultra")
+
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()):
+            out = Path(tmp) / "balanced.mp4"
+            video.main(
+                [
+                    str(self.path),
+                    "--camera",
+                    "birdseye",
+                    "--render-mode",
+                    "balanced",
+                    "--no-audio",
+                    "--duration-seconds",
+                    ".1",
+                    "--width",
+                    "400",
+                    "--height",
+                    "224",
+                    "--out",
+                    str(out),
+                ]
+            )
+            self.assertEqual(streams(out)["video"]["width"], 400)
+        self.assertEqual(set(RENDER_MODES), {"fast", "balanced", "quality"})
+
+    def test_v2p1_archive_schema_reports_clear_boundary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp) / "hi.npz"
+            np.savez(bad, seed=6000, schema_version="v2.1-hi", obs_schema_hash=c.OBS_SCHEMA_HASH)
+            with self.assertRaisesRegex(ValueError, r"Sim v2 \('v2\.1'\) archives only"):
                 Trajectory(bad)
 
 

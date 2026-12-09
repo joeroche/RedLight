@@ -33,11 +33,10 @@ from streetcraft.scene_builder import (
     _v2_potholes_xml,
     _v2_signals_xml,
     _v2_terrain_and_markings_xml,
-    _wheel_xml,
     _yaw_quat,
 )
 
-_MESH_ROOT = Path(__file__).resolve().parents[2] / "assets" / "cinema_meshes"
+_MESH_ROOT = Path(__file__).resolve().with_name("assets") / "cinema_meshes"
 
 # Single source of truth for Cinema OBJ mesh declarations: (alias, relative path under assets/cinema_meshes).
 _CINEMA_OBJ_ASSETS: tuple[tuple[str, str], ...] = (
@@ -758,7 +757,12 @@ def _cinema_scenery_dressing_xml() -> str:
     return "\n    ".join(parts)
 
 
-def build_cinema_scene_xml(enable_potholes: bool = False) -> str:
+def build_cinema_scene_xml(
+    enable_potholes: bool = False,
+    *,
+    shadowsize: int = 4096,
+    offsamples: int = 4,
+) -> str:
     """Assemble full low-poly Art-of-Rally / Untitled-Goose-Game Cinema MJCF preserving physics alignment."""
     ego_cameras = (
         '<camera name="driver_pov" pos="0.95 0.25 0.95" xyaxes="0 -1 0 0 0 1"/>\n      '
@@ -836,7 +840,7 @@ def build_cinema_scene_xml(enable_potholes: bool = False) -> str:
   <option timestep="{v2.PHYSICS_DT:.6f}" integrator="implicitfast"/>
   <visual>
     <global offwidth="1920" offheight="1080" fovy="48"/>
-    <quality shadowsize="4096" offsamples="4"/>
+    <quality shadowsize="{int(shadowsize)}" offsamples="{int(offsamples)}"/>
     <headlight ambient="0.40 0.42 0.45" diffuse="0.46 0.46 0.44" specular="0.04 0.04 0.04"/>
     <map znear="0.002" zfar="18.0" fogstart="3.5" fogend="12.0"/>
     <rgba fog="0.78 0.86 0.94 1"/>

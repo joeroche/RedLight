@@ -4,7 +4,6 @@ import argparse
 import json
 import math
 import os
-import shutil
 import subprocess
 import tempfile
 from contextlib import ExitStack
@@ -15,21 +14,17 @@ from PIL import Image, ImageDraw
 
 from streetcraft import v2_contract as c
 from streetcraft.cinema_audio import write_wav
-from streetcraft.cinema_scene import CAMERAS, ReplayScene, Trajectory, director_time_map, safe_input
+from streetcraft.cinema_scene import (
+    CAMERAS,
+    RENDER_MODES,
+    ReplayScene,
+    Trajectory,
+    director_time_map,
+    resolve_render_mode,
+    safe_input,
+)
 from streetcraft.exp_graph import DEFAULT_STORE, MILESTONES, read_graph
 from streetcraft.video import hazard_peaks, validate_duration
-
-
-def resolve_binary(name):
-    """Find a media binary on PATH or standard Homebrew/system locations."""
-    found = shutil.which(name)
-    if found:
-        return found
-    for prefix in ("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"):
-        candidate = Path(prefix) / name
-        if candidate.is_file():
-            return str(candidate)
-    return name
 
 
 def output_file(path):
@@ -53,10 +48,12 @@ def render_movie(
     audio=True,
     sheet=False,
     slowmo=False,
+    mode="fast",
 ):
     """Render one, two or three panes on one simulation clock. Publish after encoder success."""
     if not 1 <= len(trajectories) <= 3 or view not in CAMERAS:
         raise ValueError("Expected one to three trajectories and a supported camera")
+    render_cfg = resolve_render_mode(mode)
     validate_duration(duration_s)
     if fps <= 0 or width <= 0 or height <= 0 or width % 2 or height % 2:
         raise ValueError("Expected positive FPS and positive even pane dimensions")
@@ -71,7 +68,7 @@ def render_movie(
             if cp is not None and not want_scores:
                 tr.check_checkpoint(cp[1])
             scores = tr.score(cp) if want_scores else None
-            scene = ReplayScene(tr, width, height, scores)
+            scene = ReplayScene(tr, width, height, scores, mode=mode)
             stack.callback(scene.close)
             scenes.append(scene)
         scored = [scene for scene in scenes if scene.scores is not None]
@@ -90,7 +87,7 @@ def render_movie(
         chosen = np.rint(np.linspace(0, count - 1, 9)).astype(int)
         tmp = Path(stack.enter_context(tempfile.TemporaryDirectory(dir=path.parent)))
         cmd = [
-            resolve_binary("ffmpeg"),
+            "ffmpeg",
             "-nostdin",
             "-y",
             "-loglevel",
@@ -120,9 +117,9 @@ def render_movie(
             "-c:v",
             "libx264",
             "-preset",
-            "fast",
+            render_cfg.ffmpeg_preset,
             "-crf",
-            "20",
+            str(render_cfg.ffmpeg_crf),
             "-pix_fmt",
             "yuv420p",
             "-movflags",
@@ -130,7 +127,11 @@ def render_movie(
             str(tmp / "movie.mp4"),
         ]
         tiles = Image.new("RGB", (960, 540)) if sheet else None
-        with subprocess.Popen(cmd, stdin=subprocess.PIPE) as proc:
+        try:
+            proc_cm = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+        except FileNotFoundError as exc:
+            raise RuntimeError("ffmpeg executable not found on PATH; install FFmpeg with libx264") from exc
+        with proc_cm as proc:
             try:
                 for j in range(count):
                     out_t = j / fps
@@ -165,9 +166,10 @@ def render_movie(
     return {"mp4": str(path), "sample": str(sample), "contact_sheet": str(contact_sheet) if sheet else None}
 
 
-def render_legacy(archive, prefix, duration_s, fps, width, height, audio=True, checkpoint=None):
+def render_legacy(archive, prefix, duration_s, fps, width, height, audio=True, checkpoint=None, mode="fast"):
     """Historical witness and trainer callers expect the original paths, sizes and receipt keys."""
     validate_duration(duration_s)
+    resolve_render_mode(mode)
     tr = Trajectory(safe_input(archive))
     if isinstance(checkpoint, (str, Path)):
         from streetcraft.train_v2 import load_inference_checkpoint
@@ -187,10 +189,11 @@ def render_legacy(archive, prefix, duration_s, fps, width, height, audio=True, c
             sheet=True,
             checkpoints=[checkpoint],
             audio=audio,
+            mode=mode,
         )
         result["mp4s"].append(movie["mp4"])
         result["contact_sheets"].append(movie["contact_sheet"])
-    scene = ReplayScene(tr, 1920, 1080, tr.score(checkpoint))
+    scene = ReplayScene(tr, 1920, 1080, tr.score(checkpoint), mode=mode)
     try:
         for name, peak in peaks.items():
             for view in ("birdseye", "driver_pov"):
@@ -203,7 +206,7 @@ def render_legacy(archive, prefix, duration_s, fps, width, height, audio=True, c
 
 
 def graph_path(store, value):
-    """Stage 3 writes both absolute and checkout-relative artifact paths."""
+    """Resolve both absolute and checkout-relative artifact paths stored on a graph node."""
     path = Path(value)
     if path.is_absolute():
         return path
@@ -309,12 +312,6 @@ class CinemaNode:
         return result
 
 
-def default_store():
-    if (DEFAULT_STORE / "nodes.json").exists():
-        return DEFAULT_STORE
-    return Path("/Users/joeroche/Developer/active/streetcraft") / DEFAULT_STORE
-
-
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("archive", nargs="?", type=Path)
@@ -338,11 +335,17 @@ def main(argv=None):
     )
     p.add_argument("--checkpoint", help="Checkpoint directory, model.zip, or a node milestone")
     p.add_argument("--milestone", help="Node checkpoint alias, e.g. best_val, 1M, 750k, 400k, latest")
-    p.add_argument("--store", type=Path, default=default_store())
+    p.add_argument("--store", type=Path, default=DEFAULT_STORE)
     p.add_argument("--seed", type=int, help="Collect a fresh public rollout before rendering")
     p.add_argument("--difficulty", nargs="+", type=float, help="One or more fresh rollout difficulties")
     p.add_argument("--no-audio", action="store_true")
     p.add_argument("--slowmo", action="store_true", help="Slow down peak close-calls and collisions")
+    p.add_argument(
+        "--render-mode",
+        choices=tuple(RENDER_MODES),
+        default="fast",
+        help="Rendering speed/quality preset (default: fast)",
+    )
     p.add_argument("--duration-seconds", type=float, default=60.0)
     p.add_argument("--fps", type=int, default=10)
     p.add_argument("--width", type=int, default=640, help="Width of each pane")
@@ -354,6 +357,7 @@ def main(argv=None):
         "width": args.width,
         "height": args.height,
         "audio": not args.no_audio,
+        "mode": args.render_mode,
     }
     movie_opts = {**opts, "slowmo": args.slowmo}
     if (

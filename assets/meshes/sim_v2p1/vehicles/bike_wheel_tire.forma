@@ -1,2 +1,0 @@
-# HARD LIMIT: why: Sim v2.1 meter, Z-up and pivot contract; drop when: requirement changes.
-bike_wheel_tire = pipe(.34,.30,.06,segs=20) | rot(90,0,0) | mat("rubber",color=(0.035, 0.045, 0.06),alpha=1,metallic=0,roughness=0.55)

@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    env:
+      MUJOCO_GL: osmesa
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install system media & GL dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libosmesa6-dev
+      - name: Install RedLight with extras
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install '.[rl,viz,test]' build
+      - name: Build sdist and wheel
+        run: |
+          python -m build
+      - name: Verify CLI entry points & quick witness
+        run: |
+          streetcraft-render --help
+          streetcraft-train --help
+          python -m streetcraft.verify_v2_witnesses --quick --no-render --out-dir /tmp/ci-witnesses
+          streetcraft-render /tmp/ci-witnesses/intense.npz --out /tmp/ci-witnesses/intense.mp4 --duration-seconds 1 --no-audio
+      - name: Run test suite
+        run: |
+          python -m pytest -v

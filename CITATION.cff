@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+title: "RedLight: Bounded-Perception MuJoCo Urban Defensive-Driving Benchmark"
+message: "If you use RedLight (streetcraft) in research or coursework, please cite this repository."
+type: software
+authors:
+  - name: "RedLight contributors"
+repository-code: "https://github.com/joeroche/RedLight"
+url: "https://github.com/joeroche/RedLight"
+license: MIT
+keywords:
+  - reinforcement-learning
+  - mujoco
+  - gymnasium
+  - autonomous-driving
+  - partial-observability
+  - safety-benchmark

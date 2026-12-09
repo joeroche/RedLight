@@ -1,1 +1,0 @@
-construction_barrier_stripe = box(0.004,1.16,0.14,at=(0.105,0,0.52)) | mat("construction_barrier_stripe",color=(0.97, 0.94, 0.78, 1),roughness=0.68) | flat()

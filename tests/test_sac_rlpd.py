@@ -1,4 +1,5 @@
 """Wave 2 contracts exercised through the installed SB3 SAC implementation."""
+import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
@@ -6,19 +7,27 @@ from unittest.mock import patch
 
 import gymnasium as gym
 import numpy as np
-from stable_baselines3 import SAC
-from stable_baselines3.common.buffers import ReplayBuffer
-from stable_baselines3.sac.policies import SACPolicy
-import torch
-from torch import nn
 
-from streetcraft import sac_rlpd
-from streetcraft.sac_rlpd import (
-    CachedEntropyFloorMixin, LayerNormSACPolicy, MixedReplayBuffer,
-    StratifiedDemoBank, compute_v2_inference_hash, score_action_fan,
-)
-from streetcraft.train_ppo import TimedSAC
 from streetcraft.v2_contract import OBS_DIM
+
+_HAS_RL = (
+    importlib.util.find_spec("torch") is not None
+    and importlib.util.find_spec("stable_baselines3") is not None
+)
+
+if _HAS_RL:
+    from stable_baselines3 import SAC
+    from stable_baselines3.common.buffers import ReplayBuffer
+    from stable_baselines3.sac.policies import SACPolicy
+    import torch
+    from torch import nn
+
+    from streetcraft import sac_rlpd
+    from streetcraft.sac_rlpd import (
+        CachedEntropyFloorMixin, LayerNormSACPolicy, MixedReplayBuffer,
+        StratifiedDemoBank, compute_v2_inference_hash, score_action_fan,
+    )
+    from streetcraft.train_ppo import TimedSAC
 
 
 class TinyEnv(gym.Env):
@@ -59,6 +68,7 @@ def demo_data():
                 episode_lengths=lengths, difficulties=[0, 1/3-.001, 1/3, 2/3-.001, 2/3, .8, .9, .95, 1, 1])
 
 
+@unittest.skipUnless(_HAS_RL, "Requires [rl] extras: pip install 'RedLight[rl]'")
 class ReplayContracts(unittest.TestCase):
     def test_wrap_exact_quota_alignment_and_next_batch_resume(self):
         env = TinyEnv(asymmetric=True)
@@ -167,6 +177,7 @@ class ReplayContracts(unittest.TestCase):
         self.assertIsNone(batch.discounts)
 
 
+@unittest.skipUnless(_HAS_RL, "Requires [rl] extras: pip install 'RedLight[rl]'")
 class PolicyContracts(unittest.TestCase):
     def test_online_and_target_layernorm_registration_optimization_and_polyak(self):
         model = model_for(TinyEnv())

@@ -3,8 +3,10 @@
 import json
 import math
 import re
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from types import MappingProxyType
 
 import mujoco
 import numpy as np
@@ -15,6 +17,84 @@ from streetcraft.cinema_meshes import build_cinema_scene_xml
 from streetcraft.scene_builder import build_v2_scene_xml
 
 CAMERAS = ("birdseye", "driver_pov", "dad_pov", "chase", "director")
+
+
+@dataclass(frozen=True)
+class RenderMode:
+    """Offscreen MuJoCo and FFmpeg settings for a rendering performance preset."""
+
+    shadowsize: int
+    offsamples: int
+    shadows: bool
+    reflections: bool
+    rearview: bool
+    max_render_size: tuple[int, int] | None
+    ffmpeg_preset: str
+    ffmpeg_crf: int
+
+
+# ASSUMPTION: three presets trade off shadows/MSAA/rearview/FFmpeg speed cleanly while keeping
+# full HUD, Q-fan, rays, and Art-of-Rally geometry; why: default fast previews without blocking
+# iteration or headless CPU GL; drop when: hardware-accelerated pipelines supersede CPU/offscreen trade-offs.
+RENDER_MODES = MappingProxyType(
+    {
+        "fast": RenderMode(
+            shadowsize=512,
+            offsamples=0,
+            shadows=False,
+            reflections=False,
+            rearview=False,
+            max_render_size=(480, 270),
+            ffmpeg_preset="ultrafast",
+            ffmpeg_crf=23,
+        ),
+        "balanced": RenderMode(
+            shadowsize=2048,
+            offsamples=2,
+            shadows=True,
+            reflections=False,
+            rearview=True,
+            max_render_size=(640, 360),
+            ffmpeg_preset="fast",
+            ffmpeg_crf=20,
+        ),
+        "quality": RenderMode(
+            shadowsize=4096,
+            offsamples=4,
+            shadows=True,
+            reflections=True,
+            rearview=True,
+            max_render_size=None,
+            ffmpeg_preset="slow",
+            ffmpeg_crf=17,
+        ),
+    }
+)
+
+
+def resolve_render_mode(mode: str) -> RenderMode:
+    if mode not in RENDER_MODES:
+        raise ValueError(f"Unknown render mode {mode!r}; expected one of {tuple(RENDER_MODES)}")
+    return RENDER_MODES[mode]
+
+
+def _resolve_render_size(width: int, height: int, mode: str) -> tuple[int, int]:
+    if mode == "quality":
+        return width, height
+    if mode == "balanced":
+        if width >= 1280 and width % 2 == 0 and height % 2 == 0:
+            return 640, 360
+        if width > 640:
+            return 480, 270
+        return width, height
+    # fast mode caps internal GL buffer at 480x270 (preserving aspect ratio).
+    max_w, max_h = RENDER_MODES["fast"].max_render_size
+    if width <= max_w and height <= max_h:
+        return width, height
+    scale = min(max_w / width, max_h / height)
+    rw = max(2, (int(round(width * scale)) // 2) * 2)
+    rh = max(2, (int(round(height * scale)) // 2) * 2)
+    return rw, rh
 # The critic expects Gym actions. Recorded steering and acceleration use rad and m/s².
 FAN_STEER = np.linspace(-1, 1, 7, dtype=np.float32)
 FAN_DRIVE = (-1.0, 0.0, 1.0)
@@ -287,11 +367,18 @@ class Trajectory:
         with np.load(self.path, allow_pickle=False) as z:
             self.seed = int(z["seed"])
             c.assert_seed_allowed(self.seed)
-            if (
-                str(z["obs_schema_hash"]) != c.OBS_SCHEMA_HASH
-                or str(z["schema_version"]) != c.TRAJ_SCHEMA_VERSION
-            ):
-                raise ValueError("Archive schema mismatch")
+            schema_version = str(z["schema_version"])
+            if schema_version != c.TRAJ_SCHEMA_VERSION:
+                if schema_version == "v2.1-hi":
+                    raise ValueError(
+                        "Archive schema mismatch: streetcraft-render supports Sim v2 ('v2.1') archives only, "
+                        "not v2.1/v2.2 ('v2.1-hi') recordings"
+                    )
+                raise ValueError(
+                    f"Archive schema mismatch: expected {c.TRAJ_SCHEMA_VERSION!r}, got {schema_version!r}"
+                )
+            if str(z["obs_schema_hash"]) != c.OBS_SCHEMA_HASH:
+                raise ValueError("Archive schema mismatch: observation schema hash differs")
             self.meta = json.loads(str(z["metadata_json"]))
             self.ego_dof = ego_dof(self.meta.get("enable_potholes", False))
             self.difficulty = float(z["difficulty"])
@@ -469,14 +556,22 @@ def director_time_map(tr, fps=10, duration_s=60.0, scores=None):
 
 
 class ReplayScene:
-    def __init__(self, trajectory, width, height, scores=None):
+    def __init__(self, trajectory, width, height, scores=None, *, mode="fast"):
         self.tr = trajectory
         self.width, self.height = width, height
         self.scores = scores
+        self.render_mode = mode
+        self._render_cfg = resolve_render_mode(mode)
         if scores is not None:
             self.q_range = (float(scores.min()), float(scores.max()))
         enable_potholes = trajectory.meta.get("enable_potholes", False)
-        m = self.model = mujoco.MjModel.from_xml_string(build_cinema_scene_xml(enable_potholes))
+        m = self.model = mujoco.MjModel.from_xml_string(
+            build_cinema_scene_xml(
+                enable_potholes,
+                shadowsize=self._render_cfg.shadowsize,
+                offsamples=self._render_cfg.offsamples,
+            )
+        )
         sim_m = mujoco.MjModel.from_xml_string(build_v2_scene_xml(enable_potholes))
         self.data = mujoco.MjData(m)
         self.gait = ReplayGait(m)
@@ -506,15 +601,8 @@ class ReplayScene:
         self.small = ImageFont.load_default(size=12)
         self.comic = self._load_comic_font(16)
 
-        # ASSUMPTION: low-res integer sub-canvas gives crisp Art-of-Rally pixels at HD while
-        # preserving exact 480x270 / 640x360 pixel geometry for fast local previews and tests;
-        # drop when: dedicated MSAA/bloom post-processing replaces nearest-neighbor upscaling.
-        if width >= 1280 and width % 2 == 0 and height % 2 == 0:
-            self.render_w, self.render_h = 640, 360
-        elif width > 640:
-            self.render_w, self.render_h = 480, 270
-        else:
-            self.render_w, self.render_h = width, height
+        # Internal MuJoCo resolution is scaled by the active render performance mode.
+        self.render_w, self.render_h = _resolve_render_size(width, height, mode)
         m.vis.global_.offwidth, m.vis.global_.offheight = self.render_w, self.render_h
         self.renderer = mujoco.Renderer(m, height=self.render_h, width=self.render_w)
 
@@ -915,6 +1003,11 @@ class ReplayScene:
                         matrix=axes,
                     )
 
+    def _apply_render_flags(self):
+        flags = self.renderer.scene.flags
+        flags[mujoco.mjtRndFlag.mjRND_SHADOW] = int(self._render_cfg.shadows)
+        flags[mujoco.mjtRndFlag.mjRND_REFLECTION] = int(self._render_cfg.reflections)
+
     def camera(self, view, i, pitch, roll, jolt=0.0):
         d = self.data
         ego = d.xpos[self.ego]
@@ -923,6 +1016,7 @@ class ReplayScene:
             cam.lookat[:] = [ego[0] + 6, ego[1], 0.1]
             cam.azimuth, cam.elevation, cam.distance = 90, -79, 38
             self.renderer.update_scene(d, camera=cam)
+            self._apply_render_flags()
             return
         if view == "chase":
             cam = mujoco.MjvCamera()
@@ -931,9 +1025,11 @@ class ReplayScene:
             yaw_deg = math.degrees(math.atan2(float(axes[1, 0]), float(axes[0, 0])))
             cam.azimuth, cam.elevation, cam.distance = yaw_deg, -18, 7.6
             self.renderer.update_scene(d, camera=cam)
+            self._apply_render_flags()
             return
 
         self.renderer.update_scene(d, camera=view)
+        self._apply_render_flags()
         if view == "dad_pov":
             dad = d.body("dad").xpos
             yaw, elevation = self.gaze[i]
@@ -1034,7 +1130,7 @@ class ReplayScene:
         else:
             frame = raw
 
-        if resolved_view == "driver_pov":
+        if resolved_view == "driver_pov" and self._render_cfg.rearview:
             self._render_rearview_inset(frame, i, pitch, roll)
 
         draw = ImageDraw.Draw(frame, "RGBA")

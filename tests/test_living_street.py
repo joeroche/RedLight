@@ -40,10 +40,10 @@ class LivingStreetTests(unittest.TestCase):
         self.assertAlmostEqual(env._harm, first)
 
     def test_reward_overrides_are_frozen_and_hash_tracked(self):
+        import importlib.util
         import json
         from dataclasses import FrozenInstanceError, asdict
         from streetcraft import v2_contract as c
-        from streetcraft.sac_rlpd import compute_v2_inference_hash
         with patch.dict('os.environ', {'STREETCRAFT_REWARD_CONFIG': json.dumps({'clear_reward': 30.})}):
             env = UrbanStreetEnv(reward_config={'oncoming_cost_per_second': .3})
             self.addCleanup(env.close)
@@ -51,14 +51,16 @@ class LivingStreetTests(unittest.TestCase):
             self.assertEqual(env.reward_config.clear_reward, 30.)
             self.assertEqual(env.reward_config.oncoming_cost_per_second, .3)
         base = c.RewardConfig()
-        for name in asdict(base):
-            values = asdict(base)
-            values[name] *= 1.01
-            if values[name] == 0:
-                values[name] = .01
-            changed = c.RewardConfig(**values)
-            self.assertNotEqual(compute_v2_inference_hash(reward_config=base),
-                                compute_v2_inference_hash(reward_config=changed), name)
+        if importlib.util.find_spec('torch') is not None and importlib.util.find_spec('stable_baselines3') is not None:
+            from streetcraft.sac_rlpd import compute_v2_inference_hash
+            for name in asdict(base):
+                values = asdict(base)
+                values[name] *= 1.01
+                if values[name] == 0:
+                    values[name] = .01
+                changed = c.RewardConfig(**values)
+                self.assertNotEqual(compute_v2_inference_hash(reward_config=base),
+                                    compute_v2_inference_hash(reward_config=changed), name)
         with self.assertRaises(FrozenInstanceError):
             base.clear_reward = 0
         for values in ({'vru_B': 1}, {'property_k': 3}, {'clear_reward': float('nan')},
@@ -67,6 +69,9 @@ class LivingStreetTests(unittest.TestCase):
                 c.RewardConfig(**values)
 
     def test_demo_builder_collects_96_balanced_episodes(self):
+        import importlib.util
+        if importlib.util.find_spec('torch') is None or importlib.util.find_spec('stable_baselines3') is None:
+            self.skipTest("Requires [rl] extras: pip install 'RedLight[rl]'")
         import numpy as np
         from streetcraft.sac_rlpd import StratifiedDemoBank, DEMO_QUOTAS
         class OneStepEnv:
@@ -87,17 +92,14 @@ class LivingStreetTests(unittest.TestCase):
         self.assertEqual(len(set(env.difficulties)), 96)
 
     def test_live_public_witnesses_reveal_ahead_and_cut_in(self):
-        import importlib.util
         import tempfile
         from pathlib import Path
         from streetcraft.video import hazard_peaks
-        spec = importlib.util.spec_from_file_location('witnesses', Path('scripts/verify_v2_witnesses.py'))
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        from streetcraft.verify_v2_witnesses import rollout
         with tempfile.TemporaryDirectory() as tmp:
             for seed, difficulty in ((6001, .55), (6002, .85)):
                 path = Path(tmp)/f'{seed}.npz'
-                row = module.rollout(seed, difficulty, 'recover', path)
+                row = rollout(seed, difficulty, 'recover', path)
                 self.assertTrue(row['clear'], row)
                 self.assertEqual(row['harm'], 0, row)
                 peaks = hazard_peaks(path)

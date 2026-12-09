@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Inspect and maintain a zero-server Stage 3 graph."""
+"""Inspect and maintain a local file-backed experiment lineage graph."""
 import argparse
 import json
 from pathlib import Path
-from streetcraft.exp_graph import AXES, DEFAULT_STORE, diff, edit, markdown, node, read_graph
+from streetcraft.exp_graph import AXES, DEFAULT_STORE, diff, edit, markdown, node, read_graph, write_atomic
 
 
 def main():
@@ -36,6 +36,11 @@ def main():
         initialize(a.store)
     elif a.command == 'tree':
         print(markdown(nodes), end='')
+    elif a.command == 'render':
+        a.store.mkdir(parents=True, exist_ok=True)
+        out = a.store / 'GRAPH.md'
+        write_atomic(out, markdown(nodes))
+        print(out)
     elif a.command == 'show':
         print(json.dumps(nodes[a.id], indent=2))
     elif a.command == 'diff':

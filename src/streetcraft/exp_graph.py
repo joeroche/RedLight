@@ -81,7 +81,7 @@ def validate(nodes):
 
 def markdown(nodes):
     ids = {key: f'n{i}' for i, key in enumerate(sorted(nodes))}
-    lines = ['# Stage 3 experiment lineage', '', '```mermaid', 'flowchart LR']
+    lines = ['# RedLight experiment lineage', '', '```mermaid', 'flowchart LR']
     for key, row in sorted(nodes.items()):
         lines.append(f'  {ids[key]}["{key}"]')
         if row['parent_id']:

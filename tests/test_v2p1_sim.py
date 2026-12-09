@@ -188,6 +188,8 @@ class SimV2p1Tests(unittest.TestCase):
         self.assertFalse(self.e.actors.dead | self.e.actors.incapacitated)
 
     def test_real_checkpoint_loader_schema_source_reward_guards(self):
+        if importlib.util.find_spec("stable_baselines3") is None or importlib.util.find_spec("torch") is None:
+            self.skipTest("Requires [rl] extras: pip install 'RedLight[rl]'")
         from dataclasses import asdict
         from stable_baselines3 import SAC
         spec = importlib.util.spec_from_file_location('record_v2p1', Path(__file__).resolve().parents[1]/'scripts/record_v2p1.py')

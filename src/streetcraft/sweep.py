@@ -1,4 +1,4 @@
-"""Matched fresh-training configuration and axis changes for the Stage 3 sweep."""
+"""Matched fresh-training configuration and axis changes for Sim v2 sweeps."""
 from dataclasses import asdict
 import subprocess
 from stable_baselines3.sac.policies import SACPolicy
@@ -47,7 +47,7 @@ def inference(config):
 def branch(nodes, key, parent, axis, hypothesis, changes, kind=None):
     config = changed(nodes[parent]['config'], changes)
     return node(nodes, key, parent, kind or ('baseline_run' if axis == 'architecture' else 'threshold_swap_run'),
-                axis, hypothesis, config, inference_hash=inference(config), status='ready_for_ilab')
+                axis, hypothesis, config, inference_hash=inference(config), status='ready')
 
 
 def initialize(root):
@@ -71,7 +71,10 @@ def initialize(root):
                        collisions=int((~clear & ~timeouts).sum()), first_seed=int(z['seeds'][0]), last_seed=int(z['seeds'][-1]),
                        episodes=len(z['seeds']), transitions=len(bank.actions), episodes_per_band=[32]*3,
                        archive=str(path), bytes=path.stat().st_size, transition_hash=bank.bank_hash)
-    sha = subprocess.check_output(['git','rev-parse','HEAD'], text=True).strip()
+    try:
+        sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+    except (OSError, subprocess.CalledProcessError):
+        sha = None
     with edit(root) as nodes:
         node(nodes, 'sim_v2', None, 'sim_commit', 'sim', 'Native v2 fixed-scale simulation.',
              git_sha=sha, obs_schema_hash=OBS_SCHEMA_HASH, status='frozen', delta_from_parent={'git_sha': sha})
@@ -84,4 +87,4 @@ def initialize(root):
             else:
                 config = changed(BASE, changes)
                 node(nodes, key, 'demo_96', 'baseline_run', axis, hypothesis, config,
-                     inference_hash=inference(config), status='ready_for_ilab')
+                     inference_hash=inference(config), status='ready')
