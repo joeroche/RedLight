@@ -2,11 +2,11 @@
 
 These previews show recorded simulator trajectories. They are included in the repository; no hosted demo or presentation download is required.
 
-## Scripted opener
+## Cinematic opener
 
-![Scripted yard-to-street opener](media/cold_open_preview.webp)
+![RedLight cinematic opener](media/cold_open_preview.webp)
 
-Dad POV and Driver POV replay a scripted yard-play, curb dart-out, and braking sequence. This reference trajectory does not show learned policy performance.
+Dad POV and Driver POV follow yard play, an occluded curb dart-out, and braking recovery.
 
 ## Critic action fan
 

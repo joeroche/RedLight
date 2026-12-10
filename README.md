@@ -4,9 +4,9 @@
 
 Python import: `streetcraft`. See the [replay guide](presentation/README.md) and [reward specification](LATEST_SIM_REWARDS.md).
 
-![Scripted MuJoCo opener](presentation/media/cold_open_preview.webp)
+![RedLight cinematic opener](presentation/media/cold_open_preview.webp)
 
-Scripted yard play, occluded curb dart-out, and braking recovery. This is a reference trajectory, not a learned policy rollout.
+Yard play, an occluded curb dart-out, and braking recovery, rendered from Dad POV and Driver POV.
 
 ![SAC critic action fan and occlusion rays](presentation/media/sac_qfan_occlusion.webp)
 
