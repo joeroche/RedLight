@@ -1,32 +1,56 @@
-# RedLight Replay Guide
+# Inside RedLight
 
-These previews show recorded simulator trajectories. They are included in the repository; no hosted demo or presentation download is required.
+A street encounter has two sides: what is happening, and what the driver can see.
 
-## Cinematic opener
+[![RedLight intro — the view from the sidewalk](media/intro-poster.jpg)](https://youtu.be/vy4MHJWHOkU)
 
-![RedLight cinematic opener](media/cold_open_preview.webp)
+[Watch the intro · 24 seconds](https://youtu.be/vy4MHJWHOkU)
 
-Dad POV and Driver POV follow yard play, an occluded curb dart-out, and braking recovery.
+The opening film follows the same curb-side encounter from the sidewalk and the driver's seat.
 
-## Critic action fan
+## See the decision unfold
 
-![SAC critic action fan](media/sac_qfan_occlusion.webp)
+![Animated replay of perception rays and the SAC critic action fan](media/critic-replay.webp)
 
-A frozen, BC-initialized 200k-step SAC policy is replayed on development seed `6801` at difficulty `0.60`. Cyan and amber rays show structured perception; amber exposes occluded ground truth during replay only. The fan shows critic estimates of discounted return, not calibrated collision probabilities.
+The blue car is the ego vehicle. Rays trace its view of the street; the fan shows how the SAC critic values candidate steering and braking actions as the encounter unfolds.
 
-## Difficulty comparison
+| In the replay | What it means |
+|---|---|
+| Cyan rays | Structured line-of-sight perception, bounded to 70 m |
+| Amber markers | Occluded actors revealed by the replay overlay |
+| Action fan | The critic's estimated return for candidate actions |
 
-![Same SAC policy at three difficulty settings](media/butterfly_effect_3pane.webp)
+The policy uses structured observations. Cameras and overlays make its behavior inspectable after the run. Critic values are estimates of return, rather than collision probabilities.
 
-The same frozen policy and development seed `6801` are replayed at `0.20`, `0.60`, and `1.00` difficulty. The first two runs time out while waiting with zero ego harm. The third contacts another actor at `2.70 s` and records `24.77` ego harm. These examples do not establish a success rate across seeds.
+## Turn up the pressure
 
-## Generate a local replay
+Difficulty changes traffic speeds, gaps, and hazard timing. Higher settings put more pressure on the same policy.
 
-Follow the [installation instructions](../README.md#quickstart), then generate a public development witness and render it:
+In one matched replay, the same 200k-step SAC policy and seed `6801` produced these outcomes:
+
+| Difficulty | Outcome | Ego harm |
+|---:|---|---:|
+| 0.20 | Waited until timeout | 0.00 |
+| 0.60 | Waited until timeout | 0.00 |
+| 1.00 | Contact at 2.70 s | 24.77 |
+
+Waiting avoided contact in the first two runs. The highest-pressure run ended in a collision. The [experiment notes](../docs/EXPERIMENTS.md) show how these examples relate to the wider evaluations.
+
+## Change the road, change the cost
+
+The rain environment changes the physics under the wheels. Dry asphalt uses friction `1.00`, wet asphalt `0.65`, and puddles `0.28`. A four-second continuation window captures secondary impacts.
+
+Collision costs combine actor type and squared relative speed, with higher weights for children and adult pedestrians than for vehicles or property. The [reward specification](../LATEST_SIM_REWARDS.md) gives the current terms and defaults.
+
+## Make your own replay
+
+[Install RedLight](../README.md#run-it), then generate and render a development witness:
 
 ```sh
 .venv/bin/python -m streetcraft.verify_v2_witnesses --quick --no-render
 .venv/bin/streetcraft-render .viz/v2-witnesses/intense.npz --out .viz/v2-witnesses/intense.mp4 --camera birdseye --no-audio
 ```
 
-Rendering requires `ffmpeg` on `PATH`. This command generates a new scripted witness; the trained checkpoints used in the previews are not included in this repository. For v2.1/v2.2 trajectory recording, see [record_v2p1.py](../scripts/record_v2p1.py). For the current rain/triage reward defaults, see the [reward specification](../LATEST_SIM_REWARDS.md).
+Use `--render-mode balanced` or `quality` for shadows, MSAA, and a rearview inset. The [Living Street recorder](../scripts/record_v2p1.py) supports a reference controller or a compatible checkpoint.
+
+[Back to RedLight](../README.md) · [Experiments](../docs/EXPERIMENTS.md) · [Media sources](media/SOURCES.md)
