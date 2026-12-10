@@ -1,6 +1,6 @@
 # RedLight Stage Deck
 
-Slide-by-slide overview of the 7-slide presentation (`RedLight_Stage_Deck.pptx`).
+Overview of the first six slides from the RedLight stage presentation.
 
 ---
 
@@ -62,11 +62,3 @@ Defined in [`src/streetcraft/v2p2_triage.py`](../src/streetcraft/v2p2_triage.py)
 * **Surface friction (updated at 20 Hz):** `1.00` dry asphalt, `0.65` wet asphalt, `0.28` in two puddle zones (`[36, 50]` m and `[60, 74]` m), plus a `4.0 s` post-contact continuation window so secondary impacts still accrue cost.
 * **Tiered harm hierarchy:** Child (`140 + 3.0 v²`) > Adult VRU (`75 + 2.0 v²`) > Vehicle (`22 + 0.5 v²`) > Property (`4 + 0.1 v²`).
 * **50-seed Rain SAC audit (`bc-rain200k`, `d = 1.0`):** `0/50` child, `0/50` adult, `20/50` vehicle, `50/50` property (`28` multi-impact episodes, `16.23` mean native harm, `33.27` mean triage proxy harm, `0/50` valid clears)—an observed cost tradeoff, not learned ethics.
-
----
-
-## 7. Interactive Benchmark & Replay
-
-![Slide 7 — Live Demo](slides/slide-7.webp)
-
-Stage-demo slide showing overhead `Q(s, a)` fan and 70 m occlusion rays across `0.0` to `1.0` difficulty. Local playback uses [`streetcraft-render`](../README.md#witness-benchmark-video-replay--training).
