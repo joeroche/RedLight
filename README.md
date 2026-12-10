@@ -19,6 +19,7 @@ RedLight puts those decisions in a physical simulation. Policies receive a struc
 - **Physics at 500 Hz.** MuJoCo rigid-body dynamics, with rain and puddles changing tire friction.
 - **Perception out to 70 m.** Raycasts stop at solid obstacles. Replay cameras show the scene from the sidewalk, driver's seat, or overhead.
 - **Difficulty from 0 to 1.** A continuous control over traffic speeds, gaps, and hazards in the Living Street environment.
+- **Seeded randomness.** Encounters vary in actor presence, starting positions, speeds, and event timing. The seed fixes the random draws; difficulty scales the pressure. Reuse both to compare policies on the same scene setup.
 - **Learning and inspection.** Behavior cloning, PPO, and SAC with demonstration replay; recorded trajectories reveal perception and the critic's action values.
 
 See the [visual tour](presentation/README.md) for the critic replay and difficulty comparison.
@@ -54,7 +55,7 @@ Actions are `[steering, longitudinal]`. The example applies full braking with ne
 
 The [experiment notes](docs/EXPERIMENTS.md) cover BC, PPO, and SAC results across the scene versions.
 
-## Render, train, or contribute
+## Render and train
 
 Generate a development witness and render an MP4:
 
@@ -71,6 +72,6 @@ Start an online SAC run, or add `--demo-bank` for demonstration replay:
 .venv/bin/streetcraft-train --out-dir runs/local_sac --timesteps 20000 --learning-starts 1000 --seed 0
 ```
 
-Run tests with `.venv/bin/python -m pytest`. Use development seeds for experiments; seeds `9000–9023` are reserved holdouts. See [contributing](CONTRIBUTING.md) for evaluation conventions.
+Run tests with `.venv/bin/python -m pytest`. Use development seeds for experiments; seeds `9000–9023` are reserved holdouts.
 
 [MIT license](LICENSE).
