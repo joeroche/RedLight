@@ -61,6 +61,8 @@ Actions are `[steering, longitudinal]`. The example applies full braking with ne
 
 The [street simulation](src/streetcraft/v2p1_env.py) models traffic and contact. The [perception contract](src/streetcraft/v2p1_contract.py) defines the policy's observations. [SAC training](src/streetcraft/train_v2.py) mixes online experience with demonstrations, and the [replay renderer](src/streetcraft/cinema.py) turns recorded trajectories into multi-camera footage.
 
+I also used Forma to model vehicle and character assets, then exported the meshes into MuJoCo.
+
 See [experiments](docs/EXPERIMENTS.md) for the training comparisons and additional physics experiments.
 
 ## Render and train

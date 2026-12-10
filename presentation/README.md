@@ -52,18 +52,7 @@ Three rays test the center and lateral edges of each actor's hull, out to **70 m
 
 ## Randomness you can replay
 
-Every new seed creates another version of the encounter: which actors appear, where they start, how fast they move, and when they enter the road. Difficulty scales the speed, gap, and timing ranges.
-
-```mermaid
-flowchart LR
-    S[New seed] --> R[Actor presence, positions, intent, timing]
-    D[Difficulty 0–1] --> R
-    R --> E[New street encounter]
-    E --> T[Test on a seed kept out of training]
-    E --> P[Save the seed to replay the same setup]
-```
-
-For evaluation, use a fresh held-out seed each time. Keep the seed and difficulty fixed when comparing policies.
+Each seed changes the actors, positions, speeds, and event timing. Use fresh held-out seeds for evaluation, or keep the seed and difficulty fixed to replay the same setup.
 
 [Seeded sampling](../src/streetcraft/v2_contract.py) · [Actor behavior](../src/streetcraft/actors.py)
 
@@ -86,20 +75,9 @@ The SAC implementation includes twin critics, LayerNorm, stratified replay, and 
 
 [SAC and replay](../src/streetcraft/sac_rlpd.py) · [Training entry point](../src/streetcraft/train_v2.py) · [PPO](../src/streetcraft/train_ppo.py)
 
-## From a rollout to a film
+## Modeling in Forma
 
-The recorder saves physical states and policy outputs to a trajectory archive. The renderer replays those states through driver, sidewalk, overhead, and director cameras, with spatial audio and optional perception and critic overlays.
-
-```mermaid
-flowchart LR
-    R[Closed-loop rollout] --> A[Trajectory archive]
-    A --> C[Replay cameras]
-    A --> O[Perception + critic overlays]
-    C --> V[MP4 + spatial audio]
-    O --> V
-```
-
-[Trajectory recording](../src/streetcraft/trajectory.py) · [Rendering](../src/streetcraft/cinema.py) · [Audio](../src/streetcraft/cinema_audio.py)
+I also used Forma to model vehicle and character assets, then exported the meshes into MuJoCo.
 
 ## Find it in the repo
 
