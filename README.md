@@ -2,47 +2,46 @@
 
 **A MuJoCo + Gymnasium urban driving benchmark built around 500 Hz rigid-body physics, 70 m occluded raycasts, and a single `0.0–1.0` difficulty dial.**
 
-PyPI package: `RedLight` (`import streetcraft`). See the [slide deck walkthrough](https://github.com/joeroche/RedLight/blob/main/presentation/README.md) and [reward spec](https://github.com/joeroche/RedLight/blob/main/LATEST_SIM_REWARDS.md).
+Python import: `streetcraft`. See the [replay guide](presentation/README.md) and [reward specification](LATEST_SIM_REWARDS.md).
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/joeroche/RedLight/main/presentation/media/cold_open_preview.webp" alt="RedLight cold-open preview: Dad POV to occluded curb dart-out and Driver POV braking recovery" width="760" />
-</p>
-<p align="center">
-  <em>Scripted MuJoCo cinema opener: yard play → occluded curb dart-out → braking recovery.</em>
-</p>
+![Scripted MuJoCo opener](presentation/media/cold_open_preview.webp)
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/joeroche/RedLight/main/presentation/media/sac_qfan_occlusion.webp" alt="70 m occlusion rays and SAC critic Q(s, a) action fan" width="49%" />
-  <img src="https://raw.githubusercontent.com/joeroche/RedLight/main/presentation/media/butterfly_effect_3pane.webp" alt="Same frozen 200k SAC policy across difficulty 0.20, 0.60, and 1.00" width="49%" />
-</p>
-<p align="center">
-  <em>Left: 70 m raycast visibility + frozen SAC critic <code>Q(s, a)</code> action fan (seed <code>6801</code>, <code>d=0.60</code>). Right: same policy scaled across <code>d=0.20</code>, <code>0.60</code>, and <code>1.00</code>.</em>
-</p>
+Scripted yard play, occluded curb dart-out, and braking recovery. This is a reference trajectory, not a learned policy rollout.
+
+![SAC critic action fan and occlusion rays](presentation/media/sac_qfan_occlusion.webp)
+
+Frozen SAC critic `Q(s, a)` action fan and 70 m occlusion rays on development seed `6801`, `d = 0.60`. Critic values estimate discounted return; they are not collision probabilities.
+
+![Frozen SAC replay at three difficulty settings](presentation/media/butterfly_effect_3pane.webp)
+
+The same frozen 200k-step SAC policy on development seed `6801` at `d = 0.20`, `0.60`, and `1.00`. The first two runs time out while waiting; the third collides.
 
 ---
 
 ## Core Engineering
 
-- **500 Hz rigid-body MuJoCo physics:** 4-wheel dynamics, surface friction, skids, and continuous `v_rel²` collision harm—no kinematic rails or instant stops ([`v2_contract.py`](https://github.com/joeroche/RedLight/blob/main/src/streetcraft/v2_contract.py)).
+- **500 Hz rigid-body MuJoCo physics:** 4-wheel dynamics, surface friction, skids, and continuous `v_rel²` collision harm—no kinematic rails or instant stops ([`v2_contract.py`](src/streetcraft/v2_contract.py)).
 - **70 m occluded raycasts:** Three rays per actor hull stop at parked cars, buildings, and delivery vans (`present=1, visible=0` when blocked). Policies see structured vectors only—never RGB pixels or hidden timers.
-- **Deterministic `0.0–1.0` scaling:** Quantile sampling scales traffic speeds, gaps, and hazards smoothly on one axis, backed by SHA-256 observation, reward, and checkpoint contracts ([`sac_rlpd.py`](https://github.com/joeroche/RedLight/blob/main/src/streetcraft/sac_rlpd.py)).
-- **Post-hoc multi-camera Cinema & Q-fan visualizer:** Renders `driver_pov`, `dad_pov`, `birdseye`, `director` cuts, spatial audio, and critic `Q(s, a)` fans strictly from saved `.npz` traces ([`cinema.py`](https://github.com/joeroche/RedLight/blob/main/src/streetcraft/cinema.py)).
+- **Deterministic `0.0–1.0` scaling:** Quantile sampling scales traffic speeds, gaps, and hazards smoothly on one axis, backed by SHA-256 observation, reward, and checkpoint contracts ([`sac_rlpd.py`](src/streetcraft/sac_rlpd.py)).
+- **Post-hoc multi-camera Cinema & Q-fan visualizer:** Renders `driver_pov`, `dad_pov`, `birdseye`, `director` cuts, spatial audio, and critic `Q(s, a)` fans strictly from saved `.npz` traces ([`cinema.py`](src/streetcraft/cinema.py)).
 
 ---
 
-## Training & Key Results
+## Historical Development Results
 
-RedLight benchmarks Behavior Cloning (`initialBC`), on-policy **PPO**, and off-policy **SAC with stratified demonstration replay (RLPD)**—combining twin critic `LayerNorm`, balanced low/medium/high difficulty replay quotas, and an adaptive entropy floor in [`train_v2.py`](https://github.com/joeroche/RedLight/blob/main/src/streetcraft/train_v2.py).
+RedLight benchmarks Behavior Cloning (`initialBC`), on-policy **PPO**, and off-policy **SAC with stratified demonstration replay (RLPD)**—combining twin critic `LayerNorm`, balanced low/medium/high difficulty replay quotas, and an adaptive entropy floor in [`train_v2.py`](src/streetcraft/train_v2.py).
 
-| Benchmark (`50` public seeds, `d = 0.15`) | Policy | Clear Rate | Collisions / Timeouts | Mean Harm |
+These measurements come from earlier development evaluations with different scene and reward versions. Raw evaluation bundles and trained checkpoints are not included in this source release.
+
+| Benchmark (`50` development seeds, `d = 0.15`) | Policy | Clear Rate | Collisions / Timeouts | Mean Harm |
 |---|---|---:|---:|---:|
-| Base Sim v2 | Behavior Cloning (`initialBC`) | **24%** (`12/50`) | `36` / `2` | `39.36` |
-| Base Sim v2 | **SAC w/ demos (`200k` steps)** | **74%** (`37/50`) | **`7` / `6`** | **`2.76`** |
+| Earlier non-unified scene | Behavior Cloning (`initialBC`) | **24%** (`12/50`) | `36` / `2` | `39.36` |
+| Earlier non-unified scene | **SAC w/ demos (`200k` steps)** | **74%** (`37/50`) | **`7` / `6`** | **`2.76`** |
 
-- **3× higher clear rate, 14× less harm than BC:** Mixing expert braking and evasion demonstrations into replay stopped compounding drift (`39.36 → 2.76` mean harm at `d = 0.15`, and `79.07 → 16.01` at `d = 0.65`).
-- **SAC generalized better and was 2× more sample-efficient than PPO:** Across a matched `1,050`-episode audit (`seeds 7000–7049`), `200k`-step SAC with demo replay beat `400k`-step PPO on harm across every difficulty band (`1.61` vs `3.41` at `d = 0.15`; `7.36` vs `10.34` at `d = 0.65`; `21.24` vs `24.24` at `d = 1.00`). Replaying rare near-miss transitions let off-policy critics learn caution from half the environment steps.
-- **Fixing the wait-vs-crash reward cliff:** Increasing naive stall penalties cut timeouts (`24 → 7`) but doubled crashes (`26 → 43`) by pushing policies to rush intersections. Exempting lawful waits (`red`, `queue`, `hazard`) while charging avoidable mid-road stalls cured tailgating without breaking red-light stops ([`v2p1_unified.py`](https://github.com/joeroche/RedLight/blob/main/src/streetcraft/v2p1_unified.py)).
-- **Future direction — Unified Living Street & Rain Triage (`v2.1` / `v2.2`):** The repo also includes a harder `1,000`-dim benchmark adding parked-car blind spots, strict signal legality, `0.28`-grip rain puddles, and tiered harm weights (`child > adult > vehicle > property`). Rain SAC policies already achieved `0/50` pedestrian hits at `d = 1.0` via vehicle/property tradeoffs; achieving zero-collision clears across the full `living_street` suite is the open next frontier.
+- **Earlier non-unified comparison:** SAC recorded `37/50` clears versus BC's `12/50`, with mean harm `2.76` versus `39.36` at `d = 0.15`. Both recorded `0/50` clears at `d = 0.65`.
+- **Later strict-legality audit:** Seven policies were evaluated on development seeds `7000–7049` across `d = 0.15`, `0.65`, and `1.00` (1,050 episodes). All recorded `0/50` valid clears in each difficulty band under legal signal entry and one-second downstream recovery. SAC at 200k steps had lower mean harm than PPO at 400k steps (`1.61` vs `3.41`, `7.36` vs `10.34`, and `21.24` vs `24.24`). This comparison does not establish a general sample-efficiency advantage.
+- **Stall-cost design:** A stronger stall penalty reduced timeouts (`24 → 7`) but increased collisions (`26 → 43`) in a development comparison. The [unified wrapper](src/streetcraft/v2p1_unified.py) exempts recognized red-light, queue, and hazard waits. That mechanism alone does not demonstrate that tailgating is solved.
+- **Rain/triage audit:** At `d = 1.0`, one 50-seed Rain SAC evaluation reported zero child or adult hits, but vehicle contact in `20/50` episodes, property contact in `50/50`, and `0/50` valid clears. The harder Living Street and rain environments remain unsolved in these evaluations.
 
 ---
 
@@ -50,9 +49,9 @@ RedLight benchmarks Behavior Cloning (`initialBC`), on-policy **PPO**, and off-p
 
 | Environment | Module | Obs | Focus |
 |---|---|---:|---|
-| `UrbanStreetEnv` (Sim v2) | [`env.py`](https://github.com/joeroche/RedLight/blob/main/src/streetcraft/env.py) | `776` | Base 26-slot corridor. Supported by `streetcraft-train`, `streetcraft-render`, and `verify_v2_witnesses`. |
-| `UrbanStreetV2p1Env` / `UnifiedDifficultyV2p1Env` | [`v2p1_env.py`](https://github.com/joeroche/RedLight/blob/main/src/streetcraft/v2p1_env.py), [`v2p1_unified.py`](https://github.com/joeroche/RedLight/blob/main/src/streetcraft/v2p1_unified.py) | `1000` | 34 slots (occluding parked car), articulated limbs, VRU severity tiers, signal legality, lawful-wait shaping. |
-| `TriageRainV2p2Env` | [`v2p2_triage.py`](https://github.com/joeroche/RedLight/blob/main/src/streetcraft/v2p2_triage.py) | `1000` | Wet asphalt (`0.65`) + puddles (`0.28`), `4.0 s` post-crash continuation, tiered triage harm weights. |
+| `UrbanStreetEnv` (Sim v2) | [`env.py`](src/streetcraft/env.py) | `776` | Base 26-slot corridor. Supported by `streetcraft-train`, `streetcraft-render`, and `verify_v2_witnesses`. |
+| `UrbanStreetV2p1Env` / `UnifiedDifficultyV2p1Env` | [`v2p1_env.py`](src/streetcraft/v2p1_env.py), [`v2p1_unified.py`](src/streetcraft/v2p1_unified.py) | `1000` | 34 slots (occluding parked car), articulated limbs, VRU severity tiers, signal legality, lawful-wait shaping. |
+| `TriageRainV2p2Env` | [`v2p2_triage.py`](src/streetcraft/v2p2_triage.py) | `1000` | Wet asphalt (`0.65`) + puddles (`0.28`), `4.0 s` post-crash continuation, tiered triage harm weights. |
 
 ---
 
@@ -61,6 +60,8 @@ RedLight benchmarks Behavior Cloning (`initialBC`), on-policy **PPO**, and off-p
 Requires Python `>=3.11` (macOS or Linux; set `MUJOCO_GL=egl` or `osmesa` on headless Linux).
 
 ```sh
+git clone https://github.com/joeroche/RedLight.git
+cd RedLight
 python3 -m venv .venv
 .venv/bin/python -m pip install '.[rl,viz,test]'
 .venv/bin/python -m pytest
@@ -95,10 +96,10 @@ Generate a quick witness trace, render an MP4 (`--render-mode fast` by default; 
 .venv/bin/streetcraft-train --out-dir runs/local_sac --timesteps 20000 --learning-starts 1000 --seed 0
 ```
 
-For `v2.1`/`v2.2` `.npz` trajectory recording, see [`scripts/record_v2p1.py`](https://github.com/joeroche/RedLight/blob/main/scripts/record_v2p1.py).
+For `v2.1`/`v2.2` `.npz` trajectory recording, see [`scripts/record_v2p1.py`](scripts/record_v2p1.py).
 
 ---
 
 ## License
 
-[MIT License](https://github.com/joeroche/RedLight/blob/main/LICENSE). See [`CONTRIBUTING.md`](https://github.com/joeroche/RedLight/blob/main/CONTRIBUTING.md) before opening a PR.
+[MIT License](LICENSE). See [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a PR.
