@@ -1,10 +1,10 @@
 # Experiments
 
-RedLight's development runs compare behavior cloning (BC), PPO, and SAC with demonstration replay. Scene and reward versions matter: the early corridor results and the later strict Living Street audit use different completion criteria.
+RedLight's development runs compare behavior cloning (BC), PPO, and SAC with demonstration replay. Scene and reward versions matter: the early corridor results and the later strict street audit use different completion criteria.
 
 ## Learning from demonstrations
 
-An earlier non-unified, 50-seed evaluation at difficulty `0.15` compared the initial BC policy with SAC after 200k steps:
+An earlier 50-seed corridor evaluation at difficulty `0.15` compared the initial BC policy with SAC after 200k steps:
 
 | Policy | Clears | Collisions | Timeouts | Mean harm |
 |---|---:|---:|---:|---:|
@@ -13,7 +13,7 @@ An earlier non-unified, 50-seed evaluation at difficulty `0.15` compared the ini
 
 At difficulty `0.65`, both policies recorded `0/50` clears. Mean harm was `79.07` for BC and `16.01` for SAC.
 
-## The harder Living Street audit
+## The harder street audit
 
 Seven policies were evaluated on development seeds `7000–7049` at difficulties `0.15`, `0.65`, and `1.00`: 1,050 episodes in total. A valid clear required legal signal entry and one second of stable downstream recovery. All seven policies recorded `0/50` valid clears in each difficulty band.
 
@@ -27,13 +27,26 @@ SAC at 200k steps produced less mean harm than PPO at 400k steps in this compari
 
 ## Waiting has a cost
 
-A stronger stall penalty reduced timeouts from `24` to `7`, while collisions rose from `26` to `43` in a development comparison at difficulty `0.65`. The unified wrapper now exempts recognized red-light, queue, and hazard waits while charging for avoidable open-road stalls.
+A stronger stall penalty reduced timeouts from `24` to `7`, while collisions rose from `26` to `43` in a development comparison at difficulty `0.65`. The street wrapper now exempts recognized red-light, queue, and hazard waits while charging for avoidable open-road stalls.
 
-The current rain wrapper charges `1.50/s` for avoidable open-road stalls. See the [reward specification](../LATEST_SIM_REWARDS.md) for the complete defaults.
+See the [reward specification](../LATEST_SIM_REWARDS.md) for the street environment defaults.
 
-## Rain and secondary impacts
+## Wet-road experiment
 
-A 50-seed Rain SAC audit at difficulty `1.00` recorded:
+This experiment adds wet asphalt and two puddle zones. Friction changes from `1.00` on dry asphalt to `0.65` on wet asphalt and `0.28` inside puddles. A four-second continuation after contact captures secondary impacts.
+
+The experiment also tests different impact weights and a `1.50/s` avoidable-stall cost:
+
+| Actor | Collision cost at relative speed v |
+|---|---|
+| Child | 140 + 3.0 v² |
+| Adult pedestrian or cyclist | 75 + 2.0 v² |
+| Vehicle | 22 + 0.5 v² |
+| Property | 4 + 0.1 v² |
+
+Implementation: [experimental environment](../src/streetcraft/v2p2_triage.py).
+
+A 50-seed SAC evaluation of this experiment at difficulty `1.00` recorded:
 
 | Measure | Result |
 |---|---:|

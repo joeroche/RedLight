@@ -19,3 +19,5 @@ MUJOCO_LOG.TXT
 /AGENTS.md
 /PROMPTING.md
 /.vscode/
+
+/.artifacts/

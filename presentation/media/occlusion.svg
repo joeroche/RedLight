@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="698.4pt" height="250.56pt" viewBox="0 0 698.4 250.56" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-12-09T22:45:45.995477</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.9.4, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 250.56
+L 698.4 250.56
+L 698.4 0
+L 0 0
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 25.56 208.44
+L 672.84 208.44
+L 672.84 53.208
+L 25.56 53.208
+z
+" clip-path="url(#p86ff7c72c6)" style="fill: #f1f4f7; stroke: #f1f4f7; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 70.2 183.492
+L 153.9 183.492
+Q 156.69 183.492 156.69 180.72
+L 156.69 144.684
+Q 156.69 141.912 153.9 141.912
+L 70.2 141.912
+Q 67.41 141.912 67.41 144.684
+L 67.41 180.72
+Q 67.41 183.492 70.2 183.492
+z
+" clip-path="url(#p86ff7c72c6)" style="fill: #1e5dcd"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 310.14 114.192
+L 399.42 114.192
+Q 402.21 114.192 402.21 111.42
+L 402.21 75.384
+Q 402.21 72.612 399.42 72.612
+L 310.14 72.612
+Q 307.35 72.612 307.35 75.384
+L 307.35 111.42
+Q 307.35 114.192 310.14 114.192
+z
+" clip-path="url(#p86ff7c72c6)" style="fill: #687381"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 477.54 63.1872
+C 479.463783 63.1872 481.309032 62.427804 482.669353 61.07626
+C 484.029673 59.724716 484.794 57.891372 484.794 55.98
+C 484.794 54.068628 484.029673 52.235284 482.669353 50.88374
+C 481.309032 49.532196 479.463783 48.7728 477.54 48.7728
+C 475.616217 48.7728 473.770968 49.532196 472.410647 50.88374
+C 471.050327 52.235284 470.286 54.068628 470.286 55.98
+C 470.286 57.891372 471.050327 59.724716 472.410647 61.07626
+C 473.770968 62.427804 475.616217 63.1872 477.54 63.1872
+z
+" clip-path="url(#p86ff7c72c6)" style="fill: #c93434; stroke: #c93434; stroke-linejoin: miter"/>
+   </g>
+   <g id="line2d_1">
+    <path d="M 36.72 136.368
+L 661.68 136.368
+" clip-path="url(#p86ff7c72c6)" style="fill: none; stroke-dasharray: 20,16; stroke-dashoffset: 0; stroke: #c9d0d8; stroke-width: 2"/>
+   </g>
+   <g id="line2d_2">
+    <path d="M 148.32 153
+L 310.14 111.42
+" clip-path="url(#p86ff7c72c6)" style="fill: none; stroke: #1e5dcd; stroke-width: 1.5; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_3">
+    <path d="M 148.32 153
+L 343.62 111.42
+" clip-path="url(#p86ff7c72c6)" style="fill: none; stroke: #1e5dcd; stroke-width: 1.5; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_4">
+    <path d="M 148.32 153
+L 382.68 111.42
+" clip-path="url(#p86ff7c72c6)" style="fill: none; stroke: #1e5dcd; stroke-width: 1.5; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_5">
+    <path d="M 382.68 111.42
+L 477.54 55.98
+" clip-path="url(#p86ff7c72c6)" style="fill: none; stroke-dasharray: 5.55,2.4; stroke-dashoffset: 0; stroke: #c93434; stroke-width: 1.5"/>
+   </g>
+   <g id="text_1">
+    <text style="fill: #1e5dcd; font: 13px 'Avenir Next', 'Helvetica', 'DejaVu Sans', sans-serif; text-anchor: middle" x="112.05" y="194.58" transform="rotate(-0 112.05 194.58)">Ego car</text>
+   </g>
+   <g id="text_2">
+    <text style="fill: #687381; font: 13px 'Avenir Next', 'Helvetica', 'DejaVu Sans', sans-serif; text-anchor: middle" x="354.78" y="63.1872" transform="rotate(-0 354.78 63.1872)">Parked car</text>
+   </g>
+   <g id="text_3">
+    <text style="fill: #c93434; font: 13px 'Avenir Next', 'Helvetica', 'DejaVu Sans', sans-serif; text-anchor: middle" x="558.45" y="55.98" transform="rotate(-0 558.45 55.98)">Hidden pedestrian</text>
+   </g>
+   <g id="text_4">
+    <text style="fill: #18232f; font: 15px 'Avenir Next', 'Helvetica', 'DejaVu Sans', sans-serif" transform="translate(415.814766 161.7495)">Rays stop at the obstacle.</text>
+    <text style="fill: #18232f; font: 15px 'Avenir Next', 'Helvetica', 'DejaVu Sans', sans-serif" transform="translate(383.113594 183.492)">The policy gets an occlusion mask.</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p86ff7c72c6">
+   <rect x="14.4" y="14.4" width="669.6" height="221.76"/>
+  </clipPath>
+ </defs>
+</svg>

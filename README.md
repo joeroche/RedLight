@@ -1,8 +1,6 @@
 # RedLight
 
-### Driving decisions under uncertainty.
-
-A MuJoCo + Gymnasium benchmark for urban driving: occluded pedestrians, crossing traffic, wet roads, and the cost of getting a decision wrong.
+A MuJoCo + Gymnasium benchmark for learning to drive through traffic, blind corners, and sudden crossings.
 
 [![RedLight intro — a curb-side encounter from the sidewalk and the driver's seat](presentation/media/intro-poster.jpg)](https://youtu.be/vy4MHJWHOkU)
 
@@ -10,19 +8,33 @@ A MuJoCo + Gymnasium benchmark for urban driving: occluded pedestrians, crossing
 
 [Visual tour](presentation/README.md) · [Experiments](docs/EXPERIMENTS.md) · [Reward design](LATEST_SIM_REWARDS.md)
 
+## Recorded work
+
+| Training steps | Training runs | Summed training runtime | Evaluation episodes |
+|---:|---:|---:|---:|
+| **6.05M+** | **18** | **17.1 hours** | **1,050** |
+
+Counts from archived experiments; runtime covers seven timed runs. [How these are counted](docs/TRAINING.md).
+
 ## The street is only partly visible
 
 Parked cars hide pedestrians. Traffic closes the gap behind you. Braking buys time, but waiting forever does not clear the street.
 
 RedLight puts those decisions in a physical simulation. Policies receive a structured, ego-centric view of the scene and control steering and acceleration. The simulator handles tire grip, skids, contact, and collision harm.
 
-- **Physics at 500 Hz.** MuJoCo rigid-body dynamics, with rain and puddles changing tire friction.
+- **Physics at 500 Hz.** MuJoCo rigid-body dynamics, tire grip, skids, and multi-actor collisions.
 - **Perception out to 70 m.** Raycasts stop at solid obstacles. Replay cameras show the scene from the sidewalk, driver's seat, or overhead.
-- **Difficulty from 0 to 1.** A continuous control over traffic speeds, gaps, and hazards in the Living Street environment.
-- **Seeded randomness.** Encounters vary in actor presence, starting positions, speeds, and event timing. The seed fixes the random draws; difficulty scales the pressure. Reuse both to compare policies on the same scene setup.
+- **Difficulty from 0 to 1.** Continuous control over traffic speeds, gaps, and hazards.
+- **Seeded randomness.** Every new seed creates another version of the encounter: different actors, starting positions, speeds, and event timing.
 - **Learning and inspection.** Behavior cloning, PPO, and SAC with demonstration replay; recorded trajectories reveal perception and the critic's action values.
 
-See the [visual tour](presentation/README.md) for the critic replay and difficulty comparison.
+For evaluation, use a fresh held-out seed each time to test an encounter the policy did not train on. Save the seed and difficulty to replay the same setup.
+
+The [visual tour](presentation/README.md) walks through driving footage, training timelapses, results, and the code behind them.
+
+## Beyond imitation
+
+SAC goes beyond imitation. In a 50-seed evaluation, it cleared **74%** of encounters versus **24%** for its behavior-cloned starting policy, with **93% lower mean harm**. Fresh held-out seeds test it on new encounters instead of replaying the training runs. [See the comparison](docs/EXPERIMENTS.md#learning-from-demonstrations).
 
 ## Run it
 
@@ -45,15 +57,11 @@ with UrbanStreetEnv() as env:
 
 Actions are `[steering, longitudinal]`. The example applies full braking with neutral steering.
 
-## Choose an environment
+## Under the hood
 
-| Environment | What it adds | Observation size |
-|---|---|---:|
-| [`UrbanStreetEnv`](src/streetcraft/env.py) | Base urban corridor | 776 |
-| [`UnifiedDifficultyV2p1Env`](src/streetcraft/v2p1_unified.py) | Living Street, parked-car occlusions, signal legality, lawful waiting | 1,000 |
-| [`TriageRainV2p2Env`](src/streetcraft/v2p2_triage.py) | Wet asphalt, puddles, harm priorities, secondary impacts | 1,000 |
+The [street simulation](src/streetcraft/v2p1_env.py) models traffic and contact. The [perception contract](src/streetcraft/v2p1_contract.py) defines the policy's observations. [SAC training](src/streetcraft/train_v2.py) mixes online experience with demonstrations, and the [replay renderer](src/streetcraft/cinema.py) turns recorded trajectories into multi-camera footage.
 
-The [experiment notes](docs/EXPERIMENTS.md) cover BC, PPO, and SAC results across the scene versions.
+See [experiments](docs/EXPERIMENTS.md) for the training comparisons and additional physics experiments.
 
 ## Render and train
 
@@ -64,7 +72,7 @@ Generate a development witness and render an MP4:
 .venv/bin/streetcraft-render .viz/v2-witnesses/intense.npz --out .viz/v2-witnesses/intense.mp4 --camera birdseye --no-audio
 ```
 
-Rendering needs `ffmpeg` on `PATH`. On headless Linux, set `MUJOCO_GL=egl` or `osmesa`. See [record_v2p1.py](scripts/record_v2p1.py) for Living Street trajectory recording.
+Rendering needs `ffmpeg` on `PATH`. On headless Linux, set `MUJOCO_GL=egl` or `osmesa`. See [trajectory recorder](scripts/record_v2p1.py) for street trajectory recording.
 
 Start an online SAC run, or add `--demo-bank` for demonstration replay:
 

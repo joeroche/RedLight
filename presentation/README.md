@@ -1,56 +1,117 @@
 # Inside RedLight
 
-A street encounter has two sides: what is happening, and what the driver can see.
+Driving footage, training progress, and the system behind it.
 
-[![RedLight intro — the view from the sidewalk](media/intro-poster.jpg)](https://youtu.be/vy4MHJWHOkU)
+[![Watch the RedLight intro](media/intro-poster.jpg)](https://youtu.be/vy4MHJWHOkU)
 
 [Watch the intro · 24 seconds](https://youtu.be/vy4MHJWHOkU)
 
-The opening film follows the same curb-side encounter from the sidewalk and the driver's seat.
+## Through an occluded street
 
-## See the decision unfold
+![SAC driving through the street and across the junction](media/street-drive.webp)
 
-![Animated replay of perception rays and the SAC critic action fan](media/critic-replay.webp)
+The blue car drives past parked cars, crosses the junction, and continues down the street. This recording uses a 50k-step SAC checkpoint on seed `6001`.
 
-The blue car is the ego vehicle. Rays trace its view of the street; the fan shows how the SAC critic values candidate steering and braking actions as the encounter unfolds.
+## Training over time
 
-| In the replay | What it means |
-|---|---|
-| Cyan rays | Structured line-of-sight perception, bounded to 70 m |
-| Amber markers | Occluded actors revealed by the replay overlay |
-| Action fan | The critic's estimated return for candidate actions |
+![PPO and SAC training timelapses extracted from the slideshow](media/training-timelapse.webp)
 
-The policy uses structured observations. Cameras and overlays make its behavior inspectable after the run. Critic values are estimates of return, rather than collision probabilities.
+**PPO on the left, SAC on the right.** These are the training timelapses from the slideshow, played at 3× speed. The overlays show the checkpoint's training step as the videos advance: PPO from 250k to 1.75 million, SAC from 250k to 600k.
 
-## Turn up the pressure
+## The training runs
 
-Difficulty changes traffic speeds, gaps, and hazard timing. Higher settings put more pressure on the same policy.
+| Training steps | Training runs | Summed training runtime | Evaluation episodes |
+|---:|---:|---:|---:|
+| **6.05M+** | **18** | **17.1 hours** | **1,050** |
 
-In one matched replay, the same 200k-step SAC policy and seed `6801` produced these outcomes:
+Counts from archived experiments; runtime covers seven timed runs. [How these are counted](../docs/TRAINING.md).
 
-| Difficulty | Outcome | Ego harm |
-|---:|---|---:|
-| 0.20 | Waited until timeout | 0.00 |
-| 0.60 | Waited until timeout | 0.00 |
-| 1.00 | Contact at 2.70 s | 24.77 |
+## What learning changed
 
-Waiting avoided contact in the first two runs. The highest-pressure run ended in a collision. The [experiment notes](../docs/EXPERIMENTS.md) show how these examples relate to the wider evaluations.
+![Clear rate and collision harm for BC and SAC](media/learning-results.svg)
 
-## Change the road, change the cost
+In an earlier 50-seed comparison at difficulty `0.15`, SAC reached **37 clears versus 12** for the initial behavior-cloned policy. Mean harm fell from **39.36 to 2.76**: **93% lower harm**, with just over **3× as many clears**. SAC learns beyond its behavior-cloned starting point. [Full experiment results](../docs/EXPERIMENTS.md).
 
-The rain environment changes the physics under the wheels. Dry asphalt uses friction `1.00`, wet asphalt `0.65`, and puddles `0.28`. A four-second continuation window captures secondary impacts.
+## The control loop
 
-Collision costs combine actor type and squared relative speed, with higher weights for children and adult pedestrians than for vehicles or property. The [reward specification](../LATEST_SIM_REWARDS.md) gives the current terms and defaults.
+![Street, perception, policy, and physical simulation in a feedback loop](media/control-loop.svg)
 
-## Make your own replay
+MuJoCo advances the physical scene at **500 Hz**. The observation builder turns that scene into a bounded, ego-centric description. The policy chooses steering and acceleration; tire forces, inertia, and contact determine what happens next.
 
-[Install RedLight](../README.md#run-it), then generate and render a development witness:
+The street environment represents **34 actor slots** in **1,000 observation values**, stacking two frames. Positions, velocities, heading, dimensions, visibility, and actor type give the policy a compact view of the traffic around it.
 
-```sh
-.venv/bin/python -m streetcraft.verify_v2_witnesses --quick --no-render
-.venv/bin/streetcraft-render .viz/v2-witnesses/intense.npz --out .viz/v2-witnesses/intense.mp4 --camera birdseye --no-audio
+[Physics](../src/streetcraft/v2p1_scene.py) · [Observations](../src/streetcraft/v2p1_contract.py) · [Environment](../src/streetcraft/v2p1_env.py)
+
+## A hidden actor stays hidden
+
+![Visibility rays stop at a parked car before reaching an occluded pedestrian](media/occlusion.svg)
+
+Three rays test the center and lateral edges of each actor's hull, out to **70 m**. Parked cars and buildings block those rays. The policy receives structured observations with a visibility mask; the replay camera can show the whole scene.
+
+[Raycasts and visibility](../src/streetcraft/v2p1_env.py)
+
+## Randomness you can replay
+
+Every new seed creates another version of the encounter: which actors appear, where they start, how fast they move, and when they enter the road. Difficulty scales the speed, gap, and timing ranges.
+
+```mermaid
+flowchart LR
+    S[New seed] --> R[Actor presence, positions, intent, timing]
+    D[Difficulty 0–1] --> R
+    R --> E[New street encounter]
+    E --> T[Test on a seed kept out of training]
+    E --> P[Save the seed to replay the same setup]
 ```
 
-Use `--render-mode balanced` or `quality` for shadows, MSAA, and a rearview inset. The [Living Street recorder](../scripts/record_v2p1.py) supports a reference controller or a compatible checkpoint.
+For evaluation, use a fresh held-out seed each time. Keep the seed and difficulty fixed when comparing policies.
 
-[Back to RedLight](../README.md) · [Experiments](../docs/EXPERIMENTS.md) · [Media sources](media/SOURCES.md)
+[Seeded sampling](../src/streetcraft/v2_contract.py) · [Actor behavior](../src/streetcraft/actors.py)
+
+## How the policies learn
+
+Behavior cloning gives the policy a starting point from demonstrations. PPO learns from fresh on-policy rollouts. SAC mixes collected experience with demonstrations in its replay buffer, so rare braking and evasive examples can be revisited during training.
+
+```mermaid
+flowchart LR
+    D[Demonstrations] --> BC[Behavior cloning]
+    BC --> A[Initial actor]
+    R[Environment rollouts] --> PPO[PPO: fresh rollouts]
+    A --> SAC[SAC: online + demonstration replay]
+    PPO --> C[Checkpoint]
+    SAC --> C
+    C --> E[Evaluation on held-out seeds]
+```
+
+The SAC implementation includes twin critics, LayerNorm, stratified replay, and an adaptive entropy floor. Observation schemas, reward settings, and source checksums bind checkpoints to the simulator they were trained against.
+
+[SAC and replay](../src/streetcraft/sac_rlpd.py) · [Training entry point](../src/streetcraft/train_v2.py) · [PPO](../src/streetcraft/train_ppo.py)
+
+## From a rollout to a film
+
+The recorder saves physical states and policy outputs to a trajectory archive. The renderer replays those states through driver, sidewalk, overhead, and director cameras, with spatial audio and optional perception and critic overlays.
+
+```mermaid
+flowchart LR
+    R[Closed-loop rollout] --> A[Trajectory archive]
+    A --> C[Replay cameras]
+    A --> O[Perception + critic overlays]
+    C --> V[MP4 + spatial audio]
+    O --> V
+```
+
+[Trajectory recording](../src/streetcraft/trajectory.py) · [Rendering](../src/streetcraft/cinema.py) · [Audio](../src/streetcraft/cinema_audio.py)
+
+## Find it in the repo
+
+| Start here | What it owns |
+|---|---|
+| [Environment](../src/streetcraft/v2p1_env.py) | Reset, step, observations, reward, and contact accounting |
+| [Scene](../src/streetcraft/v2p1_scene.py) and [actors](../src/streetcraft/actors.py) | Street geometry, vehicles, pedestrians, signals, and seeded behavior |
+| [Observation contract](../src/streetcraft/v2p1_contract.py) | Feature definitions, actor slots, and compatibility hashes |
+| [Training](../src/streetcraft/train_v2.py) and [SAC](../src/streetcraft/sac_rlpd.py) | Demonstrations, replay, optimization, checkpoints, and evaluation |
+| [Cinema](../src/streetcraft/cinema.py) | Cameras, meshes, overlays, audio, and video export |
+| [Tests](../tests) | Physics, observation, learning, legality, and replay checks |
+
+Additional experiments, including wet-road friction and secondary impacts, live in the [experiment notes](../docs/EXPERIMENTS.md).
+
+[Run RedLight](../README.md#run-it) · [Reward design](../LATEST_SIM_REWARDS.md) · [Media and evidence](media/SOURCES.md)

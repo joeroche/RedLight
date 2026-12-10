@@ -1,0 +1,182 @@
+{
+  "scope": "Verified subset of archived development runs, including smoke runs; historical simulator and reward versions",
+  "environment_steps": 6050000,
+  "training_runs": 18,
+  "summed_training_process_seconds": 61655.677907561185,
+  "summed_training_process_hours": 17.126577196544773,
+  "timing_run_count": 7,
+  "development_evaluation_episodes": 1050,
+  "runs": [
+    {
+      "run": "sac_smoke_v1",
+      "environment_steps": 50000,
+      "source": "checkpoints/sac_smoke_v1/step_50000/metadata.json",
+      "source_sha256": "423c76882be267f888190011f7976b18c260626d03c1ea26bf2cb248d3f6cdbb",
+      "counting": "Maximum cumulative checkpoint step; resumes counted once"
+    },
+    {
+      "run": "sac_smoke_v2",
+      "environment_steps": 200000,
+      "source": "checkpoints/sac_smoke_v2/step_200000/metadata.json",
+      "source_sha256": "82f2b953cad060113dcca4d6aecd3194854997af0a5fc02e65f2f2c18bad3821",
+      "counting": "Maximum cumulative checkpoint step; resumes counted once"
+    },
+    {
+      "run": "sac_smoke_v4",
+      "environment_steps": 300000,
+      "source": "checkpoints/sac_smoke_v4/step_300000/metadata.json",
+      "source_sha256": "8cd2548c41badb5af9ec45d3d1b13f60ece50039f75abeec76fffb5dd1a560ce",
+      "counting": "Maximum cumulative checkpoint step; resumes counted once"
+    },
+    {
+      "run": "sac_smoke_v7",
+      "environment_steps": 300000,
+      "source": "checkpoints/sac_smoke_v7/step_300000/metadata.json",
+      "source_sha256": "9d1aad309b124a00f355f8c249057b410e6c7921ab2d98cdc45f695f26b517e8",
+      "counting": "Maximum cumulative checkpoint step; resumes counted once"
+    },
+    {
+      "run": "sac_smoke_v8",
+      "environment_steps": 200000,
+      "source": "checkpoints/sac_smoke_v8/step_200000/metadata.json",
+      "source_sha256": "9bb427712260ca13ee10c62579a96b691a91a71141cae2a4ab6c1efd02afa002",
+      "counting": "Maximum cumulative checkpoint step; resumes counted once"
+    },
+    {
+      "run": "p5-g9995-lane30",
+      "environment_steps": 750000,
+      "source": "checkpoints/pass5-725117e/arms/p5-g9995-lane30/step_750000/metadata.json",
+      "source_sha256": "2e794a7759d4a02a46f9547789ff6da405b8e525418ef0ffba76538b868938a1"
+    },
+    {
+      "run": "p5-g9995-replay",
+      "environment_steps": 750000,
+      "source": "checkpoints/pass5-725117e/arms/p5-g9995-replay/step_750000/metadata.json",
+      "source_sha256": "e3b4a657e3191b7cf2feba1aa4559988903119026460348bec7f842377bdfe79"
+    },
+    {
+      "run": "p5-g999-bc",
+      "environment_steps": 750000,
+      "source": "checkpoints/pass5-725117e/arms/p5-g999-bc/step_750000/metadata.json",
+      "source_sha256": "652d9dc9ca2b01c36007f50a78a1a5cf2882ac2ad6f226282310020b4e5ee85e"
+    },
+    {
+      "run": "p5-g9995-bc",
+      "environment_steps": 750000,
+      "source": "checkpoints/pass5-725117e/arms/p5-g9995-bc/step_750000/metadata.json",
+      "source_sha256": "fec02252f2e39145fb8116ac6b37ea1b2a88b4775554880e9b9349384dd26d81"
+    },
+    {
+      "run": "ppo400k",
+      "environment_steps": 400000,
+      "checkpoint_sha256": "c73048ec8454afe8cf3be06ddf785c29c35ce94cea852e22445b7701cd4b3159",
+      "source": "seven-policy-development-audit/report.json",
+      "source_sha256": "ebeb451caa83620a8f40accb46da188ad59578d559efd547624ae20bda50c00b"
+    },
+    {
+      "run": "bc-dry200k",
+      "environment_steps": 200000,
+      "checkpoint_sha256": "a3f4409c1df9ff31452acd824d6df2bbcb6e0234d03ca970eb31053751972a15",
+      "source": "seven-policy-development-audit/report.json",
+      "source_sha256": "ebeb451caa83620a8f40accb46da188ad59578d559efd547624ae20bda50c00b"
+    },
+    {
+      "run": "bc-rain200k",
+      "environment_steps": 200000,
+      "checkpoint_sha256": "af1dc756377734e8d9b6f4ee3c8ae751400791cf0f381d5bd958e2b83897f01a",
+      "source": "seven-policy-development-audit/report.json",
+      "source_sha256": "ebeb451caa83620a8f40accb46da188ad59578d559efd547624ae20bda50c00b"
+    },
+    {
+      "run": "scratch-dry200k",
+      "environment_steps": 200000,
+      "checkpoint_sha256": "5d5fee818395e41f02bba57508c8eab6bb82aa9635a1155e7436e85288d2bae6",
+      "source": "seven-policy-development-audit/report.json",
+      "source_sha256": "ebeb451caa83620a8f40accb46da188ad59578d559efd547624ae20bda50c00b"
+    },
+    {
+      "run": "scratch-rain200k",
+      "environment_steps": 200000,
+      "checkpoint_sha256": "6fd23d6eae7b527ad10e1663d9542f39e88c5a65284fa6245249620fecde86a1",
+      "source": "seven-policy-development-audit/report.json",
+      "source_sha256": "ebeb451caa83620a8f40accb46da188ad59578d559efd547624ae20bda50c00b"
+    },
+    {
+      "run": "candidate-dry200k",
+      "environment_steps": 200000,
+      "checkpoint_sha256": "172fbc3721bc68aec44e5d11ea5196f3e84ff967766a5c6bc8d5906c944de2d8",
+      "source": "seven-policy-development-audit/report.json",
+      "source_sha256": "ebeb451caa83620a8f40accb46da188ad59578d559efd547624ae20bda50c00b"
+    },
+    {
+      "run": "candidate-rain200k",
+      "environment_steps": 200000,
+      "checkpoint_sha256": "8212243738a7c21867e2189cf91978ac99e51a0dc8727142001b9a4a0fd4c2a3",
+      "source": "seven-policy-development-audit/report.json",
+      "source_sha256": "ebeb451caa83620a8f40accb46da188ad59578d559efd547624ae20bda50c00b"
+    },
+    {
+      "run": "retained-direct",
+      "environment_steps": 200000,
+      "source": "retained/mirror/direct/receipt.json",
+      "source_sha256": "c921c06196cbdf2ced43086391bb6ebfef81dd555440a8f2e351db8c415cfb84"
+    },
+    {
+      "run": "retained-target",
+      "environment_steps": 200000,
+      "source": "retained/mirror/target/receipt.json",
+      "source_sha256": "e31be0e6f1a80d71a28f64314f2c19a625e11351483adc989e882faba931b399"
+    }
+  ],
+  "timings": [
+    {
+      "run": "ppo400k",
+      "training_process_seconds": 5309.812343158992,
+      "scope": "PPO resumed segment only; full-run wall time unknown",
+      "source_sha256": "ebeb451caa83620a8f40accb46da188ad59578d559efd547624ae20bda50c00b"
+    },
+    {
+      "run": "bc-dry200k",
+      "training_process_seconds": 6117.290648762137,
+      "scope": "BC-initialized fresh online end-to-end segment, asynchronous capture; BC pretraining excluded",
+      "source_sha256": "ebeb451caa83620a8f40accb46da188ad59578d559efd547624ae20bda50c00b"
+    },
+    {
+      "run": "bc-rain200k",
+      "training_process_seconds": 6406.525441692909,
+      "scope": "BC-initialized fresh online end-to-end segment, asynchronous capture; BC pretraining excluded",
+      "source_sha256": "ebeb451caa83620a8f40accb46da188ad59578d559efd547624ae20bda50c00b"
+    },
+    {
+      "run": "scratch-dry200k",
+      "training_process_seconds": 15372.912635012995,
+      "scope": "SAC v4 fresh end-to-end segment includes blocking checkpoint capture; excludes final evaluation",
+      "source_sha256": "ebeb451caa83620a8f40accb46da188ad59578d559efd547624ae20bda50c00b"
+    },
+    {
+      "run": "scratch-rain200k",
+      "training_process_seconds": 16655.94703144906,
+      "scope": "SAC v4 fresh end-to-end segment includes blocking checkpoint capture; excludes final evaluation",
+      "source_sha256": "ebeb451caa83620a8f40accb46da188ad59578d559efd547624ae20bda50c00b"
+    },
+    {
+      "run": "candidate-dry200k",
+      "training_process_seconds": 5850.517934552161,
+      "scope": "Candidate fresh online segment, asynchronous capture; excludes final evaluation",
+      "source_sha256": "ebeb451caa83620a8f40accb46da188ad59578d559efd547624ae20bda50c00b"
+    },
+    {
+      "run": "candidate-rain200k",
+      "training_process_seconds": 5942.67187293293,
+      "scope": "Candidate fresh online segment, asynchronous capture; excludes final evaluation",
+      "source_sha256": "ebeb451caa83620a8f40accb46da188ad59578d559efd547624ae20bda50c00b"
+    }
+  ],
+  "counting_notes": [
+    "Cumulative checkpoints and same-run resumes counted once.",
+    "Training steps are environment transitions, not optimizer updates.",
+    "Hours are summed process durations across seven audited runs, including capture overhead; not calendar elapsed time or GPU-hours.",
+    "PPO timing covers its resumed segment. BC pretraining and final evaluation are excluded from timing.",
+    "This is a lower bound from the archived subset, not a complete project total."
+  ]
+}
