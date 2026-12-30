@@ -820,54 +820,32 @@ class ReplayScene:
             pulse = 0.45 + 0.55 * max(0.0, math.sin(t * 7.5 + k * 1.57))
             m.geom_rgba[gid] = [1.0 * pulse, 0.55 * pulse, 0.08, 1.0]
 
-        # Vehicle headlights, taillamps, and collision wreckage swaps.
-        for cname, info in self._car_meshes.items():
-            wrecked = (
-                (cname == "ego" and self.ego_wreck_i is not None and i >= self.ego_wreck_i)
-                or (cname in self.car_wreck_i and i >= self.car_wreck_i[cname])
-            )
+        # Vehicle headlights and taillamps (preserve intact vehicle paint and geometry through contact).
+        for info in self._car_meshes.values():
             for gid in info["intact"]:
-                m.geom_rgba[gid, 3] = 0.0 if wrecked else 1.0
+                m.geom_rgba[gid, 3] = 1.0
             for gid in info["wreck"]:
-                m.geom_rgba[gid, 3] = 1.0 if wrecked else 0.0
+                m.geom_rgba[gid, 3] = 0.0
 
             sb = info["sim_brake"]
             braking = sb is not None and float(tr.geom_rgba[i, sb, 0]) > 0.70
             m.geom_rgba[info["taillamps"]] = (
-                [1.0, 0.16, 0.12, 1.0] if braking and not wrecked else [0.55, 0.10, 0.10, 0.0 if wrecked else 0.9]
+                [1.0, 0.16, 0.12, 1.0] if braking else [0.55, 0.10, 0.10, 0.9]
             )
             sh = info["sim_headlight"]
             hb = sh is not None and float(tr.geom_rgba[i, sh, 0]) > 0.85
-            lit = (self.dusk_mode or hb) and not wrecked
-            m.geom_rgba[info["headlamps"]] = [1.0, 0.96, 0.80, 1.0] if lit else [0.85, 0.88, 0.92, 0.0 if wrecked else 0.8]
+            lit = self.dusk_mode or hb
+            m.geom_rgba[info["headlamps"]] = [1.0, 0.96, 0.80, 1.0] if lit else [0.85, 0.88, 0.92, 0.8]
 
-        for cname, info in self._cyc_meshes.items():
-            wrecked = cname in self.cyc_wreck_i and i >= self.cyc_wreck_i[cname]
+        for info in self._cyc_meshes.values():
             for gid in info["intact"]:
-                m.geom_rgba[gid, 3] = 0.0 if wrecked else 1.0
-            for gid in info["wreck"]:
-                m.geom_rgba[gid, 3] = 1.0 if wrecked else 0.0
-
-        # Debris chunks + masonry rubble + building impact crack revealed after hard contact.
-        hit_i = self.ego_wreck_i
-        if hit_i is not None and i >= hit_i:
-            age = max(0.0, float(t - tr.times[hit_i]))
-            origin = self.wall_wreck[1] if self.wall_wreck is not None else self.pose[hit_i, :3]
-            m.body_pos[self._debris_body] = np.array([origin[0], origin[1], 0.0])
-            for idx, gid in enumerate(self._debris_chunks):
-                ang = (idx * 2.1) + 0.4
-                r = min(2.8, 0.5 + age * 4.5) * (0.7 + 0.25 * idx)
-                z = max(0.06, 0.45 * age - 4.9 * max(0.0, age - 0.15) ** 2 + 0.08)
-                m.geom_pos[gid] = np.array([math.cos(ang) * r, math.sin(ang) * r, z])
-                m.geom_quat[gid] = np.array([math.cos(age * 4), math.sin(age * 4), 0.3, 0.0])
                 m.geom_rgba[gid, 3] = 1.0
-            m.geom_pos[self._debris_rubble] = np.array([0.8, 0.2, 0.05])
-            m.geom_rgba[self._debris_rubble, 3] = 1.0 if self.wall_wreck is not None else 0.0
-            m.geom_pos[self._debris_crack] = np.array([0.0, 0.45 * math.copysign(1.0, origin[1]), 0.35])
-            m.geom_rgba[self._debris_crack, 3] = 1.0 if self.wall_wreck is not None else 0.0
-        else:
-            for gid in (*self._debris_chunks, self._debris_rubble, self._debris_crack):
+            for gid in info["wreck"]:
                 m.geom_rgba[gid, 3] = 0.0
+
+        # Hide legacy debris/rubble/crack meshes; see archive/legacy-cinema-effects/.
+        for gid in (*self._debris_chunks, self._debris_rubble, self._debris_crack):
+            m.geom_rgba[gid, 3] = 0.0
 
     def close(self):
         self.renderer.close()
@@ -889,50 +867,8 @@ class ReplayScene:
 
     def effects(self, i):
         tr, d = self.tr, self.data
-        t = tr.times[i]
-        # Persistent 6-second asphalt skid marks (4-arg lamp call preserved for wheel-pose tests).
-        start = tr.times.searchsorted(t - 6.0)
-        for a in range(((start + 4) // 5) * 5, i, 5):
-            b = min(a + 5, i)
-            strength = tr.flags["skid_intensity"][a:b].max() * (1.0 - (t - tr.times[a]) / 6.0)
-            if strength <= 0.005:
-                continue
-            for p, q in zip(self.wheels[a], self.wheels[b]):
-                delta = q - p
-                length = np.linalg.norm(delta)
-                if length < 0.008:
-                    continue
-                x = delta / length
-                axes = np.column_stack((x, [-x[1], x[0], 0], [0, 0, 1]))
-                self.lamp(
-                    (p + q) / 2,
-                    [length * 0.58, 0.135, 0.008],
-                    [0.014, 0.014, 0.018, min(0.92, strength * 1.45)],
-                    axes,
-                )
-
-        # Note: use keyword `matrix=` / 3-arg calls below so positional skid-track tests stay clean.
-        skid_now = float(tr.flags["skid_intensity"][i])
-        if skid_now > 0.25:
-            axes_ego = d.body("ego").xmat.reshape(3, 3)
-            for wk in (2, 3):
-                for pstep in range(3):
-                    phase = (pstep * 0.35 + (t * 6.0) % 1.0)
-                    puff = self.wheels[i, wk] - axes_ego[:, 0] * (0.3 + phase * 0.9) + np.array([0.0, 0.0, 0.12 + phase * 0.38])
-                    rad = 0.14 + phase * 0.24
-                    alpha = max(0.0, 0.48 * skid_now * (1.0 - phase * 0.65))
-                    self.lamp(puff, [rad, rad, rad * 0.78], [0.88, 0.89, 0.91, alpha])
-
-        # Wreck smoke plume after collision.
-        if self.ego_wreck_i is not None and i >= self.ego_wreck_i:
-            age = max(0.0, float(t - tr.times[self.ego_wreck_i]))
-            hood = d.xpos[self.ego] + d.body("ego").xmat.reshape(3, 3) @ np.array([1.2, 0.0, 0.75])
-            for k in range(4):
-                p = ((t * 1.3 + k * 0.25) % 1.0)
-                pos = hood + np.array([-0.4 * p, 0.18 * math.sin(k + t * 3.0), 0.25 + p * 1.6])
-                rad = 0.18 + p * 0.45
-                self.lamp(pos, [rad, rad, rad * 0.85], [0.22, 0.23, 0.26, 0.55 * (1.0 - p) * min(1.0, age * 3 + 0.3)])
-
+        # Legacy black skid streaks, tire smoke puffs, and wreck smoke plumes were retired;
+        # see archive/legacy-cinema-effects/. Keep hazard lamps and oncoming high beams only.
         if tr.flags["van_hazard_on"][i]:
             for n, color in zip(c.VAN_HAZARD_GEOMS, tr.van_hazards[i]):
                 self.lamp(d.geom_xpos[self.model.geom(n).id], [0.14, 0.18, 0.14], [*color[:3], 0.44])

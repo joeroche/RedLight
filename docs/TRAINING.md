@@ -28,6 +28,16 @@ Seven policies × three difficulty settings × 50 development seeds = **1,050 ep
 
 ## Slideshow timelapses
 
-The tour includes the exact embedded PPO and SAC training clips from slide 2 of the five-slide showcase. The visible checkpoint labels run from **250k to 1.75M** for PPO and **250k to 600k** for SAC. Those video labels are reported separately from the receipt-based inventory above.
+The tour includes the exact embedded PPO and SAC training clips from slide 2 of the five-slide showcase. The visible checkpoint labels run from **250k to 1.75M** for PPO and **250k to 600k** for SAC. Those video labels come from the **Original Crossing (v1)** runs below, which are tracked separately from the **6,050,000-step** v2/v2.1 archived subset above:
 
-[Visual tour](../presentation/README.md) · [Run RedLight](../README.md#run-it)
+| Local Original Crossing (v1) run | Recorded steps | Runtime | Saved checkpoints |
+|---|---:|---:|---:|
+| `ppo_base` (seed 0) | 3,006,464 | 1,480.5 s | 13 (250k–3.006M) |
+| `ppo_smooth` (seed 42) | 3,006,464 | 1,477.5 s | 13 (250k–3.006M) |
+| `ppo_gauntlet` (seed 0) | 1,204,224 | 442.0 s | 11 (120k–1.204M) |
+| `sac_run` (seed 100) | 600,000 | 722.0 s | 3 (250k/500k/600k) |
+| **Additional v1 subtotal** | **7,817,152** | **4,122.0 s (1.15 h)** | **40** |
+
+Note on stage-deck metadata: slide 3 of the earlier stage deck described the PPO ensemble as "35 rollouts," whereas capture metadata records **8 models / 40 samples**. See [docs/MAP.md](MAP.md) for how every environment and metric maps cleanly.
+
+[Visual tour](../presentation/README.md) · [Repo map](MAP.md) · [Run RedLight](../README.md#run-it)

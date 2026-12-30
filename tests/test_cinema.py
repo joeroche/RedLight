@@ -138,12 +138,14 @@ class CinemaTests(unittest.TestCase):
         np.testing.assert_array_equal(dashboard, scene.frame(0.15, "driver_pov"))
         self.assertFalse(np.array_equal(dashboard, clean))
 
-    def test_chassis_pitch_and_skid_residue_use_recorded_wheel_poses(self):
+    def test_chassis_pitch_without_skid_or_wreck_effects(self):
         tr = Trajectory(self.path)
-        tr.flags["skid_intensity"][:] = 0
-        tr.flags["skid_intensity"][:5] = 1
+        tr.flags["skid_intensity"][:] = 1
+        tr.flags["van_hazard_on"][:] = 0
+        tr.flags["high_beam_active"][:] = 0
         scene = ReplayScene(tr, 480, 270)
         self.addCleanup(scene.close)
+        scene.ego_wreck_i = 0
 
         def hood_vertical(t):
             scene.frame(t, "driver_pov")
@@ -156,16 +158,13 @@ class CinemaTests(unittest.TestCase):
             self.assertGreater(hood_vertical(0.07), 0)
             with patch.object(scene, "lamp", wraps=scene.lamp) as effects:
                 scene.frame(0.15, "birdseye")
-                tracks = [call for call in effects.call_args_list if len(call.args) == 4]
-                self.assertEqual(len(tracks), 4)
-                for wheel, call in enumerate(tracks):
-                    np.testing.assert_allclose(
-                        call.args[0], (scene.wheels[0, wheel] + scene.wheels[5, wheel]) / 2
-                    )
-                alpha = tracks[0].args[2][-1]
-                effects.reset_mock()
-                scene.frame(0.29, "birdseye")
-                self.assertLessEqual(effects.call_args_list[0].args[2][-1], alpha)
+                self.assertEqual(effects.call_args_list, [])
+            for gid in scene._car_meshes["ego"]["intact"]:
+                self.assertEqual(scene.model.geom_rgba[gid, 3], 1.0)
+            for gid in scene._car_meshes["ego"]["wreck"]:
+                self.assertEqual(scene.model.geom_rgba[gid, 3], 0.0)
+            for gid in (*scene._debris_chunks, scene._debris_rubble, scene._debris_crack):
+                self.assertEqual(scene.model.geom_rgba[gid, 3], 0.0)
 
     def test_fan_scores_every_pre_action_state_and_labels_missing_checkpoint(self):
         tr = Trajectory(self.path)
