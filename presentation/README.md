@@ -16,7 +16,7 @@ The blue car drives past parked cars, crosses the junction, and continues down t
 
 ![PPO and SAC training timelapses extracted from the slideshow](media/training-timelapse.webp)
 
-**PPO on the left, SAC on the right.** These are the training timelapses from the slideshow, played at 3× speed. The overlays show the checkpoint's training step as the videos advance: PPO from 250k to 1.75 million, SAC from 250k to 600k.
+**PPO on the left, SAC on the right.** These are the **Original Crossing (v1)** training timelapses from the slideshow, played at 3× speed. The overlays show the checkpoint's training step as the videos advance: PPO from 250k to 1.75 million, SAC from 250k to 600k. (See [docs/MAP.md](../docs/MAP.md) for how Original Crossing differs from the Full Street clip above.)
 
 ## The training runs
 

@@ -6,7 +6,7 @@ A MuJoCo + Gymnasium benchmark for learning to drive through traffic, blind corn
 
 [Watch the intro · 24 seconds](https://youtu.be/vy4MHJWHOkU)
 
-[Visual tour](presentation/README.md) · [Experiments](docs/EXPERIMENTS.md) · [Reward design](LATEST_SIM_REWARDS.md)
+[Visual tour](presentation/README.md) · [Repo map](docs/MAP.md) · [Experiments](docs/EXPERIMENTS.md) · [Reward design](LATEST_SIM_REWARDS.md)
 
 ## Recorded work
 
