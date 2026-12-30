@@ -2,7 +2,7 @@
 
 A MuJoCo + Gymnasium benchmark for learning to drive through traffic, blind corners, and sudden crossings.
 
-[![RedLight intro — a curb-side encounter from the sidewalk and the driver's seat](presentation/media/intro-poster.jpg)](https://youtu.be/vy4MHJWHOkU)
+[![RedLight intro: a curb-side encounter from the sidewalk and the driver's seat](presentation/media/intro-poster.jpg)](https://youtu.be/vy4MHJWHOkU)
 
 [Watch the intro · 24 seconds](https://youtu.be/vy4MHJWHOkU)
 
@@ -14,7 +14,7 @@ A MuJoCo + Gymnasium benchmark for learning to drive through traffic, blind corn
 |---:|---:|---:|---:|
 | **6.05M+** | **18** | **17.1 hours** | **1,050** |
 
-Counts from archived experiments; runtime covers seven timed runs. [How these are counted](docs/TRAINING.md).
+Counts from recorded experiments; runtime covers seven timed runs. [How these are counted](docs/TRAINING.md).
 
 ## The street is only partly visible
 
@@ -82,6 +82,6 @@ Start an online SAC run, or add `--demo-bank` for demonstration replay:
 .venv/bin/streetcraft-train --out-dir runs/local_sac --timesteps 20000 --learning-starts 1000 --seed 0
 ```
 
-Run tests with `.venv/bin/python -m pytest`. Use development seeds for experiments; seeds `9000–9023` are reserved holdouts.
+Run tests with `.venv/bin/python -m pytest`. Use development seeds for experiments; seeds `9000-9023` are reserved holdouts.
 
 [MIT license](LICENSE).

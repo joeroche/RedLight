@@ -14,7 +14,7 @@ The blue car drives past parked cars, crosses the junction, and continues down t
 
 ## Training over time
 
-![PPO and SAC training timelapses extracted from the slideshow](media/training-timelapse.webp)
+![PPO and SAC training timelapses from the slideshow](media/training-timelapse.webp)
 
 **PPO on the left, SAC on the right.** These are the training timelapses from the slideshow, played at 3× speed. The overlays show the checkpoint's training step as the videos advance: PPO from 250k to 1.75 million, SAC from 250k to 600k.
 
@@ -24,13 +24,13 @@ The blue car drives past parked cars, crosses the junction, and continues down t
 |---:|---:|---:|---:|
 | **6.05M+** | **18** | **17.1 hours** | **1,050** |
 
-Counts from archived experiments; runtime covers seven timed runs. [How these are counted](../docs/TRAINING.md).
+Counts from recorded experiments; runtime covers seven timed runs. [How these are counted](../docs/TRAINING.md).
 
 ## What learning changed
 
 ![Clear rate and collision harm for BC and SAC](media/learning-results.svg)
 
-In an earlier 50-seed comparison at difficulty `0.15`, SAC reached **37 clears versus 12** for the initial behavior-cloned policy. Mean harm fell from **39.36 to 2.76**: **93% lower harm**, with just over **3× as many clears**. SAC learns beyond its behavior-cloned starting point. [Full experiment results](../docs/EXPERIMENTS.md).
+In a 50-seed comparison at difficulty `0.15`, SAC reached **37 clears versus 12** for the initial behavior-cloned policy. Mean harm fell from **39.36 to 2.76**: **93% lower harm**, with just over **3× as many clears**. SAC learns beyond its behavior-cloned starting point. [Full experiment results](../docs/EXPERIMENTS.md).
 
 ## The control loop
 
@@ -75,9 +75,9 @@ The SAC implementation includes twin critics, LayerNorm, stratified replay, and 
 
 [SAC and replay](../src/streetcraft/sac_rlpd.py) · [Training entry point](../src/streetcraft/train_v2.py) · [PPO](../src/streetcraft/train_ppo.py)
 
-## Modeling in Forma
+## Modeling in Sculta
 
-I also used Forma to model vehicle and character assets, then exported the meshes into MuJoCo.
+I also used Sculta to model vehicle and character assets, then exported the meshes into MuJoCo.
 
 ## Find it in the repo
 

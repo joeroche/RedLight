@@ -2,9 +2,9 @@
 
 ## Slideshow source
 
-The source artifact is the five-slide `RedLight_Minimal_White.pptx`. The original deck and slide renders are retained locally under ignored `.artifacts/docs-redesign/`. The published tour uses extracted clips and diagrams tied to the source code.
+The tour clips and diagrams come from the five-slide `RedLight_Minimal_White.pptx` deck.
 
-The PPO and SAC videos were extracted directly from slide 2's embedded media. Their SHA-256 hashes match the source recordings below.
+The PPO and SAC videos come from slide 2 of the deck. SHA-256 hashes for the source recordings are listed below.
 
 ## Published media
 

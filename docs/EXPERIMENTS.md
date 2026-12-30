@@ -1,10 +1,10 @@
 # Experiments
 
-RedLight's development runs compare behavior cloning (BC), PPO, and SAC with demonstration replay. Scene and reward versions matter: the early corridor results and the later strict street audit use different completion criteria.
+RedLight's development runs compare behavior cloning (BC), PPO, and SAC with demonstration replay. Scene and reward versions matter: the corridor results and the stricter street evaluation use different completion criteria.
 
 ## Learning from demonstrations
 
-An earlier 50-seed corridor evaluation at difficulty `0.15` compared the initial BC policy with SAC after 200k steps:
+A 50-seed corridor evaluation at difficulty `0.15` compared the initial BC policy with SAC after 200k steps:
 
 | Policy | Clears | Collisions | Timeouts | Mean harm |
 |---|---:|---:|---:|---:|
@@ -13,9 +13,9 @@ An earlier 50-seed corridor evaluation at difficulty `0.15` compared the initial
 
 At difficulty `0.65`, both policies recorded `0/50` clears. Mean harm was `79.07` for BC and `16.01` for SAC.
 
-## The harder street audit
+## The harder street evaluation
 
-Seven policies were evaluated on development seeds `7000–7049` at difficulties `0.15`, `0.65`, and `1.00`: 1,050 episodes in total. A valid clear required legal signal entry and one second of stable downstream recovery. All seven policies recorded `0/50` valid clears in each difficulty band.
+Seven policies were evaluated on development seeds `7000-7049` at difficulties `0.15`, `0.65`, and `1.00`: 1,050 episodes in total. A valid clear required legal signal entry and one second of stable downstream recovery. All seven policies recorded `0/50` valid clears in each difficulty band.
 
 SAC at 200k steps produced less mean harm than PPO at 400k steps in this comparison:
 
@@ -58,6 +58,6 @@ A 50-seed SAC evaluation of this experiment at difficulty `1.00` recorded:
 | Episodes with multiple impacts | 28/50 |
 | Mean native harm | 16.23 |
 
-These are historical development measurements. The source checkout includes the simulator and training tools; evaluation bundles and trained checkpoints are stored separately.
+These measurements come from development runs. This repo includes the simulator and training tools. Evaluation bundles and trained checkpoints are not included.
 
 [RedLight](../README.md) · [Visual tour](../presentation/README.md) · [Reward design](../LATEST_SIM_REWARDS.md)
