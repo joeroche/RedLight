@@ -122,6 +122,22 @@ class CinemaTests(unittest.TestCase):
             self.assertEqual(tr.policy_index(100), len(tr.actions) - 1)
             self.assertEqual(tr.outcome, "INCOMPLETE")
 
+    def test_driver_view_keeps_headlamps_without_road_ovals_or_speech_bubbles(self):
+        tr = Trajectory(self.path)
+        scene = ReplayScene(tr, 480, 270)
+        self.addCleanup(scene.close)
+        scene.dusk_mode = True
+        tr.flags["high_beam_active"][:] = 0
+        with patch.object(scene, "lamp", wraps=scene.lamp) as lamp:
+            clean = scene.frame(0.15, "driver_pov", overlays=False)
+        self.assertFalse(any(call.args[1][2] == 0.014 for call in lamp.call_args_list))
+        self.assertEqual(scene.model.geom("ego_mesh_headlamps").rgba[3], 1)
+        np.testing.assert_array_equal(clean, scene.renderer.render())
+        dashboard = scene.frame(0.15, "driver_pov")
+        tr.flags["horn_active"][:] = 1
+        np.testing.assert_array_equal(dashboard, scene.frame(0.15, "driver_pov"))
+        self.assertFalse(np.array_equal(dashboard, clean))
+
     def test_chassis_pitch_and_skid_residue_use_recorded_wheel_poses(self):
         tr = Trajectory(self.path)
         tr.flags["skid_intensity"][:] = 0

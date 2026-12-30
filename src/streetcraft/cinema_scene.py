@@ -599,7 +599,6 @@ class ReplayScene:
         m.geom_sameframe[self.shell] = mujoco.mjtSameFrame.mjSAMEFRAME_NONE
         self.font = ImageFont.load_default(size=14)
         self.small = ImageFont.load_default(size=12)
-        self.comic = self._load_comic_font(16)
 
         # Internal MuJoCo resolution is scaled by the active render performance mode.
         self.render_w, self.render_h = _resolve_render_size(width, height, mode)
@@ -870,47 +869,6 @@ class ReplayScene:
             for gid in (*self._debris_chunks, self._debris_rubble, self._debris_crack):
                 m.geom_rgba[gid, 3] = 0.0
 
-    @staticmethod
-    def _load_comic_font(size):
-        for candidate in (
-            "/System/Library/Fonts/Supplemental/ChalkboardSE.ttc",
-            "/System/Library/Fonts/Supplemental/Arial Rounded Bold.ttf",
-            "/System/Library/Fonts/Supplemental/Impact.ttf",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-        ):
-            if Path(candidate).is_file():
-                try:
-                    return ImageFont.truetype(candidate, size=size)
-                except OSError:
-                    pass
-        return ImageFont.load_default(size=size)
-
-    def _draw_callout(self, draw, project, world_xyz, text, bg_fill, border_fill, text_fill):
-        pt = project(np.asarray(world_xyz, dtype=np.float64))
-        if pt is None:
-            return
-        px, py = float(pt[0]), float(pt[1])
-        if not (24.0 < px < self.width - 24.0 and 52.0 < py < self.height - 28.0):
-            return
-        box = draw.textbbox((0, 0), text, font=self.comic)
-        tw, th = box[2] - box[0], box[3] - box[1]
-        pad_x, pad_y = 9, 5
-        rx0 = max(6.0, min(self.width - tw - 2 * pad_x - 6.0, px - tw / 2.0 - pad_x))
-        rx1 = rx0 + tw + 2 * pad_x
-        ry1 = max(50.0 + th + 2 * pad_y, py - 10.0)
-        ry0 = ry1 - th - 2 * pad_y
-        draw.rounded_rectangle((rx0 + 2, ry0 + 2, rx1 + 2, ry1 + 2), radius=8, fill=(10, 14, 20, 165))
-        draw.polygon([(px - 5, ry1 - 1), (px + 5, ry1 - 1), (px, min(self.height - 22.0, ry1 + 8))], fill=bg_fill)
-        draw.rounded_rectangle((rx0, ry0, rx1, ry1), radius=8, fill=bg_fill, outline=border_fill, width=2)
-        draw.text(
-            (rx0 + pad_x - box[0], ry0 + pad_y - box[1]),
-            text,
-            font=self.comic,
-            fill=text_fill,
-            stroke_width=1,
-            stroke_fill=(16, 20, 26, 230),
-        )
-
     def close(self):
         self.renderer.close()
 
@@ -978,16 +936,6 @@ class ReplayScene:
         if tr.flags["van_hazard_on"][i]:
             for n, color in zip(c.VAN_HAZARD_GEOMS, tr.van_hazards[i]):
                 self.lamp(d.geom_xpos[self.model.geom(n).id], [0.14, 0.18, 0.14], [*color[:3], 0.44])
-
-        # Dusk lighting glow pools: flat ground-hugging beam pools (zero glowing spheres in driver windshield).
-        if self.dusk_mode and (self.ego_wreck_i is None or i < self.ego_wreck_i):
-            axes = d.body("ego").xmat.reshape(3, 3)
-            for side_y in (-0.64, 0.64):
-                head_p = d.xpos[self.ego] + axes @ np.array([2.24, side_y, 0.44])
-                for k in range(1, 6):
-                    beam_c = head_p + axes[:, 0] * (k * 2.4)
-                    beam_c[2] = 0.018
-                    self.lamp(beam_c, [1.55, 0.24 + k * 0.24, 0.014], [1.0, 0.95, 0.76, 0.13 - k * 0.02], matrix=axes)
 
         if tr.flags["high_beam_active"][i]:
             axes = d.body("oncoming").xmat.reshape(3, 3)
@@ -1071,7 +1019,7 @@ class ReplayScene:
         frame.paste(mirror, (x0, y0))
         draw.text((x0 + 6, y0 + mh + 1), "REARVIEW", font=self.small, fill="#bfe8df")
 
-    def frame(self, t, view):
+    def frame(self, t, view, *, overlays=True):
         if view not in CAMERAS:
             raise ValueError(f"Unknown camera {view}")
         resolved_view = self._director_shot(t) if view == "director" else view
@@ -1130,13 +1078,15 @@ class ReplayScene:
         else:
             frame = raw
 
+        if not overlays:
+            return frame
+
         if resolved_view == "driver_pov" and self._render_cfg.rearview:
             self._render_rearview_inset(frame, i, pitch, roll)
 
         draw = ImageDraw.Draw(frame, "RGBA")
         if resolved_view == "birdseye":
             self.technical(draw, i)
-        self.subtitles(draw, i, resolved_view)
         if resolved_view == "driver_pov":
             self._draw_dash(draw, speed, accel, pitch, roll)
         if t >= tr.times[-1] - 1.0e-6 and tr.outcome in ("CLEAR", "CONTACT", "TIMEOUT") and view in ("director", "birdseye"):
@@ -1197,44 +1147,6 @@ class ReplayScene:
             font=self.small,
             fill="#ff927a" if self.max_harm > 0 else "#a5f2b4",
         )
-
-    def subtitles(self, draw, i, view="birdseye"):
-        tr, d = self.tr, self.data
-        project = Projection(self.renderer.scene, self.width, self.height)
-        quack_flag = tr.flags.get("goose_quack")
-        if quack_flag is not None and float(quack_flag[i]) > 0.5:
-            pos = d.xpos[self.model.body("goose").id] + np.array([0.0, 0.0, 1.05])
-            self._draw_callout(
-                draw, project, pos, "QUACK!", (255, 252, 240, 245), (242, 118, 22, 255), (242, 110, 16, 255)
-            )
-        bark_flag = tr.flags.get("dog_bark")
-        if bark_flag is not None and float(bark_flag[i]) > 0.5:
-            pos = d.xpos[self.model.body("dog").id] + np.array([0.0, 0.0, 0.95])
-            self._draw_callout(
-                draw, project, pos, "WOOF!", (255, 244, 214, 245), (168, 88, 32, 255), (140, 62, 18, 255)
-            )
-        yell_flag = tr.flags.get("dad_yell")
-        dad_s = str(tr.dad_state_names[int(tr.flags["dad_state"][i])])
-        if (yell_flag is not None and float(yell_flag[i]) > 0.5) or dad_s == "sprint":
-            pos = d.xpos[self.model.body("dad").id] + np.array([0.0, 0.0, 1.95])
-            self._draw_callout(
-                draw, project, pos, "HEY!", (255, 92, 64, 240), (255, 232, 178, 255), (255, 252, 240, 255)
-            )
-        if float(tr.flags["skid_intensity"][i]) > 0.58:
-            pos = d.xpos[self.ego] + np.array([-1.5, 0.0, 1.2])
-            self._draw_callout(
-                draw, project, pos, "SKRRRRT!", (34, 42, 52, 235), (255, 138, 101, 255), (255, 186, 128, 255)
-            )
-        honk_mask_arr = tr.flags.get("honk_mask")
-        mask = int(round(float(honk_mask_arr[i]))) if honk_mask_arr is not None else 0
-        if mask == 0 and float(tr.flags["horn_active"][i]) > 0.5:
-            mask = 2
-        for idx, cname in enumerate(_CAR_NAMES):
-            if mask & (1 << idx):
-                pos = d.xpos[self.model.body(cname).id] + np.array([0.0, 0.0, 1.78])
-                self._draw_callout(
-                    draw, project, pos, "HONK!", (255, 214, 64, 242), (190, 42, 22, 255), (204, 34, 18, 255)
-                )
 
     def technical(self, draw, i):
         tr, d = self.tr, self.data
